@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { asc, eq, mainSchema, type MainDb } from '@nit/db';
+import { asc, eq, mainSchema, toLocalizedText, type MainDb } from '@nit/db';
 import type { MunicipalitySummary } from '@nit/shared';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
@@ -14,17 +14,19 @@ export class TenantsRepository {
       .select({
         id: municipality.id,
         slug: municipality.slug,
-        nameAr: municipality.nameAr,
-        nameEn: municipality.nameEn,
+        en: municipality.nameEn,
+        ar: municipality.nameAr,
+        fr: municipality.nameFr,
+        i18n: municipality.nameI18n,
       })
       .from(municipality)
       .where(eq(municipality.status, 'active'))
-      .orderBy(asc(municipality.nameEn));
+      .orderBy(asc(municipality.slug));
 
     return rows.map((row) => ({
       id: row.id,
       slug: row.slug,
-      name: { ar: row.nameAr, en: row.nameEn },
+      name: toLocalizedText(row),
     }));
   }
 }

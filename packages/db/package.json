@@ -19,9 +19,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "generate": "drizzle-kit generate --config drizzle.main.config.ts && drizzle-kit generate --config drizzle.municipality.config.ts",
     "migrate": "tsx src/cli/migrate.ts",
-    "seed": "tsx src/cli/seed.ts"
+    "seed": "tsx src/cli/seed.ts",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@nit/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "lru-cache": "^11.5.4",
     "pg": "^8.23.1"
@@ -31,6 +33,7 @@
     "@types/pg": "^8.11.0",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.19.0",
-    "typescript": "^6.0.2"
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.2"
   }
 }

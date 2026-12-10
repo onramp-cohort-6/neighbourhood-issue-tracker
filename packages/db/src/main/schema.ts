@@ -5,7 +5,7 @@
  * Keep this file free of relative imports: drizzle-kit loads it directly.
  */
 import { sql } from 'drizzle-orm';
-import { customType, index, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, customType, index, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 /**
  * Where a municipality's own database lives. Every municipality has its own database;
@@ -35,8 +35,12 @@ export const municipality = pgTable(
   {
     id: text('id').primaryKey(),
     slug: text('slug').notNull().unique(),
-    nameAr: text('name_ar').notNull(),
-    nameEn: text('name_en').notNull(),
+    // Multilingual field: see src/localized.ts for the convention.
+    nameEn: text('name_en'),
+    nameAr: text('name_ar'),
+    nameFr: text('name_fr'),
+    nameI18n: jsonb('name_i18n').$type<Record<string, string>>().notNull().default({}),
+    nameMt: text('name_mt').array().notNull().default([]),
     status: text('status').$type<MunicipalityStatus>().notNull().default('onboarding'),
     dbRef: jsonb('db_ref').$type<DbRef>().notNull(),
     boundary: multiPolygon('boundary'),
@@ -48,6 +52,10 @@ export const municipality = pgTable(
     index('municipality_active_idx')
       .on(t.status)
       .where(sql`${t.status} = 'active'`),
+    check(
+      'municipality_name_present',
+      sql`num_nonnulls(${t.nameEn}, ${t.nameAr}, ${t.nameFr}) > 0 or ${t.nameI18n} <> '{}'::jsonb`,
+    ),
   ],
 );
 

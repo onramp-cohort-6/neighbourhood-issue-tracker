@@ -7,6 +7,7 @@
 import { sql } from 'drizzle-orm';
 import { createMainDb, createMunicipalityDb, envSecretResolver } from '../client.js';
 import { loadRootEnv, requireEnv } from '../env.js';
+import { toLocalizedColumns } from '../localized.js';
 import { municipality, type DbRef } from '../main/schema.js';
 import { migrateMunicipality } from '../migrate.js';
 import { TENANT_META_MUNICIPALITY_ID, tenantMeta } from '../municipality/schema.js';
@@ -14,8 +15,9 @@ import { TENANT_META_MUNICIPALITY_ID, tenantMeta } from '../municipality/schema.
 const DEMO = {
   id: 'mun_demo',
   slug: 'demo',
-  nameAr: 'بلدية تجريبية',
-  nameEn: 'Demo Municipality',
+  // French is left out on purpose: it shows the fallback, and is what the
+  // translation model will fill in once it is connected.
+  name: { ar: 'بلدية تجريبية', en: 'Demo Municipality' },
   database: 'nit_mun_demo',
   boundaryWkt: 'MULTIPOLYGON(((35.60 33.96, 35.66 33.96, 35.66 34.00, 35.60 34.00, 35.60 33.96)))',
 };
@@ -57,14 +59,17 @@ try {
     await tenant.pool.end();
   }
 
+  const name = toLocalizedColumns(DEMO.name);
   const boundary = sql<string>`ST_GeogFromText(${DEMO.boundaryWkt})`;
   await main.db
     .insert(municipality)
     .values({
       id: DEMO.id,
       slug: DEMO.slug,
-      nameAr: DEMO.nameAr,
-      nameEn: DEMO.nameEn,
+      nameEn: name.en,
+      nameAr: name.ar,
+      nameFr: name.fr,
+      nameI18n: name.i18n,
       status: 'active',
       dbRef,
       boundary,

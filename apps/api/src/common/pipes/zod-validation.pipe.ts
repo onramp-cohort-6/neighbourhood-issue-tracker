@@ -1,4 +1,5 @@
 import type { PipeTransform } from '@nestjs/common';
+import { toValidationIssues } from '@nit/shared';
 import type { z } from 'zod';
 import { AppError } from '../errors/app-error.js';
 
@@ -16,10 +17,7 @@ export class ZodValidationPipe<T extends z.ZodType> implements PipeTransform<unk
     if (result.success) return result.data;
 
     throw new AppError('VALIDATION_FAILED', 'Request validation failed', {
-      fields: result.error.issues.map((issue) => ({
-        path: issue.path.join('.'),
-        message: issue.message,
-      })),
+      fields: toValidationIssues(result.error, value),
     });
   }
 }

@@ -180,6 +180,13 @@ The query uses `ST_Covers` on a GIST-indexed `geography(MultiPolygon, 4326)` col
 The codes live in `packages/shared/src/errors.ts`. Unexpected errors are logged with their
 request ID and returned as a generic `INTERNAL`, so internals never leak.
 
+## Languages — Built
+
+English, Arabic and French, with room for more. The backend returns codes instead of display
+text, and multilingual content is stored per language (`<field>_en`, `<field>_ar`, `<field>_fr`,
+plus a JSON column for further languages). A translation model fills in the languages nobody
+entered. Full rules: [backend-conventions.md](backend-conventions.md).
+
 ## Roles — Built (definition), Planned (enforcement)
 
 Defined in `packages/shared/src/roles.ts`:
