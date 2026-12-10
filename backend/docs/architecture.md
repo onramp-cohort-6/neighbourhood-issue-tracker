@@ -18,7 +18,7 @@ flowchart LR
 
   api -- enqueue --> redis[(Redis<br/>queues, counters, cache)]
   redis -- jobs --> worker
-  worker --> ai[packages/ai<br/>classify, dedup]
+  worker --> ai[AI package<br/>classify, dedup]
 
   api --> main[(Main DB<br/>registry, boundaries,<br/>devices, issue index)]
   worker --> main
@@ -224,7 +224,7 @@ sequenceDiagram
   participant A as API
   participant Q as Redis queue
   participant W as Worker
-  participant AI as packages/ai
+  participant AI as AI package
   participant M as Main DB
   participant T as Municipality DB
 
@@ -241,7 +241,7 @@ sequenceDiagram
 ```
 
 - **AI contract.** The backend calls AI through one interface (`CivicAI`: JSON in, schema-checked
-  JSON out, never throws). Maroun owns prompts and models in `packages/ai`; the backend owns
+  JSON out, never throws). Maroun owns prompts and models in the AI package; the backend owns
   database access, retries and logging. A fake implementation with fixed answers lets the backend
   be built and tested before the real one is ready.
 - **AI never blocks a report.** A failed or slow AI step marks the report "needs review" and it

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Runs before every commit, only when backend files are staged: format check and lint.
+# Skip once with: git commit --no-verify
+
+local_hook="$(git rev-parse --git-common-dir)/hooks-local/pre-commit"
+if [ -f "$local_hook" ]; then sh "$local_hook" "$@" || exit 1; fi
+
+cd "$(git rev-parse --show-toplevel)/backend" || exit 0
+
+if [ -z "$(git diff --cached --name-only --relative --diff-filter=ACMR -- '*.ts' '*.json' '*.md' '*.yml' '*.yaml')" ]; then
+  exit 0
+fi
+
+echo "pre-commit (backend): checking format"
+git diff --cached --name-only --relative -z --diff-filter=ACMR -- '*.ts' '*.json' '*.md' '*.yml' '*.yaml' |
+  xargs -0 pnpm exec prettier --check --ignore-unknown || {
+  echo "pre-commit: formatting is off. Run 'pnpm format' in backend/, stage the result and commit again."
+  exit 1
+}
+
+if [ -n "$(git diff --cached --name-only --relative --diff-filter=ACMR -- '*.ts')" ]; then
+  echo "pre-commit (backend): lint"
+  pnpm lint || exit 1
+fi

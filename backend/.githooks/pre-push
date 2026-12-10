@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs before every push, only when the pushed commits change backend files:
+# format, lint, build, typecheck and unit tests.
+# End-to-end tests run in CI on the pull request (or locally with 'pnpm verify').
+# Skip once with: git push --no-verify
+
+local_hook="$(git rev-parse --git-common-dir)/hooks-local/pre-push"
+if [ -f "$local_hook" ]; then sh "$local_hook" "$@" || exit 1; fi
+
+zero=0000000000000000000000000000000000000000
+backend_changed=no
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" = "$zero" ]; then
+    base=$(git merge-base "$local_sha" origin/main 2>/dev/null || echo "")
+  else
+    base=$remote_sha
+  fi
+  if [ -z "$base" ] || [ -n "$(git diff --name-only "$base" "$local_sha" -- backend 2>/dev/null | head -1)" ]; then
+    backend_changed=yes
+  fi
+done
+[ "$backend_changed" = no ] && exit 0
+
+cd "$(git rev-parse --show-toplevel)/backend" || exit 1
+echo "pre-push (backend): pnpm verify:quick"
+pnpm verify:quick || {
+  echo "pre-push: backend checks failed, nothing was pushed."
+  exit 1
+}

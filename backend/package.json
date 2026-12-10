@@ -1,8 +1,8 @@
 {
-  "name": "neighbourhood-issue-tracker",
+  "name": "neighbourhood-issue-tracker-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "Multi-tenant neighbourhood issue tracker for Lebanese municipalities",
+  "description": "Backend of the neighbourhood issue tracker: API, worker, database",
   "packageManager": "pnpm@10.34.9",
   "engines": {
     "node": ">=22.12"
@@ -11,8 +11,8 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "oxlint apps packages",
-    "format": "prettier --write --ignore-path .prettierignore --ignore-path .gitignore --ignore-path .git/info/exclude \"**/*.{ts,json,md,yml,yaml}\"",
-    "format:check": "prettier --check --ignore-path .prettierignore --ignore-path .gitignore --ignore-path .git/info/exclude \"**/*.{ts,json,md,yml,yaml}\"",
+    "format": "prettier --write \"**/*.{ts,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,json,md,yml,yaml}\"",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
@@ -23,7 +23,7 @@
     "db:generate": "pnpm --filter @nit/db generate",
     "db:migrate": "pnpm --filter @nit/db migrate",
     "db:seed": "pnpm --filter @nit/db seed",
-    "prepare": "git config core.hooksPath .githooks || echo hooks-not-installed"
+    "prepare": "git config core.hooksPath backend/.githooks || echo hooks-not-installed"
   },
   "devDependencies": {
     "oxlint": "^1.58.0",

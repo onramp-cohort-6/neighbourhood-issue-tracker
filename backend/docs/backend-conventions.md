@@ -16,7 +16,8 @@ The repo is shared by frontend, backend and AI, so each area keeps to its own br
 
 ### Automatic checks
 
-`pnpm install` turns on the git hooks in `.githooks/`, so the checks run without anyone
+`pnpm install` (in `backend/`) turns on the git hooks in `backend/.githooks/`. They act only
+when backend files are part of the commit or push, so the checks run without anyone
 remembering them.
 
 | When               | What runs                                                     | How                 |
