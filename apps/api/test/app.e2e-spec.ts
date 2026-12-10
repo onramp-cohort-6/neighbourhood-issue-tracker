@@ -73,7 +73,9 @@ describe('API (e2e)', () => {
 
       expect(response.body.error).toMatchObject({
         code: 'VALIDATION_FAILED',
-        details: { fields: [{ path: 'lat' }] },
+        details: {
+          fields: [{ path: 'lat', code: 'INVALID_TYPE', params: { expected: 'number' } }],
+        },
         requestId: response.headers['x-request-id'],
       });
     });

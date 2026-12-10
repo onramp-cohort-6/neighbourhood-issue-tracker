@@ -19,3 +19,7 @@ storage/
 .DS_Store
 Thumbs.db
 *.log
+
+# local assistant notes
+CLAUDE.local.md
+.claude/

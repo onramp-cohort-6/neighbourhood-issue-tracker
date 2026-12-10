@@ -28,6 +28,7 @@ packages/
 docs/
   architecture.md   How the backend is built and why
   backend-plan.md   What is done, what comes next, open decisions
+  backend-conventions.md   Branches, error and validation codes, languages
 ```
 
 `apps/web`, `apps/dashboard` and `packages/ai` are added by their owners in the same workspace.

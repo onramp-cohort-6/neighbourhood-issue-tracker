@@ -2,6 +2,7 @@
 export { and, asc, desc, eq, sql } from 'drizzle-orm';
 export * from './client.js';
 export * from './env.js';
+export * from './localized.js';
 export * from './migrate.js';
 export * from './tenant-db-provider.js';
 export * as mainSchema from './main/schema.js';
