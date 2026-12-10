@@ -1,0 +1,108 @@
+import 'reflect-metadata';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { OpenAPIObject } from '@nestjs/swagger';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { buildOpenApiDocument, setupOpenApi } from '../src/common/docs/openapi.js';
+import { ENV, type Env } from '../src/config/env.js';
+
+interface Operation {
+  summary?: string;
+  description?: string;
+  parameters?: { name: string; required?: boolean; schema?: Record<string, unknown> }[];
+  responses: Record<string, { description?: string; content?: Record<string, unknown> }>;
+}
+
+// The API docs are the contract with the frontend. These tests fail when an endpoint
+// is added without complete documentation.
+describe('OpenAPI documentation (e2e)', () => {
+  let app: INestApplication;
+  let document: OpenAPIObject;
+  let operations: { id: string; operation: Operation }[];
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app, app.get<Env>(ENV));
+    setupOpenApi(app);
+    await app.init();
+
+    document = buildOpenApiDocument(app);
+    operations = Object.entries(document.paths).flatMap(([path, methods]) =>
+      Object.entries(methods as Record<string, Operation>).map(([method, operation]) => ({
+        id: `${method.toUpperCase()} ${path}`,
+        operation,
+      })),
+    );
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('covers every route', () => {
+    expect(operations.map(({ id }) => id).sort()).toEqual([
+      'GET /v1/geo/resolve',
+      'GET /v1/health',
+      'GET /v1/health/ready',
+      'GET /v1/municipalities',
+    ]);
+  });
+
+  it('documents purpose, audience, access, validation and errors on every endpoint', () => {
+    for (const { id, operation } of operations) {
+      const description = operation.description ?? '';
+      for (const section of [
+        '**When to use:**',
+        '**Used by:**',
+        '**Access:**',
+        '### Validation',
+        '### Errors',
+      ]) {
+        expect(description, `${id} is missing "${section}"`).toContain(section);
+      }
+      expect(operation.summary, `${id} has no summary`).toBeTruthy();
+      expect(operation.responses['200']?.content, `${id} has no response schema`).toBeDefined();
+      expect(operation.responses['500'], `${id} does not document INTERNAL`).toBeDefined();
+    }
+  });
+
+  it('lists each validation rule of an endpoint with the code it fails with', () => {
+    const resolve = operations.find(({ id }) => id === 'GET /v1/geo/resolve')?.operation;
+    const description = resolve?.description ?? '';
+
+    expect(description).toContain('| `lat` | query | yes |');
+    expect(description).toContain('required → `REQUIRED`');
+    expect(description).toContain('min -90 → `TOO_SMALL`');
+    expect(description).toContain('max 90 → `TOO_BIG`');
+    expect(description).toContain('max 180 → `TOO_BIG`');
+    expect(resolve?.parameters).toContainEqual(
+      expect.objectContaining({
+        name: 'lat',
+        required: true,
+        schema: expect.objectContaining({ type: 'number', minimum: -90, maximum: 90 }),
+      }),
+    );
+    expect(resolve?.responses['400']?.description).toContain('VALIDATION_FAILED');
+  });
+
+  it('explains the shared conventions once, at the top', () => {
+    const intro = document.info.description ?? '';
+
+    for (const code of ['RATE_LIMITED', 'INVALID_TRANSITION', 'AT_LEAST_ONE_LANGUAGE', 'TOO_BIG']) {
+      expect(intro).toContain(`\`${code}\``);
+    }
+    expect(intro).toContain('## Languages');
+    expect(intro).toContain('## Who can call what');
+  });
+
+  it('serves the Swagger page and the machine-readable spec', async () => {
+    await request(app.getHttpServer()).get('/v1/docs').expect(200).expect('content-type', /html/);
+
+    const spec = await request(app.getHttpServer()).get('/v1/docs-json').expect(200);
+    expect(spec.body.paths['/v1/geo/resolve']).toBeDefined();
+  });
+});

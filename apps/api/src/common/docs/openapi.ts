@@ -1,0 +1,159 @@
+import type { INestApplication } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
+import {
+  CORE_LOCALES,
+  ERROR_CODES,
+  ERROR_INFO,
+  FALLBACK_LOCALES,
+  ISSUE_STATUSES,
+  SUPPORTED_LOCALES,
+  VALIDATION_CODES,
+  allowedTransitions,
+  type ErrorCode,
+  type ValidationCode,
+} from '@nit/shared';
+
+export const DOCS_PATH = 'v1/docs';
+
+const errorRows = (Object.keys(ERROR_CODES) as ErrorCode[])
+  .sort((a, b) => ERROR_CODES[a] - ERROR_CODES[b])
+  .map(
+    (code) =>
+      `| ${ERROR_CODES[code]} | \`${code}\` | ${ERROR_INFO[code].meaning} | ${ERROR_INFO[code].frontend} |`,
+  )
+  .join('\n');
+
+const validationRows = (Object.keys(VALIDATION_CODES) as ValidationCode[])
+  .map(
+    (code) =>
+      `| \`${code}\` | ${VALIDATION_CODES[code].meaning} | ${VALIDATION_CODES[code].params || '—'} |`,
+  )
+  .join('\n');
+
+const statusRows = ISSUE_STATUSES.map(
+  (status) =>
+    `| \`${status}\` | ${
+      allowedTransitions(status)
+        .map((next) => `\`${next}\``)
+        .join(', ') || '— (final)'
+    } |`,
+).join('\n');
+
+// Generated from the same constants the code uses, so this page cannot go stale.
+const DESCRIPTION = `
+Everything the frontend needs from the backend. Each endpoint below states **what it does,
+when to use it, who uses it, the access it needs, every validation rule with the code it
+fails with, and every error it can return.**
+
+Machine-readable spec: [\`/${DOCS_PATH}-json\`](/${DOCS_PATH}-json) (generate a typed client from it).
+
+## Conventions
+
+- Base path \`/v1\`. JSON only. Fields are camelCase. IDs are strings with a type prefix (\`mun_demo\`).
+- Times are ISO 8601 in UTC.
+- Every response has an \`X-Request-Id\` header. Include it when reporting a bug.
+- Lists return \`{ "items": [...], "nextCursor": "..." }\`. Pass \`nextCursor\` back as \`?cursor=\`; \`null\` means the end.
+
+## Who can call what
+
+Each endpoint's **Access** line is one of:
+
+| Access | Means |
+| --- | --- |
+| Public | No login and no device ID. |
+| Anonymous resident | Send the \`X-Device-Id\` header. No account. Limited to 10 reports a day. |
+| Staff | Signed in, with one of the listed roles. |
+
+| Role | Who | Scope |
+| --- | --- | --- |
+| \`resident\` | Anonymous reporter | Own reports, through a private link |
+| \`field_officer\` | Municipal staff assigned to a role (roads, electricity, ...) | Tickets routed to their role, in their municipality |
+| \`municipality_manager\` | Manages field officers and roles | Their municipality |
+| \`master_admin\` | Platform owner | Every municipality |
+
+## Messages are codes, not text
+
+The backend never returns text to show a user. It returns **codes**; the frontend maps a code
+to a sentence in the user's language. The \`message\` fields are English and for developers only.
+
+### Error format
+
+Every error, from every endpoint, has this shape:
+
+\`\`\`json
+{
+  "error": {
+    "code": "RATE_LIMITED",
+    "message": "English, for developers only",
+    "details": { "dailyLimit": 10 },
+    "requestId": "req_8f2a41c09d3b7e65"
+  }
+}
+\`\`\`
+
+| HTTP | Code | Means | Frontend should |
+| --- | --- | --- | --- |
+${errorRows}
+
+### Validation errors
+
+A \`400 VALIDATION_FAILED\` lists every bad field in \`error.details.fields\`:
+
+\`\`\`json
+{ "path": "location.lat", "code": "TOO_BIG", "params": { "maximum": 90, "inclusive": true, "kind": "number" }, "message": "..." }
+\`\`\`
+
+Build the message from \`code\` + \`params\` (for example \`TOO_BIG\` and \`maximum: 90\` → "Must be at most 90").
+\`path\` is the field name, with dots for nested fields; it is empty when the whole object is wrong.
+
+| Code | Means | \`params\` |
+| --- | --- | --- |
+${validationRows}
+
+## Languages
+
+Supported: ${SUPPORTED_LOCALES.map((locale) => `\`${locale}\``).join(', ')}.
+
+A multilingual field is an object keyed by language code:
+
+\`\`\`json
+{ "name": { "en": "Demo Municipality", "ar": "بلدية تجريبية" } }
+\`\`\`
+
+- **Reading:** any language may be missing. Show the user's language, else fall back in this
+  order: ${FALLBACK_LOCALES.map((locale) => `\`${locale}\``).join(' → ')}, else any language present.
+  (\`pickLocalized\` in \`@nit/shared\` does this and tells you which language it used.)
+- **Writing:** send only the languages you have (at least one). The translation model fills in
+  the rest; staff can correct a translation later.
+- Core languages (${CORE_LOCALES.map((locale) => `\`${locale}\``).join(', ')}) are always candidates; more can be added without an API change.
+
+## Issue statuses
+
+| Status | Can move to |
+| --- | --- |
+${statusRows}
+
+A move that is not in this table returns \`422 INVALID_TRANSITION\`.
+`;
+
+/** The OpenAPI document served at /v1/docs. */
+export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
+  const config = new DocumentBuilder()
+    .setTitle('Neighbourhood Issue Tracker API')
+    .setDescription(DESCRIPTION)
+    .setVersion('0.1.0')
+    .addTag('geo', 'Which municipality a location belongs to.')
+    .addTag('municipalities', 'Municipalities that are live on the platform.')
+    .addTag('health', 'Is the backend up? For monitoring, not for the apps.')
+    .build();
+  return SwaggerModule.createDocument(app, config);
+}
+
+export function setupOpenApi(app: INestApplication): void {
+  SwaggerModule.setup(DOCS_PATH, app, buildOpenApiDocument(app), {
+    customSiteTitle: 'Neighbourhood Issue Tracker API',
+    // In dark mode Swagger UI leaves table cells in endpoint descriptions dark-on-dark.
+    customCss: 'html.dark-mode .swagger-ui .opblock-description table td { color: #e4e6e6; }',
+    swaggerOptions: { docExpansion: 'list', tagsSorter: 'alpha', displayRequestDuration: true },
+  });
+}
