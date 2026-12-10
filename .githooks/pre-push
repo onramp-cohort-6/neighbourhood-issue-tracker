@@ -1,0 +1,20 @@
+#!/bin/sh
+# Runs before every push: format, lint, build, typecheck and unit tests.
+# End-to-end tests run in CI on the pull request (or locally with 'pnpm verify').
+# Skip once with: git push --no-verify
+
+local_hook="$(git rev-parse --git-common-dir)/hooks-local/pre-push"
+if [ -f "$local_hook" ]; then sh "$local_hook" "$@" || exit 1; fi
+
+zero=0000000000000000000000000000000000000000
+pushing=no
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ "$local_sha" != "$zero" ] && pushing=yes
+done
+[ "$pushing" = no ] && exit 0
+
+echo "pre-push: pnpm verify:quick"
+pnpm verify:quick || {
+  echo "pre-push: checks failed, nothing was pushed."
+  exit 1
+}

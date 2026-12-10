@@ -57,17 +57,19 @@ Then open:
 
 ## Commands
 
-| Command            | Does                                                      |
-| ------------------ | --------------------------------------------------------- |
-| `pnpm dev`         | Run API and worker in watch mode                          |
-| `pnpm build`       | Build every package                                       |
-| `pnpm lint`        | Lint with oxlint                                          |
-| `pnpm test`        | Unit tests (no database needed)                           |
-| `pnpm test:e2e`    | End-to-end tests against the Docker database and Redis    |
-| `pnpm db:generate` | Create migrations after editing a schema in `packages/db` |
-| `pnpm db:migrate`  | Apply migrations to the main DB and all municipality DBs  |
-| `pnpm db:seed`     | Create the demo municipality (local only)                 |
-| `pnpm infra:down`  | Stop the Docker services                                  |
+| Command             | Does                                                            |
+| ------------------- | --------------------------------------------------------------- |
+| `pnpm dev`          | Run API and worker in watch mode                                |
+| `pnpm build`        | Build every package                                             |
+| `pnpm lint`         | Lint with oxlint                                                |
+| `pnpm test`         | Unit tests (no database needed)                                 |
+| `pnpm test:e2e`     | End-to-end tests against the Docker database and Redis          |
+| `pnpm verify:quick` | Format, lint, build, typecheck, unit tests (runs on every push) |
+| `pnpm verify`       | Everything CI runs, including end-to-end tests                  |
+| `pnpm db:generate`  | Create migrations after editing a schema in `packages/db`       |
+| `pnpm db:migrate`   | Apply migrations to the main DB and all municipality DBs        |
+| `pnpm db:seed`      | Create the demo municipality (local only)                       |
+| `pnpm infra:down`   | Stop the Docker services                                        |
 
 ## Working together
 

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs a personal commit-msg hook when one exists (see docs/backend-conventions.md).
+
+local_hook="$(git rev-parse --git-common-dir)/hooks-local/commit-msg"
+if [ -f "$local_hook" ]; then sh "$local_hook" "$@" || exit 1; fi
