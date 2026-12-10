@@ -4,6 +4,20 @@ import type { Response } from 'express';
 import { normalizeError } from '../errors/normalize-error.js';
 import type { RequestWithId } from '../middleware/request-id.middleware.js';
 
+/** Stack plus the chain of causes: a failed query wraps the real database error in `cause`. */
+function describeError(error: unknown): string {
+  const parts: string[] = [];
+  for (let current = error, depth = 0; current && depth < 5; depth++) {
+    if (!(current instanceof Error)) {
+      parts.push(String(current));
+      break;
+    }
+    parts.push(depth === 0 ? (current.stack ?? current.message) : `Caused by: ${current.message}`);
+    current = current.cause;
+  }
+  return parts.join('\n');
+}
+
 /** Turns every thrown error into the one error format, tagged with the request ID. */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -18,7 +32,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (status >= 500) {
       this.logger.error(
         `${request.method} ${request.originalUrl} -> ${status} [${request.requestId}]`,
-        exception instanceof Error ? exception.stack : String(exception),
+        describeError(exception),
       );
     }
 
