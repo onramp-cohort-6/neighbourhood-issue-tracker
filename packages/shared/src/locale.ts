@@ -86,6 +86,11 @@ export const localizedTextSchema = z
     description:
       'Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.',
     example: { en: 'Pothole', ar: 'حفرة' },
+    // Rules a JSON schema cannot express; the API docs list them with their codes.
+    'x-rules': [
+      { rule: 'at least one language', code: 'AT_LEAST_ONE_LANGUAGE' },
+      { rule: 'keys are supported language codes', code: 'UNSUPPORTED_LANGUAGE' },
+    ],
   });
 
 /** Languages that have a value. */

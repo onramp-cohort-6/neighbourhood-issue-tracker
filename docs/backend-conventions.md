@@ -1,7 +1,7 @@
 # Backend conventions
 
 The rules the backend follows. If you are building the frontend or the AI package, sections
-2 and 3 are the ones that affect you.
+2, 3 and 4 are the ones that affect you.
 
 ## 1. Branches
 
@@ -144,3 +144,52 @@ API object.
 2. Add its translations to the frontend's message files.
 
 Nothing else changes: no migration, no new endpoint.
+
+## 4. Swagger is the contract
+
+Run the API (`pnpm dev`) and open **http://localhost:3000/v1/docs**. The machine-readable spec
+is at `/v1/docs-json`; generate a typed client from it.
+
+The page is meant to answer every question the frontend has about the backend. The top of the
+page explains what is shared by all endpoints: conventions, roles, the error format with every
+error code, every validation code, languages and issue statuses. Then each endpoint states:
+
+| Section         | Answers                                                                   |
+| --------------- | ------------------------------------------------------------------------- |
+| Description     | What it does                                                              |
+| **When to use** | At which point in a screen or flow to call it                             |
+| **Used by**     | Resident app, staff dashboard, master admin dashboard or operations       |
+| **Access**      | Public, anonymous resident (device ID), or which staff roles              |
+| Notes           | Side effects, caching, limits                                             |
+| Validation      | Every field, whether it is required, each rule and the code it fails with |
+| Errors          | Every error code it can return, and when                                  |
+| Responses       | The response shape with an example, and an example of each error          |
+
+### For backend work
+
+Every route is documented with the `ApiDoc` decorator
+(`apps/api/src/common/docs/api-doc.decorator.ts`). It takes the **same zod schemas the route
+validates with**, so the validation table and parameter list are generated, not written by hand,
+and cannot drift from the code.
+
+```ts
+@Get('resolve')
+@ApiDoc({
+  summary: 'Which municipality handles this location?',
+  description: 'Finds the municipality whose boundary contains a point.',
+  whenToUse: 'After the location of a report is known and before submitting.',
+  usedBy: ['resident-app'],
+  access: 'public', // or 'device', or ['field_officer', 'municipality_manager']
+  query: latLngSchema,
+  response: { description: '...', schema: resolveResponseSchema, example: { ... } },
+  errors: [{ code: 'NOT_FOUND', when: 'The issue does not exist.' }],
+})
+```
+
+- `VALIDATION_FAILED`, `UNAUTHENTICATED`, `FORBIDDEN` and `INTERNAL` are added automatically
+  where they apply. List only the errors specific to the endpoint.
+- A rule zod cannot express as a schema (a cross-field check) is declared on the schema with
+  `.meta({ 'x-rules': [{ rule: '...', code: '...' }] })` so it still appears in the table.
+- **A route is not done until its `ApiDoc` is complete.** `apps/api/test/openapi.e2e-spec.ts`
+  fails the build when a route is missing any section, and its route list must be updated
+  when a route is added.

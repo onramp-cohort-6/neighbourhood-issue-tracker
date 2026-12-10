@@ -34,6 +34,19 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
 - `packages/shared`: roles, issue status machine, error codes, queue names.
 - Docker Compose for PostgreSQL + PostGIS + pgvector and Redis.
 
+## Done — `backend/i18n-multilingual`
+
+- Validation errors as codes with params; error and validation code catalogues in `packages/shared`.
+- Languages: English, Arabic, French, with further languages addable without a migration.
+- Storage convention for multilingual fields; municipality names migrated to it.
+- `Translator` port, `completeTranslations` and `applyHumanEdit`.
+
+## Done — `backend/api-docs`
+
+- `ApiDoc` decorator: purpose, when to use, audience, access, validation rules with codes, errors.
+- Swagger page with the shared conventions generated from the code's own constants.
+- Tests that fail when a route is not fully documented.
+
 ## Next, in order
 
 Each line is one branch and one pull request.
