@@ -14,6 +14,25 @@ The repo is shared by frontend, backend and AI, so each area keeps to its own br
 - One feature per branch. A branch that depends on another unmerged branch opens its pull
   request against that branch, not `main`.
 
+### Automatic checks
+
+`pnpm install` (in `backend/`) turns on the git hooks in `backend/.githooks/`. They act only
+when backend files are part of the commit or push, so the checks run without anyone
+remembering them.
+
+| When               | What runs                                                     | How                 |
+| ------------------ | ------------------------------------------------------------- | ------------------- |
+| Every commit       | Format check on the staged files, lint                        | `pre-commit` hook   |
+| Every push         | Format, lint, build, typecheck, unit tests                    | `pre-push` hook     |
+| Every pull request | All of the above plus database migration and end-to-end tests | CI (GitHub Actions) |
+| Before a merge     | CI must be green on the pull request                          | Reviewer / author   |
+
+- `pnpm verify:quick` runs what the push hook runs.
+- `pnpm verify` runs everything CI runs, locally (needs Docker).
+- A hook can be skipped once with `--no-verify`. CI cannot be skipped.
+- Personal hooks: a script at `.git/hooks-local/<hook-name>` runs before the shared hook and
+  is never committed.
+
 ## 2. Messages are codes, not text
 
 The backend never returns text meant to be shown to a user. It returns stable **codes**, and
