@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AccessGuard } from './common/auth/access.guard.js';
 import { ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './infra/database/database.module.js';
 import { RedisModule } from './infra/redis/redis.module.js';
+import { DevicesModule } from './modules/devices/devices.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
@@ -13,6 +16,16 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
  * storage, mail and AI).
  */
 @Module({
-  imports: [ConfigModule, DatabaseModule, RedisModule, HealthModule, TenantsModule, GeoModule],
+  imports: [
+    ConfigModule,
+    DatabaseModule,
+    RedisModule,
+    HealthModule,
+    TenantsModule,
+    GeoModule,
+    DevicesModule,
+  ],
+  // Enforces the access every route declares in its ApiDoc.
+  providers: [{ provide: APP_GUARD, useClass: AccessGuard }],
 })
 export class AppModule {}

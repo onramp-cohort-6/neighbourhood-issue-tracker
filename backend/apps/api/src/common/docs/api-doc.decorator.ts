@@ -1,6 +1,13 @@
 import { applyDecorators, SetMetadata } from '@nestjs/common';
-import { ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
-import { ERROR_CODES, ERROR_INFO, type ErrorCode, type StaffRole } from '@nit/shared';
+import { ApiBody, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import {
+  DEVICE_ID_HEADER,
+  DEVICE_ID_PATTERN,
+  ERROR_CODES,
+  ERROR_INFO,
+  type ErrorCode,
+  type StaffRole,
+} from '@nit/shared';
 import type { z } from 'zod';
 import {
   describeFields,
@@ -67,7 +74,7 @@ export interface ApiDocOptions {
 function accessText(access: Access): string {
   if (access === 'public') return 'Public. No login and no device ID needed.';
   if (access === 'device') {
-    return 'Anonymous resident. Send the `X-Device-Id` header; no account needed.';
+    return `Anonymous resident. Send the \`${DEVICE_ID_HEADER}\` header (from \`POST /v1/devices\`); no account needed.`;
   }
   const roles = access.map((role) => ROLE_LABELS[role]).join(', ');
   return `Staff login required. Allowed roles: ${roles}. Any other role gets \`FORBIDDEN\`.`;
@@ -80,6 +87,12 @@ function errorList(options: ApiDocOptions): { code: ErrorCode; when: string }[] 
   };
 
   if (options.query || options.params || options.body) add('VALIDATION_FAILED');
+  if (options.access === 'device') {
+    add(
+      'INVALID_DEVICE_ID',
+      `The \`${DEVICE_ID_HEADER}\` header is missing or was not issued by this server.`,
+    );
+  }
   if (options.access !== 'public' && options.access !== 'device') {
     add('UNAUTHENTICATED');
     add('FORBIDDEN', 'Signed in, but the role is not one of the allowed roles.');
@@ -223,6 +236,16 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
   return applyDecorators(
     SetMetadata(ACCESS_KEY, options.access),
     ApiOperation({ summary: options.summary, description: buildDescription(options) }),
+    ...(options.access === 'device'
+      ? [
+          ApiHeader({
+            name: DEVICE_ID_HEADER,
+            required: true,
+            description: 'Anonymous device ID from `POST /v1/devices`.',
+            schema: { type: 'string', pattern: DEVICE_ID_PATTERN.source },
+          }),
+        ]
+      : []),
     ...parameterDecorators(options.params, 'path'),
     ...parameterDecorators(options.query, 'query'),
     ...(options.body

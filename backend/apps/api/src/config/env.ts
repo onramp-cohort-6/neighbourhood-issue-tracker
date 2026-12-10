@@ -14,6 +14,8 @@ const envSchema = z.object({
     ),
   MAIN_DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+  /** Signs anonymous device IDs. Changing it invalidates every device ID already issued. */
+  DEVICE_ID_SECRET: z.string().min(32),
 });
 
 export type Env = z.infer<typeof envSchema>;

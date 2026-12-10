@@ -36,6 +36,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       );
     }
 
+    if (typeof details?.retryAfterSeconds === 'number') {
+      response.setHeader('Retry-After', String(details.retryAfterSeconds));
+    }
+
     const body: ErrorBody = {
       error: { code, message, ...(details ? { details } : {}), requestId: request.requestId },
     };
