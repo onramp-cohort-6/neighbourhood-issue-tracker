@@ -1,0 +1,287 @@
+# Backend architecture
+
+This is the architecture agreed in the December 2 backend review and the December 8 session,
+written down next to the code that implements it. Sections marked **Built** exist in this
+repo; sections marked **Planned** are the agreed design for work that has not started.
+
+## The system in one picture
+
+```mermaid
+flowchart LR
+  resident[Resident app<br/>anonymous, device ID] --> api
+  staff[Staff dashboard<br/>JWT login] --> api
+
+  subgraph backend[One codebase, two processes]
+    api[apps/api<br/>NestJS REST /v1]
+    worker[apps/worker<br/>BullMQ processors]
+  end
+
+  api -- enqueue --> redis[(Redis<br/>queues, counters, cache)]
+  redis -- jobs --> worker
+  worker --> ai[packages/ai<br/>classify, dedup]
+
+  api --> main[(Main DB<br/>registry, boundaries,<br/>devices, issue index)]
+  worker --> main
+  api --> mun[(Municipality DBs<br/>one per municipality:<br/>issues, staff, audit)]
+  worker --> mun
+  api --> disk[/Server disk<br/>photos/]
+```
+
+A resident submits a report and gets an answer in under a second. Everything slow (AI
+classification, duplicate detection, email) runs afterwards in the worker.
+
+## Decisions
+
+| Decision               | Choice                                               | Why                                                                                                      |
+| ---------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Shape                  | Modular monolith (NestJS)                            | Three developers; microservices would cost more in deploys and contracts than they return                |
+| Language               | TypeScript everywhere                                | One stack for frontend, backend and AI (LangChain.js)                                                    |
+| Database               | PostgreSQL + PostGIS (+ pgvector)                    | Point-in-polygon routing, nearby-duplicate search, embeddings                                            |
+| Tenancy                | One main DB + one database per municipality          | Strong isolation; a municipality can be backed up, moved or hosted alone                                 |
+| DB access              | Drizzle ORM                                          | Typed SQL, and a connection can be chosen per request, which database-per-tenant needs                   |
+| Background work        | BullMQ on Redis, in a separate worker process        | Keeps the API fast; AI failures never block a report                                                     |
+| Caching, rate limits   | Redis                                                | Shared across API instances                                                                              |
+| Photos                 | Folders on the server, paths in the database (Dec 8) | Simplest thing that works; hidden behind a storage port so S3/R2 can replace it without touching callers |
+| Staff auth             | JWT (Dec 8); to be detailed with Abdelhafiz          | See [backend-plan.md](backend-plan.md)                                                                   |
+| Residents              | Anonymous, device ID, 10 reports a day               | No barrier to reporting; protects the reporter                                                           |
+| Languages              | Arabic and English stored side by side               | AI translates; admins can correct                                                                        |
+| Monorepo               | pnpm workspaces + Turborepo                          | Shared types between apps; each package is a future service boundary                                     |
+| Module system, tooling | ESM, Vitest, oxlint                                  | The NestJS 12 defaults                                                                                   |
+
+## Code layout — Built
+
+```
+apps/api/src/
+  main.ts                 bootstrap + OpenAPI
+  app.setup.ts            HTTP pipeline (prefix, request ID, Helmet, CORS, error filter)
+  config/                 environment schema (zod), validated at startup
+  common/
+    errors/               AppError + mapping of any error to the one error format
+    filters/              AllExceptionsFilter
+    middleware/           request ID
+    pipes/                ZodValidationPipe
+  infra/                  adapters to the outside world
+    database/             MAIN_DB + TenantDbProvider
+    redis/                shared Redis connection
+  modules/                one folder per feature
+    health/  tenants/  geo/
+
+apps/worker/src/
+  processors/             one file per queue
+
+packages/shared/src/      roles, issue status machine, error codes, queues, zod schemas
+packages/db/src/
+  main/schema.ts          main DB tables
+  municipality/schema.ts  tables every municipality DB has
+  tenant-db-provider.ts   municipality ID -> that municipality's database
+  migrate.ts, cli/        migration runner and seed
+```
+
+### Rules every module follows
+
+Every request passes through the same layers, and each layer has one job:
+
+```
+middleware -> guard -> pipe -> controller -> service -> repository
+request ID    auth,    zod     HTTP only     rules,     SQL only
+              role,                          events
+              tenant
+```
+
+1. **Controllers hold no logic.** They map a request to one service call.
+2. **Services never see HTTP.** They throw `AppError('NOT_FOUND', ...)`, not HTTP exceptions.
+3. **Only repositories write SQL.**
+4. **Modules talk through exported services**, never by reaching into another module's repository.
+5. **The municipality ID comes from the guard or the geo router, never from a request body.**
+6. **Dependencies are injected by explicit token** (`@Inject(GeoService)`), so injection does not
+   depend on compiler-emitted metadata.
+
+A module looks like this (`modules/geo` is the reference):
+
+```
+geo.module.ts        wiring; exports the service
+geo.controller.ts    routes
+geo.service.ts       rules
+geo.repository.ts    queries
+```
+
+## Multi-tenancy — Built
+
+```mermaid
+flowchart LR
+  req[Request] --> guard[Guard or geo router<br/>gives municipality ID]
+  guard --> provider[TenantDbProvider]
+  provider -- 1. read db_ref --> main[(Main DB<br/>municipality table)]
+  provider -- 2. open or reuse pool --> munA[(nit_mun_demo)]
+  provider -.-> munB[(nit_mun_...)]
+```
+
+- The **main DB** holds the `municipality` registry: id, names (AR/EN), status, boundary
+  (PostGIS `geography`) and `db_ref`, which says where that municipality's database lives.
+- `db_ref` stores host, port, database, user and the **name** of the secret holding the
+  password. The password itself is never in the database.
+- `TenantDbProvider.forMunicipality(id)` returns a typed connection to that municipality's
+  database. Pools open on first use, are capped by an LRU (50 by default) and drop idle
+  connections, so a quiet municipality costs nothing.
+- An unknown or inactive municipality throws `TenantNotFoundError`, which the API returns as 404.
+- Locally all municipality databases live on the one Docker server. Moving a municipality to
+  its own server later is a change to its `db_ref` row, not to code.
+- Migrations: `pnpm db:migrate` migrates the main DB, then each municipality DB in turn. Each
+  database records its own version.
+
+**Not shared between tenants, ever:** a municipality's issues, staff roles and audit log stay in
+its own database. **Never visible to staff:** resident device data, which stays in the main DB.
+
+## Geo routing — Built (rules 1–2), Planned (3–4)
+
+`GET /v1/geo/resolve?lat=&lng=` answers "which municipality handles this point?".
+
+1. One municipality's boundary covers the point: route there. **Built**
+2. Several overlap (common in Lebanon): the smallest polygon wins. **Built**
+3. None, but one within 2 km in the same kaza: nearest, flagged "boundary uncertain". Planned
+4. Nothing nearby: the report goes to the unassigned pool in the main DB. Planned
+
+The query uses `ST_Covers` on a GIST-indexed `geography(MultiPolygon, 4326)` column.
+
+> The seeded boundary is a placeholder rectangle. Real municipal polygons are still an open
+> question (open-admin-data, HDX and OpenStreetMap are the candidates).
+
+## API conventions — Built
+
+- Base path `/v1`, JSON only, OpenAPI at `/v1/docs`.
+- camelCase fields, string IDs with a type prefix (`mun_demo`), times in ISO 8601 UTC.
+- Every response carries `X-Request-Id`.
+- Lists return `{ items, nextCursor }` (cursor pagination, no OFFSET).
+- **One error format:**
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Request validation failed",
+    "details": { "fields": [{ "path": "lat", "message": "..." }] },
+    "requestId": "req_8f2a41c09d3b7e65"
+  }
+}
+```
+
+| HTTP | Code                 | Frontend does                 |
+| ---- | -------------------- | ----------------------------- |
+| 400  | `VALIDATION_FAILED`  | Highlight fields in `details` |
+| 401  | `UNAUTHENTICATED`    | Refresh, else sign in         |
+| 403  | `FORBIDDEN`          | Hide the action               |
+| 404  | `NOT_FOUND`          | Show not found                |
+| 409  | `VERSION_CONFLICT`   | Reload the item               |
+| 413  | `FILE_TOO_LARGE`     | Photo limit message           |
+| 422  | `INVALID_TRANSITION` | Reload allowed moves          |
+| 429  | `RATE_LIMITED`       | Wait for `Retry-After`        |
+| 5xx  | `INTERNAL`           | Retry once, show `requestId`  |
+
+The codes live in `packages/shared/src/errors.ts`. Unexpected errors are logged with their
+request ID and returned as a generic `INTERNAL`, so internals never leak.
+
+## Roles — Built (definition), Planned (enforcement)
+
+Defined in `packages/shared/src/roles.ts`:
+
+| Role                   | Signs in with  | Can                                                      |
+| ---------------------- | -------------- | -------------------------------------------------------- |
+| `resident`             | Device ID only | Report, see own reports through a private link; 10 a day |
+| `field_officer`        | Account        | See tickets routed to their role; resolve with a photo   |
+| `municipality_manager` | Account        | Manage field officers and roles; weekly reports          |
+| `master_admin`         | Account        | Everything, across municipalities                        |
+
+## Issue lifecycle — Built (rules), Planned (storage)
+
+`packages/shared/src/issue-status.ts` is the single definition used by API, worker and dashboard.
+
+```mermaid
+stateDiagram-v2
+  [*] --> reported
+  reported --> acknowledged
+  reported --> rejected: invalid (AI)
+  reported --> duplicate: merged, upvote added
+  acknowledged --> in_progress
+  acknowledged --> duplicate
+  acknowledged --> cant_fix
+  in_progress --> resolved: note + after photo
+  in_progress --> cant_fix
+  resolved --> in_progress: reopen within 7 days
+```
+
+## Report flow — Planned
+
+```mermaid
+sequenceDiagram
+  participant R as Resident app
+  participant A as API
+  participant Q as Redis queue
+  participant W as Worker
+  participant AI as packages/ai
+  participant M as Main DB
+  participant T as Municipality DB
+
+  R->>A: POST /v1/reports (photo, text, location)
+  A->>A: rate limit (10/day), save photo, record intake
+  A->>Q: enqueue report-processing {reportId}
+  A-->>R: 202 Accepted {reportId, refCode}
+  Q->>W: job
+  W->>AI: validate + classify
+  AI-->>W: category, severity, AR/EN title
+  W->>M: route by boundary (PostGIS)
+  W->>T: duplicate nearby? upvote : insert issue + event
+  W->>M: update issue index
+```
+
+- **AI contract.** The backend calls AI through one interface (`CivicAI`: JSON in, schema-checked
+  JSON out, never throws). Maroun owns prompts and models in `packages/ai`; the backend owns
+  database access, retries and logging. A fake implementation with fixed answers lets the backend
+  be built and tested before the real one is ready.
+- **AI never blocks a report.** A failed or slow AI step marks the report "needs review" and it
+  still reaches staff.
+- **Duplicates.** PostGIS finds open issues within ~150 m from the last 30 days, then similarity
+  decides. A duplicate adds an upvote to the existing ticket instead of creating a new one.
+- **Routing to a field officer.** The AI matches the classified issue against the municipality's
+  role descriptions; staff can reassign.
+
+### Background queues
+
+Names are fixed in `packages/shared/src/queues.ts`. Only `report-processing` has a (skeleton)
+processor so far.
+
+| Queue               | Does                                              | Trigger           |
+| ------------------- | ------------------------------------------------- | ----------------- |
+| `report-processing` | Validate, classify, route, dedup, score, save     | Each new report   |
+| `media`             | Resize, strip EXIF, thumbnails                    | Each upload       |
+| `index-sync`        | Copy issue changes into the main DB's issue index | Each issue change |
+| `notifications`     | Email and push                                    | Status changes    |
+| `sla`               | Find overdue issues, escalate                     | Hourly            |
+| `digest`            | Weekly summary per municipality                   | Mondays 08:00     |
+| `verification`      | "Is this still there?" prompts                    | Daily             |
+| `cleanup`           | Delete IP and fingerprint hashes after 90 days    | Daily             |
+
+Jobs retry 3 times with exponential backoff, then stay in the failed set for review.
+
+### Rules that keep a later split possible
+
+- **Idempotent jobs:** every job can safely run twice.
+- **Transactional outbox:** an issue change and its event are written in one transaction; a relay
+  turns events into jobs. No lost or phantom events.
+- **No cross-database transactions:** moving an issue between databases is copy, verify, switch
+  the index, delete.
+
+## Testing — Built
+
+| Layer      | Where                         | Needs Docker | Covers                                           |
+| ---------- | ----------------------------- | ------------ | ------------------------------------------------ |
+| Unit       | `*.spec.ts` beside the code   | No           | Pure rules: status machine, error mapping, pipes |
+| End-to-end | `apps/api/test/*.e2e-spec.ts` | Yes          | Real HTTP, real PostGIS, real tenant database    |
+
+Planned: a tenant leak test that calls every staff route with another municipality's token and
+fails the build on any leak.
+
+## Local infrastructure — Built
+
+`docker-compose.yml` runs PostgreSQL 17 with PostGIS and pgvector (port 5433) and Redis 7
+(port 6380). The API and worker run on the host with `pnpm dev`. The non-default ports avoid
+clashing with a PostgreSQL or Redis already installed on your machine.

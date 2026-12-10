@@ -1,0 +1,28 @@
+/**
+ * Background queues (BullMQ on Redis). The API only enqueues; apps/worker processes.
+ * One queue per concern so each can be scaled and throttled on its own.
+ */
+export const QUEUES = {
+  /** Validate, classify, route, dedup, score, save. Trigger: each new report. */
+  reportProcessing: 'report-processing',
+  /** Resize, strip EXIF, thumbnails. Trigger: each upload. */
+  media: 'media',
+  /** Copy issue changes into the main DB issue index. Trigger: each issue change. */
+  indexSync: 'index-sync',
+  /** Email and push. Trigger: status changes, new issues. */
+  notifications: 'notifications',
+  /** Find overdue issues and escalate. Trigger: hourly. */
+  sla: 'sla',
+  /** Weekly summaries per municipality. Trigger: Mondays 08:00 Beirut. */
+  digest: 'digest',
+  /** "Is this still there?" prompts. Trigger: daily. */
+  verification: 'verification',
+  /** Delete IP and fingerprint hashes older than 90 days. Trigger: daily. */
+  cleanup: 'cleanup',
+} as const;
+
+export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
+
+export interface ReportProcessingJob {
+  reportId: string;
+}

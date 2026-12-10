@@ -1,0 +1,44 @@
+{
+  "id": "b4978dc6-40d4-4613-b7fb-61b280cc95b2",
+  "prevId": "b2e79644-ea6a-4911-80cc-8e01b23dca38",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.tenant_meta": {
+      "name": "tenant_meta",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
