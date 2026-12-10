@@ -2,6 +2,8 @@
  * Every API error has the same shape, so the frontend handles errors in one place:
  *
  *   { "error": { "code": "RATE_LIMITED", "message": "...", "details": {...}, "requestId": "req_..." } }
+ *
+ * The frontend translates by `code`. `message` is English, for developers only.
  */
 export const ERROR_CODES = {
   VALIDATION_FAILED: 400,
@@ -20,6 +22,58 @@ export const ERROR_CODES = {
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
+
+/** What each code means and what the frontend should do. Shown in the API docs. */
+export const ERROR_INFO: Record<ErrorCode, { meaning: string; frontend: string }> = {
+  VALIDATION_FAILED: {
+    meaning: 'The request has missing or invalid fields.',
+    frontend: 'Show each entry of `details.fields` next to its field.',
+  },
+  BAD_REQUEST: {
+    meaning: 'The request is malformed in a way no other code covers.',
+    frontend: 'Show a generic error; this is usually a client bug.',
+  },
+  UNAUTHENTICATED: {
+    meaning: 'Not signed in, or the session expired.',
+    frontend: 'Refresh the session; if that fails, send the user to sign in.',
+  },
+  CHALLENGE_REQUIRED: {
+    meaning: 'The request looks automated and needs a bot check.',
+    frontend: 'Show the challenge, then resend the request with its token.',
+  },
+  FORBIDDEN: {
+    meaning: 'Signed in, but not allowed to do this.',
+    frontend: 'Hide or disable the action.',
+  },
+  NOT_FOUND: {
+    meaning: 'The item or route does not exist, or belongs to another municipality.',
+    frontend: 'Show a not-found state.',
+  },
+  VERSION_CONFLICT: {
+    meaning: 'Someone else changed the item first.',
+    frontend: 'Reload the item and let the user retry.',
+  },
+  FILE_TOO_LARGE: {
+    meaning: 'An uploaded file is over the size limit.',
+    frontend: 'Tell the user the limit from `details`.',
+  },
+  INVALID_TRANSITION: {
+    meaning: 'The issue cannot move to that status from its current one.',
+    frontend: 'Reload the item and its allowed moves.',
+  },
+  RATE_LIMITED: {
+    meaning: 'Too many requests, or the daily report limit is reached.',
+    frontend: 'Show the limit and wait for the `Retry-After` header.',
+  },
+  INTERNAL: {
+    meaning: 'Unexpected server error.',
+    frontend: 'Retry once, then show an error with the `requestId`.',
+  },
+  SERVICE_UNAVAILABLE: {
+    meaning: 'A dependency (database, queue) is down.',
+    frontend: 'Retry shortly.',
+  },
+};
 
 export interface ErrorBody {
   error: {

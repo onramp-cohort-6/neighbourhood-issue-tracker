@@ -51,7 +51,7 @@ pnpm dev                    # API + worker, with reload
 
 Then open:
 
-- http://localhost:3000/v1/docs — OpenAPI docs
+- http://localhost:3000/v1/docs — **API docs (Swagger): every endpoint, who can call it, its validation and errors**
 - http://localhost:3000/v1/health/ready — database and Redis status
 - http://localhost:3000/v1/geo/resolve?lat=33.98&lng=35.63 — which municipality owns a point
 
