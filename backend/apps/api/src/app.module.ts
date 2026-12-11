@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AccessGuard } from './common/auth/access.guard.js';
+import { AuthCoreModule } from './common/auth/auth-core.module.js';
 import { ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './infra/database/database.module.js';
 import { RedisModule } from './infra/redis/redis.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { HealthModule } from './modules/health/health.module.js';
@@ -20,7 +22,9 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
     ConfigModule,
     DatabaseModule,
     RedisModule,
+    AuthCoreModule,
     HealthModule,
+    AuthModule,
     TenantsModule,
     GeoModule,
     DevicesModule,

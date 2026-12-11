@@ -1,5 +1,13 @@
 import { applyDecorators, SetMetadata } from '@nestjs/common';
-import { ApiBody, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiHeader,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+} from '@nestjs/swagger';
 import {
   DEVICE_ID_HEADER,
   DEVICE_ID_PATTERN,
@@ -27,6 +35,13 @@ export type Access =
   | readonly StaffRole[];
 
 export const ACCESS_KEY = 'nit:access';
+
+/** Name of the bearer scheme in the OpenAPI document ("Authorize" button in Swagger). */
+export const STAFF_AUTH_SCHEME = 'staff';
+
+export function isStaffAccess(access: Access): access is readonly StaffRole[] {
+  return access !== 'public' && access !== 'device';
+}
 
 const CLIENTS = {
   'resident-app': 'Resident app',
@@ -77,7 +92,7 @@ function accessText(access: Access): string {
     return `Anonymous resident. Send the \`${DEVICE_ID_HEADER}\` header (from \`POST /v1/devices\`); no account needed.`;
   }
   const roles = access.map((role) => ROLE_LABELS[role]).join(', ');
-  return `Staff login required. Allowed roles: ${roles}. Any other role gets \`FORBIDDEN\`.`;
+  return `Staff sign-in required: send \`Authorization: Bearer <accessToken>\` from \`POST /v1/auth/sign-in\`. Allowed roles: ${roles}. Any other role gets \`FORBIDDEN\`.`;
 }
 
 function errorList(options: ApiDocOptions): { code: ErrorCode; when: string }[] {
@@ -93,8 +108,8 @@ function errorList(options: ApiDocOptions): { code: ErrorCode; when: string }[] 
       `The \`${DEVICE_ID_HEADER}\` header is missing or was not issued by this server.`,
     );
   }
-  if (options.access !== 'public' && options.access !== 'device') {
-    add('UNAUTHENTICATED');
+  if (isStaffAccess(options.access)) {
+    add('UNAUTHENTICATED', 'No access token, or it is invalid or expired. Refresh it, then retry.');
     add('FORBIDDEN', 'Signed in, but the role is not one of the allowed roles.');
   }
   for (const error of options.errors ?? []) {
@@ -246,6 +261,7 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
           }),
         ]
       : []),
+    ...(isStaffAccess(options.access) ? [ApiBearerAuth(STAFF_AUTH_SCHEME)] : []),
     ...parameterDecorators(options.params, 'path'),
     ...parameterDecorators(options.query, 'query'),
     ...(options.body

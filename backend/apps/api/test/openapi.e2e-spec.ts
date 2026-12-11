@@ -45,11 +45,15 @@ describe('OpenAPI documentation (e2e)', () => {
 
   it('covers every route', () => {
     expect(operations.map(({ id }) => id).sort()).toEqual([
+      'GET /v1/auth/me',
       'GET /v1/devices/me/report-quota',
       'GET /v1/geo/resolve',
       'GET /v1/health',
       'GET /v1/health/ready',
       'GET /v1/municipalities',
+      'POST /v1/auth/refresh',
+      'POST /v1/auth/sign-in',
+      'POST /v1/auth/sign-out',
       'POST /v1/devices',
     ]);
   });

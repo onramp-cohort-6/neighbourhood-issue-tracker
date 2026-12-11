@@ -16,6 +16,12 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1),
   /** Signs anonymous device IDs. Changing it invalidates every device ID already issued. */
   DEVICE_ID_SECRET: z.string().min(32),
+  /** Signs staff access tokens. Changing it signs every staff member out. */
+  JWT_SECRET: z.string().min(32),
+  /** Signs the time-limited photo links. */
+  MEDIA_URL_SECRET: z.string().min(32),
+  /** Where uploaded photos are written. Relative to the backend folder. */
+  STORAGE_DIR: z.string().min(1).default('./storage'),
 });
 
 export type Env = z.infer<typeof envSchema>;
