@@ -1,11 +1,52 @@
 /**
- * MAIN DATABASE: platform-wide data. The municipality registry and boundaries now;
- * devices, usage counters, accounts, the issue index and the unassigned pool next.
+ * MAIN DATABASE: platform-wide data.
  *
- * Keep this file free of relative imports: drizzle-kit loads it directly.
+ * - municipality   the registry: names, boundary, where its database lives
+ * - account        staff sign-in (every role); which municipality each works for
+ * - auth_session   refresh tokens, rotated on use
+ * - report         what residents send, before and after routing. Holds the only
+ *                  link to a device, so resident data never reaches a municipality
+ * - issue_index    a copy of every municipality's issues, kept in sync by the worker
+ *                  from each municipality's outbox. Read by the public map, the
+ *                  master admin and "my reports"; never written by the API
+ *
+ * drizzle-kit loads this file directly: import only `../columns.js` (no other
+ * relative imports).
  */
 import { sql } from 'drizzle-orm';
-import { check, customType, index, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import {
+  ISSUE_CATEGORIES,
+  ISSUE_SEVERITIES,
+  ISSUE_STATUSES,
+  REPORT_STATUSES,
+  STAFF_ROLES,
+  type IssueCategory,
+  type IssueSeverity,
+  type IssueStatus,
+  type PhotoContentType,
+  type ReportStatus,
+  type StaffRole,
+} from '@nit/shared';
+import {
+  anyLanguage,
+  flag,
+  geographyMultiPolygon,
+  geographyPoint,
+  localizedColumns,
+  oneOf,
+  timestampColumn,
+  timestamps,
+} from '../columns.js';
 
 /**
  * Where a municipality's own database lives. Every municipality has its own database;
@@ -23,41 +64,186 @@ export interface DbRef {
 export const MUNICIPALITY_STATUSES = ['onboarding', 'active', 'suspended'] as const;
 export type MunicipalityStatus = (typeof MUNICIPALITY_STATUSES)[number];
 
-/** PostGIS geography. Written with ST_* functions, read back as EWKB hex. */
-const multiPolygon = customType<{ data: string }>({
-  dataType() {
-    return 'geography(MultiPolygon,4326)';
-  },
-});
-
 export const municipality = pgTable(
   'municipality',
   {
     id: text('id').primaryKey(),
     slug: text('slug').notNull().unique(),
     // Multilingual field: see src/localized.ts for the convention.
-    nameEn: text('name_en'),
-    nameAr: text('name_ar'),
-    nameFr: text('name_fr'),
-    nameI18n: jsonb('name_i18n').$type<Record<string, string>>().notNull().default({}),
-    nameMt: text('name_mt').array().notNull().default([]),
+    ...localizedColumns('name', 'name'),
     status: text('status').$type<MunicipalityStatus>().notNull().default('onboarding'),
     dbRef: jsonb('db_ref').$type<DbRef>().notNull(),
-    boundary: multiPolygon('boundary'),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    boundary: geographyMultiPolygon('boundary'),
+    ...timestamps(),
   },
   (t) => [
     index('municipality_boundary_gix').using('gist', t.boundary),
     index('municipality_active_idx')
       .on(t.status)
       .where(sql`${t.status} = 'active'`),
-    check(
-      'municipality_name_present',
-      sql`num_nonnulls(${t.nameEn}, ${t.nameAr}, ${t.nameFr}) > 0 or ${t.nameI18n} <> '{}'::jsonb`,
-    ),
+    anyLanguage('municipality_name_present', {
+      en: t.nameEn,
+      ar: t.nameAr,
+      fr: t.nameFr,
+      i18n: t.nameI18n,
+    }),
+    oneOf('municipality_status_valid', t.status, MUNICIPALITY_STATUSES),
   ],
 );
 
 export type Municipality = typeof municipality.$inferSelect;
 export type NewMunicipality = typeof municipality.$inferInsert;
+
+export const ACCOUNT_STATUSES = ['active', 'disabled'] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+/**
+ * Staff accounts. Here, not in the municipality database, because sign-in must find
+ * the account before it knows the municipality. What a person does inside their
+ * municipality (field role, assignments) lives in that municipality's `staff` table.
+ */
+export const account = pgTable(
+  'account',
+  {
+    id: text('id').primaryKey(),
+    /** Always lower case. */
+    email: text('email').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    displayName: text('display_name').notNull(),
+    role: text('role').$type<StaffRole>().notNull(),
+    municipalityId: text('municipality_id').references(() => municipality.id),
+    status: text('status').$type<AccountStatus>().notNull().default('active'),
+    lastSignInAt: timestampColumn('last_sign_in_at'),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex('account_email_key').on(t.email),
+    index('account_municipality_idx').on(t.municipalityId),
+    check('account_email_lower', sql`${t.email} = lower(${t.email})`),
+    oneOf('account_role_valid', t.role, STAFF_ROLES),
+    oneOf('account_status_valid', t.status, ACCOUNT_STATUSES),
+    // A master admin works across municipalities; everyone else for exactly one.
+    check('account_role_scope', sql`(${t.role} = 'master_admin') = (${t.municipalityId} is null)`),
+  ],
+);
+
+export type Account = typeof account.$inferSelect;
+
+/**
+ * One signed-in device of a staff member. Only hashes of refresh tokens are stored.
+ * `previous_token_hash` catches reuse: a rotated-out token presented again means it
+ * leaked, and the session is revoked.
+ */
+export const authSession = pgTable(
+  'auth_session',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => account.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    previousTokenHash: text('previous_token_hash'),
+    expiresAt: timestampColumn('expires_at').notNull(),
+    revokedAt: timestampColumn('revoked_at'),
+    lastUsedAt: timestampColumn('last_used_at').notNull().defaultNow(),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('auth_session_account_idx').on(t.accountId),
+    index('auth_session_expires_idx').on(t.expiresAt),
+  ],
+);
+
+export interface StoredPhoto {
+  path: string;
+  contentType: PhotoContentType;
+  bytes: number;
+}
+
+/**
+ * Every report a resident sends. Written by the API at intake, then updated by the
+ * worker when it becomes an issue (or an upvote on one) in a municipality database.
+ */
+export const report = pgTable(
+  'report',
+  {
+    id: text('id').primaryKey(),
+    refCode: text('ref_code').notNull(),
+    /** Random part of the device ID. Never sent to a municipality. */
+    deviceKey: text('device_key').notNull(),
+    /** Set at intake from the boundary. Null: no municipality covers the point. */
+    municipalityId: text('municipality_id').references(() => municipality.id),
+    location: geographyPoint('location').notNull(),
+    description: text('description'),
+    locale: text('locale').notNull(),
+    photos: jsonb('photos').$type<StoredPhoto[]>().notNull(),
+    status: text('status').$type<ReportStatus>().notNull().default('received'),
+    /** The issue it became, or was added to. Set once routed. */
+    issueId: text('issue_id'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+    routedAt: timestampColumn('routed_at'),
+  },
+  (t) => [
+    uniqueIndex('report_ref_code_key').on(t.refCode),
+    // "My reports", newest first: IDs sort by time.
+    index('report_device_idx').on(t.deviceKey, t.id.desc()),
+    // The sweep that re-enqueues stuck reports reads only these.
+    index('report_received_idx')
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'received'`),
+    index('report_unassigned_idx')
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'unassigned'`),
+    index('report_issue_idx').on(t.municipalityId, t.issueId),
+    check('report_photo_count', sql`jsonb_array_length(${t.photos}) between 1 and 3`),
+    oneOf('report_status_valid', t.status, REPORT_STATUSES),
+  ],
+);
+
+export type Report = typeof report.$inferSelect;
+
+/**
+ * Read model of every issue on the platform, one row per issue. The worker copies
+ * changes in from each municipality's outbox. `source_version` makes the copy safe to
+ * repeat and to receive out of order: an older version never overwrites a newer one.
+ */
+export const issueIndex = pgTable(
+  'issue_index',
+  {
+    municipalityId: text('municipality_id')
+      .notNull()
+      .references(() => municipality.id),
+    issueId: text('issue_id').notNull(),
+    refCode: text('ref_code').notNull(),
+    status: text('status').$type<IssueStatus>().notNull(),
+    category: text('category').$type<IssueCategory>().notNull(),
+    severity: text('severity').$type<IssueSeverity>().notNull(),
+    titleEn: text('title_en'),
+    titleAr: text('title_ar'),
+    titleFr: text('title_fr'),
+    titleI18n: jsonb('title_i18n').$type<Record<string, string>>().notNull().default({}),
+    location: geographyPoint('location').notNull(),
+    upvoteCount: integer('upvote_count').notNull().default(0),
+    needsReview: flag('needs_review', false),
+    reportedAt: timestampColumn('reported_at').notNull(),
+    resolvedAt: timestampColumn('resolved_at'),
+    updatedAt: timestampColumn('updated_at').notNull(),
+    sourceVersion: integer('source_version').notNull(),
+    syncedAt: timestampColumn('synced_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.municipalityId, t.issueId] }),
+    index('issue_index_public_gix')
+      .using('gist', t.location)
+      .where(sql`${t.status} in ('reported', 'acknowledged', 'in_progress', 'resolved')`),
+    index('issue_index_status_idx').on(t.municipalityId, t.status),
+    index('issue_index_reported_idx').on(t.reportedAt.desc()),
+    oneOf('issue_index_status_valid', t.status, ISSUE_STATUSES),
+    oneOf('issue_index_category_valid', t.category, ISSUE_CATEGORIES),
+    oneOf('issue_index_severity_valid', t.severity, ISSUE_SEVERITIES),
+  ],
+);
+
+export type IssueIndexRow = typeof issueIndex.$inferSelect;

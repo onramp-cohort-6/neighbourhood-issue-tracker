@@ -22,7 +22,3 @@ export const QUEUES = {
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
-
-export interface ReportProcessingJob {
-  reportId: string;
-}

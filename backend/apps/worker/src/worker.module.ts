@@ -1,34 +1,43 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { loadRootEnv } from '@nit/db';
-import { QUEUES } from '@nit/shared';
-import { parseEnv, redisConnection } from './config/env.js';
+import { DEFAULT_JOB_OPTIONS, QUEUES, redisConnection } from '@nit/shared';
+import { CIVIC_AI, FakeCivicAI } from './ai/fake-civic-ai.js';
+import { ENV, type Env } from './config/env.js';
+import { InfraModule } from './infra/infra.module.js';
+import { SchedulesService } from './jobs/schedules.service.js';
+import { CleanupProcessor } from './processors/cleanup.processor.js';
+import { IndexSyncProcessor } from './processors/index-sync.processor.js';
 import { ReportProcessingProcessor } from './processors/report-processing.processor.js';
+import { ReportPipeline } from './reports/report-pipeline.js';
 
 /**
- * Background work: one processor per queue under `processors/`. The API accepts a
- * report and answers at once; everything slow (AI, media, email) happens here.
+ * Background work: one processor per queue under `processors/`, each a thin wrapper
+ * around a service that holds the logic. The API accepts a report and answers at
+ * once; everything slow (AI, routing, index sync, cleanup) happens here.
  */
 @Module({
   imports: [
+    InfraModule,
     BullModule.forRootAsync({
-      useFactory: () => {
-        loadRootEnv();
-        const env = parseEnv();
-        return {
-          connection: redisConnection(env.REDIS_URL),
-          defaultJobOptions: {
-            attempts: 3,
-            backoff: { type: 'exponential', delay: 5_000 },
-            removeOnComplete: { age: 24 * 3600, count: 1_000 },
-            // Failed jobs stay for review: this is the dead-letter queue.
-            removeOnFail: false,
-          },
-        };
-      },
+      inject: [ENV],
+      useFactory: (env: Env) => ({
+        connection: redisConnection(env.REDIS_URL),
+        defaultJobOptions: DEFAULT_JOB_OPTIONS,
+      }),
     }),
-    BullModule.registerQueue({ name: QUEUES.reportProcessing }),
+    BullModule.registerQueue(
+      { name: QUEUES.reportProcessing },
+      { name: QUEUES.indexSync },
+      { name: QUEUES.cleanup },
+    ),
   ],
-  providers: [ReportProcessingProcessor],
+  providers: [
+    { provide: CIVIC_AI, useClass: FakeCivicAI },
+    ReportPipeline,
+    ReportProcessingProcessor,
+    IndexSyncProcessor,
+    CleanupProcessor,
+    SchedulesService,
+  ],
 })
 export class WorkerModule {}

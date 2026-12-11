@@ -1,0 +1,59 @@
+import type { IssueCategory, IssueSeverity } from './issue.js';
+import type { LocalizedText, Locale } from './locale.js';
+
+/**
+ * THE AI CONTRACT
+ *
+ * How the backend calls the AI package. Maroun owns prompts and models behind it;
+ * the backend owns the database, retries and logging. Rules for implementations:
+ *
+ * - Never throw. A failure returns `{ ok: false }` and the backend carries on: the
+ *   issue is created with `needsReview` so staff still get it.
+ * - Return only codes from the lists in @nit/shared (categories, severities).
+ * - Stay under `CIVIC_AI_TIMEOUT_MS`; the backend gives up after that.
+ *
+ * Until the real one exists, the worker uses a fake with fixed rules.
+ */
+export const CIVIC_AI_TIMEOUT_MS = 20_000;
+
+export interface ReportForAnalysis {
+  description: string | null;
+  locale: Locale;
+  /** Paths of the photos in storage, readable by the AI package. */
+  photoPaths: readonly string[];
+  location: { lat: number; lng: number };
+}
+
+export type ReportAnalysis =
+  | {
+      ok: true;
+      /** False when the report is not a civic issue (spam, a selfie, a blank photo). */
+      valid: boolean;
+      category: IssueCategory;
+      severity: IssueSeverity;
+      /** Short title in every language it could write. */
+      title: LocalizedText;
+      /** The resident's description, translated. Null when there was none. */
+      description: LocalizedText | null;
+      confidence: number;
+    }
+  | { ok: false; reason: string };
+
+export interface FieldRoleCandidate {
+  id: string;
+  name: LocalizedText;
+  description: LocalizedText;
+  categories: readonly IssueCategory[];
+}
+
+export interface CivicAI {
+  analyzeReport(report: ReportForAnalysis): Promise<ReportAnalysis>;
+  /**
+   * Picks the field role that should handle an issue from the municipality's roles.
+   * Null when none fits; the issue then waits for a manager to assign it.
+   */
+  matchFieldRole(
+    issue: { category: IssueCategory; title: LocalizedText; description: LocalizedText | null },
+    roles: readonly FieldRoleCandidate[],
+  ): Promise<string | null>;
+}

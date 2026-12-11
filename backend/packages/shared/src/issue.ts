@@ -1,0 +1,175 @@
+import { z } from 'zod';
+import { REF_CODE_PATTERN, idSchema } from './ids.js';
+import { ISSUE_STATUSES } from './issue-status.js';
+import { localizedTextSchema } from './locale.js';
+import { pageQueryShape } from './pagination.js';
+
+/**
+ * ISSUES
+ *
+ * Categories and severities are codes; the frontend translates them. The AI picks
+ * both when a report comes in, and staff can correct them.
+ */
+export const ISSUE_CATEGORIES = [
+  'pothole',
+  'road_damage',
+  'streetlight',
+  'garbage',
+  'water_leak',
+  'sewage',
+  'sidewalk',
+  'traffic_sign',
+  'fallen_tree',
+  'graffiti',
+  'stray_animals',
+  'other',
+] as const;
+export type IssueCategory = (typeof ISSUE_CATEGORIES)[number];
+
+export const ISSUE_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
+export type IssueSeverity = (typeof ISSUE_SEVERITIES)[number];
+
+/** What an entry in an issue's history records. */
+export const ISSUE_EVENT_TYPES = [
+  'created',
+  'status_changed',
+  'assigned',
+  'upvoted',
+  'classified',
+  'note',
+] as const;
+export type IssueEventType = (typeof ISSUE_EVENT_TYPES)[number];
+
+export const ACTOR_TYPES = ['system', 'staff', 'resident'] as const;
+export type ActorType = (typeof ACTOR_TYPES)[number];
+
+/** Reports of the same category this close together, and this recent, are one issue. */
+export const DUPLICATE_RADIUS_METERS = 150;
+export const DUPLICATE_WINDOW_DAYS = 30;
+
+const refCode = z
+  .string()
+  .regex(REF_CODE_PATTERN)
+  .meta({ description: 'Short code to quote on the phone.', example: '7K3Q-9XPA' });
+
+const location = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+/** One row of an issue list. */
+export const issueSummarySchema = z.object({
+  id: idSchema('issue'),
+  refCode,
+  status: z.enum(ISSUE_STATUSES),
+  category: z.enum(ISSUE_CATEGORIES),
+  severity: z.enum(ISSUE_SEVERITIES),
+  title: localizedTextSchema.describe('Short title by language, written by the AI.'),
+  location,
+  upvoteCount: z.number().int().describe('Residents who reported the same thing after the first.'),
+  fieldRoleId: idSchema('fieldRole').nullable().describe('The role the issue is routed to.'),
+  assigneeId: idSchema('account').nullable(),
+  needsReview: z
+    .boolean()
+    .describe('True when the AI could not classify it: check category and severity by hand.'),
+  version: z
+    .number()
+    .int()
+    .describe('Send it back when changing the issue; a stale value gets VERSION_CONFLICT.'),
+  reportedAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type IssueSummary = z.infer<typeof issueSummarySchema>;
+
+export const issueMediaSchema = z.object({
+  id: idSchema('media'),
+  kind: z.enum(['report', 'resolution']).describe('Photo from the resident, or proof of the fix.'),
+  url: z.string().describe('Signed link, valid for one hour. Use it directly in an <img>.'),
+  contentType: z.string(),
+});
+export type IssueMedia = z.infer<typeof issueMediaSchema>;
+
+export const issueEventSchema = z.object({
+  id: z.number().int(),
+  type: z.enum(ISSUE_EVENT_TYPES),
+  fromStatus: z.enum(ISSUE_STATUSES).nullable(),
+  toStatus: z.enum(ISSUE_STATUSES).nullable(),
+  actorType: z.enum(ACTOR_TYPES),
+  actorId: z.string().nullable().describe('Staff account ID; null for the system and residents.'),
+  note: z.string().nullable(),
+  at: z.iso.datetime(),
+});
+export type IssueEvent = z.infer<typeof issueEventSchema>;
+
+export const issueDetailSchema = issueSummarySchema.extend({
+  description: localizedTextSchema
+    .nullable()
+    .describe('What the resident wrote, with translations. Null when they wrote nothing.'),
+  allowedTransitions: z
+    .array(z.enum(ISSUE_STATUSES))
+    .describe('Statuses the issue can move to now. Show only these buttons.'),
+  media: z.array(issueMediaSchema),
+  history: z.array(issueEventSchema).describe('Newest first, at most 50 entries.'),
+  resolvedAt: z.iso.datetime().nullable(),
+});
+export type IssueDetail = z.infer<typeof issueDetailSchema>;
+
+const booleanQuery = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((value) => (value === undefined ? undefined : value === 'true'));
+
+/** Comma-separated list in a query string, e.g. `status=reported,acknowledged`. */
+function csv<T extends readonly [string, ...string[]]>(values: T) {
+  return z
+    .string()
+    .optional()
+    .transform((value) => (value ? value.split(',').map((part) => part.trim()) : undefined))
+    .pipe(z.array(z.enum(values)).min(1).optional());
+}
+
+export const ISSUE_SORTS = ['newest', 'oldest', 'most_upvoted'] as const;
+export type IssueSort = (typeof ISSUE_SORTS)[number];
+
+export const issueListQuerySchema = z
+  .object({
+    status: csv(ISSUE_STATUSES).meta({
+      description: 'Comma-separated statuses. Leave out for all.',
+      example: 'reported,acknowledged',
+    }),
+    category: csv(ISSUE_CATEGORIES).meta({ description: 'Comma-separated categories.' }),
+    severity: csv(ISSUE_SEVERITIES).meta({ description: 'Comma-separated severities.' }),
+    fieldRoleId: idSchema('fieldRole').optional(),
+    assignedToMe: booleanQuery.meta({ description: '`true`: only issues assigned to me.' }),
+    needsReview: booleanQuery.meta({ description: '`true`: only issues the AI could not handle.' }),
+    sort: z.enum(ISSUE_SORTS).default('newest'),
+    ...pageQueryShape,
+  })
+  .strict();
+export type IssueListQuery = z.output<typeof issueListQuerySchema>;
+
+export const issueIdParamsSchema = z.object({ issueId: idSchema('issue') }).strict();
+
+export const NOTE_MAX_LENGTH = 2000;
+
+export const changeStatusBodySchema = z
+  .object({
+    to: z.enum(ISSUE_STATUSES).describe('The new status. Must be in `allowedTransitions`.'),
+    version: z.number().int().min(1).describe('The `version` you last read.'),
+    note: z.string().trim().min(1).max(NOTE_MAX_LENGTH).optional(),
+  })
+  .strict();
+export type ChangeStatusBody = z.infer<typeof changeStatusBodySchema>;
+
+export const assignBodySchema = z
+  .object({
+    fieldRoleId: idSchema('fieldRole').nullable().optional(),
+    assigneeId: idSchema('account').nullable().optional(),
+    version: z.number().int().min(1),
+  })
+  .strict()
+  .refine((body) => body.fieldRoleId !== undefined || body.assigneeId !== undefined, {
+    message: 'Send fieldRoleId, assigneeId or both',
+    params: { code: 'REQUIRED' },
+  });
+export type AssignBody = z.infer<typeof assignBodySchema>;

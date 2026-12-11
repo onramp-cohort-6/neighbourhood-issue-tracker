@@ -1,0 +1,297 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  TenantDbProvider,
+  addReportToIssue,
+  and,
+  asc,
+  createIssueFromReport,
+  eq,
+  findDuplicateCandidate,
+  latLngOf,
+  lockCategory,
+  lt,
+  mainSchema,
+  municipalitySchema,
+  sql,
+  toLocalizedText,
+  type MainDb,
+  type MunicipalityDb,
+  type Report,
+} from '@nit/db';
+import {
+  CIVIC_AI_TIMEOUT_MS,
+  REPORT_MAX_ATTEMPTS,
+  REPORT_STUCK_AFTER_SECONDS,
+  type CivicAI,
+  type FieldRoleCandidate,
+  type ReportAnalysis,
+} from '@nit/shared';
+import { CIVIC_AI } from '../ai/fake-civic-ai.js';
+import { MAIN_DB } from '../infra/infra.module.js';
+
+const { report } = mainSchema;
+const { fieldRole } = municipalitySchema;
+
+export type PipelineOutcome =
+  | { result: 'created'; issueId: string; municipalityId: string }
+  | { result: 'upvoted'; issueId: string; municipalityId: string }
+  | { result: 'rejected'; issueId: string; municipalityId: string }
+  | { result: 'unassigned' }
+  | { result: 'skipped'; reason: 'not_found' | 'already_processed' };
+
+type ReportRow = Pick<
+  Report,
+  'id' | 'refCode' | 'municipalityId' | 'description' | 'locale' | 'photos' | 'status' | 'createdAt'
+> & { lat: number; lng: number };
+
+/**
+ * REPORT -> ISSUE
+ *
+ *   1. load the report (main DB); stop if it was already processed
+ *   2. no municipality covers it: leave it in the unassigned pool
+ *   3. AI: valid? category, severity, title (never blocks: failure = needs review)
+ *   4. municipality DB, one transaction, category locked:
+ *        an open issue of that category within 150 m -> add the report as an upvote
+ *        otherwise -> create the issue, routed to the field role the AI picks
+ *   5. mark the report routed (main DB)
+ *
+ * Every step can run twice safely: the report ID is the key of `issue_report`, so a
+ * retry after a crash between 4 and 5 finds the issue it already created.
+ */
+@Injectable()
+export class ReportPipeline {
+  private readonly logger = new Logger(ReportPipeline.name);
+
+  constructor(
+    @Inject(MAIN_DB) private readonly mainDb: MainDb,
+    @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
+    @Inject(CIVIC_AI) private readonly ai: CivicAI,
+  ) {}
+
+  async process(reportId: string): Promise<PipelineOutcome> {
+    const row = await this.load(reportId);
+    if (!row) return { result: 'skipped', reason: 'not_found' };
+    if (row.status !== 'received') return { result: 'skipped', reason: 'already_processed' };
+
+    await this.mainDb
+      .update(report)
+      .set({ attempts: sql`${report.attempts} + 1` })
+      .where(eq(report.id, reportId));
+
+    try {
+      if (!row.municipalityId) {
+        await this.mainDb
+          .update(report)
+          .set({ status: 'unassigned' })
+          .where(and(eq(report.id, reportId), eq(report.status, 'received')));
+        return { result: 'unassigned' };
+      }
+
+      const tenantDb = await this.tenants.forMunicipality(row.municipalityId);
+      const outcome = await this.route(row, row.municipalityId, tenantDb);
+
+      await this.mainDb
+        .update(report)
+        .set({ status: 'routed', issueId: outcome.issueId, routedAt: sql`now()`, lastError: null })
+        .where(eq(report.id, reportId));
+      return outcome;
+    } catch (error) {
+      await this.mainDb
+        .update(report)
+        .set({ lastError: error instanceof Error ? error.message.slice(0, 500) : String(error) })
+        .where(eq(report.id, reportId));
+      throw error;
+    }
+  }
+
+  /** Reports still `received` well after intake: their job was lost or failed. */
+  async findStuck(limit = 500): Promise<{ id: string; attempts: number }[]> {
+    return this.mainDb
+      .select({ id: report.id, attempts: report.attempts })
+      .from(report)
+      .where(
+        and(
+          eq(report.status, 'received'),
+          lt(report.createdAt, sql`now() - make_interval(secs => ${REPORT_STUCK_AFTER_SECONDS})`),
+          lt(report.attempts, REPORT_MAX_ATTEMPTS),
+        ),
+      )
+      .orderBy(asc(report.createdAt))
+      .limit(limit);
+  }
+
+  private async route(
+    row: ReportRow,
+    municipalityId: string,
+    tenantDb: MunicipalityDb,
+  ): Promise<Extract<PipelineOutcome, { issueId: string }>> {
+    const analysis = await this.analyze(row);
+    const location = { lat: row.lat, lng: row.lng };
+    const valid = analysis.ok && analysis.valid;
+
+    // Checked outside the transaction first, so the AI is not asked to route an issue
+    // that is about to become an upvote. Checked again under the lock below.
+    const likelyDuplicate =
+      valid && analysis.ok
+        ? await findDuplicateCandidate(tenantDb, { category: analysis.category, location })
+        : null;
+    const fieldRoleId =
+      valid && analysis.ok && !likelyDuplicate
+        ? await this.matchFieldRole(tenantDb, analysis)
+        : null;
+
+    return tenantDb.transaction(async (tx) => {
+      if (valid && analysis.ok) {
+        await lockCategory(tx, analysis.category);
+        const duplicateOf = await findDuplicateCandidate(tx, {
+          category: analysis.category,
+          location,
+        });
+        if (duplicateOf) {
+          await addReportToIssue(tx, { issueId: duplicateOf, reportId: row.id });
+          return { result: 'upvoted' as const, issueId: duplicateOf, municipalityId };
+        }
+      }
+
+      const fallbackTitle = {
+        en: `Report ${row.refCode}`,
+        ar: `بلاغ ${row.refCode}`,
+        fr: `Signalement ${row.refCode}`,
+      };
+      const { issueId } = await createIssueFromReport(tx, {
+        reportId: row.id,
+        refCode: row.refCode,
+        status: valid ? 'reported' : analysis.ok ? 'rejected' : 'reported',
+        category: analysis.ok ? analysis.category : 'other',
+        severity: analysis.ok ? analysis.severity : 'medium',
+        title: analysis.ok ? analysis.title : fallbackTitle,
+        titleMachineTranslated: analysis.ok ? Object.keys(analysis.title) : [],
+        description: analysis.ok
+          ? analysis.description
+          : row.description
+            ? { [row.locale]: row.description }
+            : null,
+        descriptionMachineTranslated: analysis.ok
+          ? Object.keys(analysis.description ?? {}).filter((locale) => locale !== row.locale)
+          : [],
+        location,
+        fieldRoleId,
+        needsReview: !analysis.ok,
+        reportedAt: row.createdAt,
+        photos: row.photos,
+        events:
+          analysis.ok && !analysis.valid
+            ? [
+                {
+                  type: 'status_changed',
+                  actorType: 'system',
+                  fromStatus: 'reported',
+                  toStatus: 'rejected',
+                  note: 'Not a civic issue (automatic check)',
+                  data: { confidence: analysis.confidence },
+                },
+              ]
+            : analysis.ok
+              ? [
+                  {
+                    type: 'classified',
+                    actorType: 'system',
+                    data: { category: analysis.category, confidence: analysis.confidence },
+                  },
+                ]
+              : [{ type: 'note', actorType: 'system', note: 'Automatic classification failed' }],
+      });
+      return {
+        result: analysis.ok && !analysis.valid ? ('rejected' as const) : ('created' as const),
+        issueId,
+        municipalityId,
+      };
+    });
+  }
+
+  /** Never throws and never hangs: a failure or a timeout becomes `{ ok: false }`. */
+  private async analyze(row: ReportRow): Promise<ReportAnalysis> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<ReportAnalysis>((resolve) => {
+      timer = setTimeout(
+        () => resolve({ ok: false, reason: `timed out after ${CIVIC_AI_TIMEOUT_MS} ms` }),
+        CIVIC_AI_TIMEOUT_MS,
+      );
+    });
+    try {
+      const analysis = await Promise.race([
+        this.ai.analyzeReport({
+          description: row.description,
+          locale: row.locale,
+          photoPaths: row.photos.map((photo) => photo.path),
+          location: { lat: row.lat, lng: row.lng },
+        }),
+        timeout,
+      ]);
+      if (!analysis.ok) this.logger.warn(`AI could not analyse ${row.id}: ${analysis.reason}`);
+      return analysis;
+    } catch (error) {
+      this.logger.warn(`AI threw for ${row.id}: ${String(error)}`);
+      return { ok: false, reason: 'threw' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async matchFieldRole(
+    tenantDb: MunicipalityDb,
+    analysis: Extract<ReportAnalysis, { ok: true }>,
+  ): Promise<string | null> {
+    const roles = await tenantDb
+      .select()
+      .from(fieldRole)
+      .where(eq(fieldRole.active, true))
+      .orderBy(asc(fieldRole.id));
+    if (roles.length === 0) return null;
+    const candidates: FieldRoleCandidate[] = roles.map((role) => ({
+      id: role.id,
+      name: toLocalizedText({
+        en: role.nameEn,
+        ar: role.nameAr,
+        fr: role.nameFr,
+        i18n: role.nameI18n,
+      }),
+      description: toLocalizedText({
+        en: role.descriptionEn,
+        ar: role.descriptionAr,
+        fr: role.descriptionFr,
+        i18n: role.descriptionI18n,
+      }),
+      categories: role.categories,
+    }));
+    try {
+      const chosen = await this.ai.matchFieldRole(
+        { category: analysis.category, title: analysis.title, description: analysis.description },
+        candidates,
+      );
+      // Only accept an ID that is really one of this municipality's roles.
+      return candidates.some((role) => role.id === chosen) ? chosen : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async load(reportId: string): Promise<ReportRow | null> {
+    const [row] = await this.mainDb
+      .select({
+        id: report.id,
+        refCode: report.refCode,
+        municipalityId: report.municipalityId,
+        description: report.description,
+        locale: report.locale,
+        photos: report.photos,
+        status: report.status,
+        createdAt: report.createdAt,
+        ...latLngOf(report.location),
+      })
+      .from(report)
+      .where(eq(report.id, reportId))
+      .limit(1);
+    return row ?? null;
+  }
+}

@@ -10,12 +10,14 @@ export const ERROR_CODES = {
   /** Any other client error with no more specific code. */
   BAD_REQUEST: 400,
   UNAUTHENTICATED: 401,
+  INVALID_CREDENTIALS: 401,
   INVALID_DEVICE_ID: 401,
   CHALLENGE_REQUIRED: 403,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   VERSION_CONFLICT: 409,
   FILE_TOO_LARGE: 413,
+  UNSUPPORTED_FILE_TYPE: 415,
   INVALID_TRANSITION: 422,
   RATE_LIMITED: 429,
   INTERNAL: 500,
@@ -37,6 +39,10 @@ export const ERROR_INFO: Record<ErrorCode, { meaning: string; frontend: string }
   UNAUTHENTICATED: {
     meaning: 'Not signed in, or the session expired.',
     frontend: 'Refresh the session; if that fails, send the user to sign in.',
+  },
+  INVALID_CREDENTIALS: {
+    meaning: 'Wrong email or password, or the account is disabled.',
+    frontend: 'Show "wrong email or password" without saying which one.',
   },
   INVALID_DEVICE_ID: {
     meaning: 'The `X-Device-Id` header is missing, or was not issued by this server.',
@@ -61,6 +67,10 @@ export const ERROR_INFO: Record<ErrorCode, { meaning: string; frontend: string }
   FILE_TOO_LARGE: {
     meaning: 'An uploaded file is over the size limit.',
     frontend: 'Tell the user the limit from `details`.',
+  },
+  UNSUPPORTED_FILE_TYPE: {
+    meaning: 'An uploaded file is not one of the accepted types.',
+    frontend: 'Tell the user which types are accepted, from `details.accepted`.',
   },
   INVALID_TRANSITION: {
     meaning: 'The issue cannot move to that status from its current one.',
