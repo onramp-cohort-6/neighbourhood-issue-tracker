@@ -61,7 +61,7 @@ Each endpoint's **Access** line is one of:
 | Access | Means |
 | --- | --- |
 | Public | No login and no device ID. |
-| Anonymous resident | Send the \`X-Device-Id\` header. No account. Limited to 10 reports a day. |
+| Anonymous resident | Send the \`X-Device-Id\` header, issued once by \`POST /v1/devices\`. No account. Limited to 10 reports a day (midnight to midnight, Lebanon time); over the limit returns \`429 RATE_LIMITED\` with \`Retry-After\`. A missing or unknown ID returns \`401 INVALID_DEVICE_ID\`. |
 | Staff | Signed in, with one of the listed roles. |
 
 | Role | Who | Scope |

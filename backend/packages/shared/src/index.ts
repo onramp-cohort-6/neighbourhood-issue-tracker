@@ -1,3 +1,4 @@
+export * from './device.js';
 export * from './errors.js';
 export * from './geo.js';
 export * from './issue-status.js';

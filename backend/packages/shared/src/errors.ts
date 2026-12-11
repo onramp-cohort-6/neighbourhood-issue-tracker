@@ -10,6 +10,7 @@ export const ERROR_CODES = {
   /** Any other client error with no more specific code. */
   BAD_REQUEST: 400,
   UNAUTHENTICATED: 401,
+  INVALID_DEVICE_ID: 401,
   CHALLENGE_REQUIRED: 403,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
@@ -36,6 +37,10 @@ export const ERROR_INFO: Record<ErrorCode, { meaning: string; frontend: string }
   UNAUTHENTICATED: {
     meaning: 'Not signed in, or the session expired.',
     frontend: 'Refresh the session; if that fails, send the user to sign in.',
+  },
+  INVALID_DEVICE_ID: {
+    meaning: 'The `X-Device-Id` header is missing, or was not issued by this server.',
+    frontend: 'Get a new ID from `POST /v1/devices`, store it, and resend the request.',
   },
   CHALLENGE_REQUIRED: {
     meaning: 'The request looks automated and needs a bot check.',

@@ -45,10 +45,12 @@ describe('OpenAPI documentation (e2e)', () => {
 
   it('covers every route', () => {
     expect(operations.map(({ id }) => id).sort()).toEqual([
+      'GET /v1/devices/me/report-quota',
       'GET /v1/geo/resolve',
       'GET /v1/health',
       'GET /v1/health/ready',
       'GET /v1/municipalities',
+      'POST /v1/devices',
     ]);
   });
 
@@ -65,7 +67,8 @@ describe('OpenAPI documentation (e2e)', () => {
         expect(description, `${id} is missing "${section}"`).toContain(section);
       }
       expect(operation.summary, `${id} has no summary`).toBeTruthy();
-      expect(operation.responses['200']?.content, `${id} has no response schema`).toBeDefined();
+      const success = operation.responses['200'] ?? operation.responses['201'];
+      expect(success?.content, `${id} has no response schema`).toBeDefined();
       expect(operation.responses['500'], `${id} does not document INTERNAL`).toBeDefined();
     }
   });
@@ -87,6 +90,16 @@ describe('OpenAPI documentation (e2e)', () => {
       }),
     );
     expect(resolve?.responses['400']?.description).toContain('VALIDATION_FAILED');
+  });
+
+  it('documents the device header and its error on resident routes', () => {
+    const quota = operations.find(({ id }) => id === 'GET /v1/devices/me/report-quota')?.operation;
+
+    expect(quota?.parameters).toContainEqual(
+      expect.objectContaining({ name: 'X-Device-Id', required: true }),
+    );
+    expect(quota?.responses['401']?.description).toContain('INVALID_DEVICE_ID');
+    expect(quota?.description).toContain('Anonymous resident');
   });
 
   it('explains the shared conventions once, at the top', () => {
