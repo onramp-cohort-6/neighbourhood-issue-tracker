@@ -53,11 +53,21 @@ describe('OpenAPI documentation (e2e)', () => {
       'GET /v1/media/{path}',
       'GET /v1/municipalities',
       'GET /v1/reports/mine',
+      'GET /v1/staff/dashboard/summary',
+      'GET /v1/staff/field-roles',
+      'GET /v1/staff/issues',
+      'GET /v1/staff/issues/{issueId}',
+      'GET /v1/staff/members',
+      'PATCH /v1/staff/field-roles/{fieldRoleId}',
+      'PATCH /v1/staff/issues/{issueId}/assignment',
       'POST /v1/auth/refresh',
       'POST /v1/auth/sign-in',
       'POST /v1/auth/sign-out',
       'POST /v1/devices',
       'POST /v1/reports',
+      'POST /v1/staff/field-roles',
+      'POST /v1/staff/issues/{issueId}/resolve',
+      'POST /v1/staff/issues/{issueId}/status',
     ]);
   });
 

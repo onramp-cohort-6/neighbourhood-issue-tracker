@@ -1,0 +1,223 @@
+import { Injectable } from '@nestjs/common';
+import {
+  afterCursor,
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  latLngOf,
+  municipalitySchema,
+  newId,
+  or,
+  sql,
+  type MunicipalityDb,
+  type MunicipalityExecutor,
+  type MunicipalityTx,
+  type SQL,
+  type StoredPhoto,
+} from '@nit/db';
+import {
+  ISSUE_STATUSES,
+  isOpen,
+  type IssueListQuery,
+  type IssueSort,
+  type IssueStatus,
+} from '@nit/shared';
+
+const { issue, issueEvent, issueMedia } = municipalitySchema;
+
+/**
+ * Which issues a caller may see. A field officer sees the issues routed to their field
+ * role and the ones assigned to them; a manager (scope `null`) sees the municipality.
+ */
+export type IssueScope = { accountId: string; fieldRoleId: string | null } | null;
+
+const OPEN_STATUSES = ISSUE_STATUSES.filter(isOpen);
+
+const summaryColumns = {
+  id: issue.id,
+  refCode: issue.refCode,
+  status: issue.status,
+  category: issue.category,
+  severity: issue.severity,
+  titleEn: issue.titleEn,
+  titleAr: issue.titleAr,
+  titleFr: issue.titleFr,
+  titleI18n: issue.titleI18n,
+  ...latLngOf(issue.location),
+  upvoteCount: issue.upvoteCount,
+  fieldRoleId: issue.fieldRoleId,
+  assigneeId: issue.assigneeId,
+  needsReview: issue.needsReview,
+  version: issue.version,
+  reportedAt: issue.reportedAt,
+  updatedAt: issue.updatedAt,
+};
+
+const detailColumns = {
+  ...summaryColumns,
+  descriptionEn: issue.descriptionEn,
+  descriptionAr: issue.descriptionAr,
+  descriptionFr: issue.descriptionFr,
+  descriptionI18n: issue.descriptionI18n,
+  resolvedAt: issue.resolvedAt,
+};
+
+/** Columns and direction of each sort. The last column is unique, so the order is total. */
+const SORTS: Record<
+  IssueSort,
+  {
+    columns: [typeof issue.upvoteCount | typeof issue.id, ...(typeof issue.id)[]];
+    direction: 'asc' | 'desc';
+  }
+> = {
+  newest: { columns: [issue.id], direction: 'desc' },
+  oldest: { columns: [issue.id], direction: 'asc' },
+  most_upvoted: { columns: [issue.upvoteCount, issue.id], direction: 'desc' },
+};
+
+export type IssueSummaryRow = Awaited<ReturnType<IssuesRepository['list']>>[number];
+export type IssueDetailRow = NonNullable<Awaited<ReturnType<IssuesRepository['find']>>>;
+
+function scopeCondition(scope: IssueScope): SQL | undefined {
+  if (scope === null) return undefined;
+  return scope.fieldRoleId
+    ? or(eq(issue.fieldRoleId, scope.fieldRoleId), eq(issue.assigneeId, scope.accountId))
+    : eq(issue.assigneeId, scope.accountId);
+}
+
+/** SQL for issues in one municipality database. */
+@Injectable()
+export class IssuesRepository {
+  async list(db: MunicipalityDb, query: IssueListQuery, scope: IssueScope, accountId: string) {
+    const sort = SORTS[query.sort];
+    const conditions: (SQL | undefined)[] = [
+      scopeCondition(scope),
+      query.status ? inArray(issue.status, query.status) : undefined,
+      query.category ? inArray(issue.category, query.category) : undefined,
+      query.severity ? inArray(issue.severity, query.severity) : undefined,
+      query.fieldRoleId ? eq(issue.fieldRoleId, query.fieldRoleId) : undefined,
+      query.assignedToMe ? eq(issue.assigneeId, accountId) : undefined,
+      query.needsReview === undefined ? undefined : eq(issue.needsReview, query.needsReview),
+      query.cursor ? afterCursor(sort.columns, query.cursor, sort.direction) : undefined,
+    ];
+    const order = sort.direction === 'desc' ? desc : asc;
+    return db
+      .select(summaryColumns)
+      .from(issue)
+      .where(and(...conditions))
+      .orderBy(...sort.columns.map((column) => order(column)))
+      .limit(query.limit + 1);
+  }
+
+  /** Cursor values of a row for the given sort. */
+  cursorOf(row: IssueSummaryRow, sort: IssueSort): (string | number)[] {
+    return sort === 'most_upvoted' ? [row.upvoteCount, row.id] : [row.id];
+  }
+
+  async find(db: MunicipalityExecutor, id: string, scope: IssueScope) {
+    const [row] = await db
+      .select(detailColumns)
+      .from(issue)
+      .where(and(eq(issue.id, id), scopeCondition(scope)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async media(db: MunicipalityDb, issueId: string) {
+    return db
+      .select({
+        id: issueMedia.id,
+        kind: issueMedia.kind,
+        path: issueMedia.path,
+        contentType: issueMedia.contentType,
+      })
+      .from(issueMedia)
+      .where(eq(issueMedia.issueId, issueId))
+      .orderBy(asc(issueMedia.createdAt), asc(issueMedia.id));
+  }
+
+  async history(db: MunicipalityDb, issueId: string, limit = 50) {
+    return db
+      .select()
+      .from(issueEvent)
+      .where(eq(issueEvent.issueId, issueId))
+      .orderBy(desc(issueEvent.id))
+      .limit(limit);
+  }
+
+  /**
+   * Optimistic update: applies only if the issue still has `version`, and bumps it.
+   * Returns false when someone else changed it first.
+   */
+  async updateIfVersion(
+    tx: MunicipalityTx,
+    id: string,
+    version: number,
+    set: Partial<typeof issue.$inferInsert>,
+  ): Promise<boolean> {
+    const updated = await tx
+      .update(issue)
+      .set({ ...set, version: sql`${issue.version} + 1`, updatedAt: sql`now()` })
+      .where(and(eq(issue.id, id), eq(issue.version, version)))
+      .returning({ id: issue.id });
+    return updated.length === 1;
+  }
+
+  async addMedia(
+    tx: MunicipalityTx,
+    issueId: string,
+    kind: 'report' | 'resolution',
+    photos: readonly StoredPhoto[],
+  ): Promise<void> {
+    if (photos.length === 0) return;
+    await tx.insert(issueMedia).values(
+      photos.map((photo) => ({
+        id: newId('media'),
+        issueId,
+        kind,
+        path: photo.path,
+        contentType: photo.contentType,
+        bytes: photo.bytes,
+      })),
+    );
+  }
+
+  /** Counts for the dashboard, in one pass over the scoped issues. */
+  async summary(db: MunicipalityDb, scope: IssueScope) {
+    const where = scopeCondition(scope);
+    const open = inArray(issue.status, OPEN_STATUSES);
+    const [byStatus, byCategory, bySeverity, totals] = await Promise.all([
+      db
+        .select({ key: issue.status, count: sql<number>`count(*)::int` })
+        .from(issue)
+        .where(where)
+        .groupBy(issue.status),
+      db
+        .select({ key: issue.category, count: sql<number>`count(*)::int` })
+        .from(issue)
+        .where(and(where, open))
+        .groupBy(issue.category),
+      db
+        .select({ key: issue.severity, count: sql<number>`count(*)::int` })
+        .from(issue)
+        .where(and(where, open))
+        .groupBy(issue.severity),
+      db
+        .select({
+          needsReview: sql<number>`count(*) filter (where ${issue.needsReview} and ${issue.status} in ('reported', 'acknowledged', 'in_progress'))::int`,
+          resolved30: sql<number>`count(*) filter (where ${issue.resolvedAt} > now() - interval '30 days')::int`,
+          medianHours: sql<
+            number | null
+          >`percentile_cont(0.5) within group (order by extract(epoch from ${issue.resolvedAt} - ${issue.reportedAt}) / 3600) filter (where ${issue.resolvedAt} > now() - interval '30 days')`,
+        })
+        .from(issue)
+        .where(where),
+    ]);
+    return { byStatus, byCategory, bySeverity, totals: totals[0] };
+  }
+
+  /** Statuses an issue can be in while it still counts as open. */
+  static readonly OPEN_STATUSES: readonly IssueStatus[] = OPEN_STATUSES;
+}

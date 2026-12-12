@@ -1,0 +1,341 @@
+import type { INestApplication } from '@nestjs/common';
+import {
+  TenantDbProvider,
+  createIssueFromReport,
+  eq,
+  inArray,
+  mainSchema,
+  municipalitySchema,
+  newId,
+  newRefCode,
+  type MainDb,
+  type MunicipalityDb,
+} from '@nit/db';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MAIN_DB } from '../src/infra/database/database.module.js';
+import { SEEDED, signIn, startApp } from './support/app.js';
+
+const { issue, fieldRole, outbox } = municipalitySchema;
+const { issueIndex } = mainSchema;
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+
+describe('Staff issues (e2e)', () => {
+  let app: INestApplication;
+  let http: ReturnType<INestApplication['getHttpServer']>;
+  let mainDb: MainDb;
+  let db: MunicipalityDb;
+  let roles: Map<string, string>;
+  const tokens: Record<string, string> = {};
+  const created: string[] = [];
+
+  beforeAll(async () => {
+    app = await startApp();
+    http = app.getHttpServer();
+    mainDb = app.get(MAIN_DB);
+    db = await app.get(TenantDbProvider).forMunicipality('mun_demo');
+    const rows = await db.select({ id: fieldRole.id, name: fieldRole.nameEn }).from(fieldRole);
+    roles = new Map(rows.map((row) => [row.name as string, row.id]));
+    for (const who of ['manager', 'roads', 'lighting', 'admin'] as const) {
+      tokens[who] = (await signIn(app, SEEDED[who])).accessToken;
+    }
+  });
+
+  afterAll(async () => {
+    if (created.length > 0) {
+      await db.delete(outbox).where(inArray(outbox.aggregateId, created));
+      await db.delete(issue).where(inArray(issue.id, created));
+      await mainDb.delete(issueIndex).where(inArray(issueIndex.issueId, created));
+    }
+    await app.close();
+  });
+
+  /** A fresh issue routed to the roads team, so tests never touch the demo data. */
+  async function newIssue(roleName = 'Roads and sidewalks'): Promise<string> {
+    const { issueId } = await db.transaction((tx) =>
+      createIssueFromReport(tx, {
+        reportId: newId('report'),
+        refCode: newRefCode(),
+        status: 'reported',
+        category: 'pothole',
+        severity: 'medium',
+        title: { en: 'Test pothole' },
+        description: null,
+        location: { lat: 33.98, lng: 35.63 },
+        fieldRoleId: roles.get(roleName) ?? null,
+        needsReview: false,
+        reportedAt: new Date(),
+        photos: [],
+      }),
+    );
+    created.push(issueId);
+    return issueId;
+  }
+
+  const as = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
+
+  it('lets a field officer see the issues of their team only', async () => {
+    const roads = await newIssue();
+    const lighting = await newIssue('Street lighting');
+
+    const list = await request(http)
+      .get('/v1/staff/issues')
+      .query({ limit: 100 })
+      .set(as('roads'))
+      .expect(200);
+    const ids = list.body.items.map((item: { id: string }) => item.id);
+    expect(ids).toContain(roads);
+    expect(ids).not.toContain(lighting);
+
+    // Not visible means not found, so the issue's existence does not leak.
+    const hidden = await request(http)
+      .get(`/v1/staff/issues/${lighting}`)
+      .set(as('roads'))
+      .expect(404);
+    expect(hidden.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('lets a manager see every issue, filtered', async () => {
+    const lighting = await newIssue('Street lighting');
+
+    const list = await request(http)
+      .get('/v1/staff/issues')
+      .query({ status: 'reported', fieldRoleId: roles.get('Street lighting'), limit: 100 })
+      .set(as('manager'))
+      .expect(200);
+
+    expect(list.body.items.map((item: { id: string }) => item.id)).toContain(lighting);
+    for (const item of list.body.items) {
+      expect(item).toMatchObject({ status: 'reported', fieldRoleId: roles.get('Street lighting') });
+    }
+  });
+
+  it('pages through issues without repeats', async () => {
+    const seen = new Set<string>();
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const query: Record<string, unknown> = {
+        limit: 2,
+        sort: 'most_upvoted',
+        ...(cursor ? { cursor } : {}),
+      };
+      const page = await request(http)
+        .get('/v1/staff/issues')
+        .query(query)
+        .set(as('manager'))
+        .expect(200);
+      for (const item of page.body.items) {
+        expect(seen.has(item.id)).toBe(false);
+        seen.add(item.id);
+      }
+      cursor = page.body.nextCursor;
+      pages++;
+    } while (cursor && pages < 50);
+    expect(seen.size).toBeGreaterThan(2);
+  });
+
+  it('moves an issue along with version checks and history', async () => {
+    const id = await newIssue();
+    const before = await request(http).get(`/v1/staff/issues/${id}`).set(as('roads')).expect(200);
+    expect(before.body).toMatchObject({ status: 'reported', version: 1 });
+    expect(before.body.allowedTransitions).toContain('acknowledged');
+    // Rejecting is a manager's call.
+    expect(before.body.allowedTransitions).not.toContain('rejected');
+
+    const moved = await request(http)
+      .post(`/v1/staff/issues/${id}/status`)
+      .set(as('roads'))
+      .send({ to: 'acknowledged', version: 1, note: 'On it' })
+      .expect(200);
+    expect(moved.body).toMatchObject({ status: 'acknowledged', version: 2 });
+    expect(moved.body.history[0]).toMatchObject({
+      type: 'status_changed',
+      fromStatus: 'reported',
+      toStatus: 'acknowledged',
+      actorType: 'staff',
+      note: 'On it',
+    });
+
+    const stale = await request(http)
+      .post(`/v1/staff/issues/${id}/status`)
+      .set(as('roads'))
+      .send({ to: 'in_progress', version: 1 })
+      .expect(409);
+    expect(stale.body.error).toMatchObject({
+      code: 'VERSION_CONFLICT',
+      details: { sentVersion: 1, currentVersion: 2 },
+    });
+
+    // The change is waiting in the outbox for the worker to copy to the index.
+    const pending = await db.select().from(outbox).where(eq(outbox.aggregateId, id));
+    expect(pending.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('refuses moves the rules do not allow', async () => {
+    const id = await newIssue();
+
+    const officerReject = await request(http)
+      .post(`/v1/staff/issues/${id}/status`)
+      .set(as('roads'))
+      .send({ to: 'rejected', version: 1 })
+      .expect(422);
+    expect(officerReject.body.error).toMatchObject({
+      code: 'INVALID_TRANSITION',
+      details: { from: 'reported', to: 'rejected' },
+    });
+
+    const resolveWithoutPhoto = await request(http)
+      .post(`/v1/staff/issues/${id}/status`)
+      .set(as('manager'))
+      .send({ to: 'resolved', version: 1 })
+      .expect(422);
+    expect(resolveWithoutPhoto.body.error.details.reason).toBe('RESOLVE_NEEDS_PHOTO');
+
+    await request(http)
+      .post(`/v1/staff/issues/${id}/status`)
+      .set(as('manager'))
+      .send({ to: 'rejected', version: 1, note: 'Not municipal property' })
+      .expect(200);
+  });
+
+  it('resolves with a photo of the fix', async () => {
+    const id = await newIssue();
+    for (const [to, version] of [
+      ['acknowledged', 1],
+      ['in_progress', 2],
+    ] as const) {
+      await request(http)
+        .post(`/v1/staff/issues/${id}/status`)
+        .set(as('roads'))
+        .send({ to, version })
+        .expect(200);
+    }
+
+    const missing = await request(http)
+      .post(`/v1/staff/issues/${id}/resolve`)
+      .set(as('roads'))
+      .field('note', 'Filled')
+      .field('version', '3')
+      .expect(400);
+    expect(missing.body.error.details.fields[0]).toMatchObject({
+      path: 'photos',
+      code: 'REQUIRED',
+    });
+
+    const resolved = await request(http)
+      .post(`/v1/staff/issues/${id}/resolve`)
+      .set(as('roads'))
+      .field('note', 'Filled and compacted')
+      .field('version', '3')
+      .attach('photos', JPEG, 'after.jpg')
+      .expect(200);
+    expect(resolved.body).toMatchObject({ status: 'resolved', version: 4 });
+    expect(resolved.body.resolvedAt).not.toBeNull();
+    expect(resolved.body.media).toEqual([
+      expect.objectContaining({
+        kind: 'resolution',
+        url: expect.stringMatching(/^\/v1\/media\/resolutions\//),
+      }),
+    ]);
+    await request(http).get(resolved.body.media[0].url).expect(200);
+  });
+
+  it('lets only a manager route and assign, to real staff only', async () => {
+    const id = await newIssue();
+    const me = await request(http).get('/v1/auth/me').set(as('lighting')).expect(200);
+
+    await request(http)
+      .patch(`/v1/staff/issues/${id}/assignment`)
+      .set(as('roads'))
+      .send({ assigneeId: me.body.id, version: 1 })
+      .expect(403);
+
+    const unknown = await request(http)
+      .patch(`/v1/staff/issues/${id}/assignment`)
+      .set(as('manager'))
+      .send({ assigneeId: 'acc_00000000000000000000000000', version: 1 })
+      .expect(400);
+    expect(unknown.body.error.details.fields[0]).toMatchObject({
+      path: 'assigneeId',
+      code: 'INVALID_VALUE',
+    });
+
+    const assigned = await request(http)
+      .patch(`/v1/staff/issues/${id}/assignment`)
+      .set(as('manager'))
+      .send({ fieldRoleId: roles.get('Street lighting'), assigneeId: me.body.id, version: 1 })
+      .expect(200);
+    expect(assigned.body).toMatchObject({ assigneeId: me.body.id, version: 2 });
+    expect(assigned.body.history[0].type).toBe('assigned');
+
+    // Now routed to lighting: the lighting officer sees it, the roads officer does not.
+    await request(http).get(`/v1/staff/issues/${id}`).set(as('lighting')).expect(200);
+    await request(http).get(`/v1/staff/issues/${id}`).set(as('roads')).expect(404);
+  });
+
+  it('gives dashboard numbers with every status present', async () => {
+    const summary = await request(http)
+      .get('/v1/staff/dashboard/summary')
+      .set(as('manager'))
+      .expect(200);
+
+    expect(Object.keys(summary.body.byStatus).sort()).toEqual(
+      [
+        'acknowledged',
+        'cant_fix',
+        'duplicate',
+        'in_progress',
+        'rejected',
+        'reported',
+        'resolved',
+      ].sort(),
+    );
+    expect(summary.body.byStatus.reported).toBeGreaterThan(0);
+    expect(typeof summary.body.needsReview).toBe('number');
+  });
+
+  it('keeps the platform admin out of municipality work', async () => {
+    const response = await request(http).get('/v1/staff/issues').set(as('admin')).expect(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('manages field roles and lists staff (manager only)', async () => {
+    const roleList = await request(http).get('/v1/staff/field-roles').set(as('roads')).expect(200);
+    expect(roleList.body.items.length).toBeGreaterThanOrEqual(3);
+
+    await request(http)
+      .post('/v1/staff/field-roles')
+      .set(as('roads'))
+      .send({ name: { en: 'Parks' }, description: { en: 'Trees and parks' } })
+      .expect(403);
+
+    const createdRole = await request(http)
+      .post('/v1/staff/field-roles')
+      .set(as('manager'))
+      .send({
+        name: { en: 'Parks', ar: 'الحدائق' },
+        description: { en: 'Trees and parks' },
+        categories: ['fallen_tree'],
+      })
+      .expect(201);
+    expect(createdRole.body).toMatchObject({
+      name: { en: 'Parks', ar: 'الحدائق' },
+      active: true,
+      memberCount: 0,
+    });
+
+    const deactivated = await request(http)
+      .patch(`/v1/staff/field-roles/${createdRole.body.id}`)
+      .set(as('manager'))
+      .send({ active: false })
+      .expect(200);
+    expect(deactivated.body.active).toBe(false);
+    await db.delete(fieldRole).where(eq(fieldRole.id, createdRole.body.id));
+
+    const members = await request(http).get('/v1/staff/members').set(as('manager')).expect(200);
+    expect(members.body.items.map((m: { email: string }) => m.email)).toEqual(
+      expect.arrayContaining([SEEDED.manager, SEEDED.roads]),
+    );
+  });
+});

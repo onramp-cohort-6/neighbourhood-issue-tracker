@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
-import { ISSUE_STATUSES } from './issue-status.js';
+import { ISSUE_STATUSES, allowedTransitions, type IssueStatus } from './issue-status.js';
 import { localizedTextSchema } from './locale.js';
 import { pageQueryShape } from './pagination.js';
 
@@ -173,3 +173,28 @@ export const assignBodySchema = z
     params: { code: 'REQUIRED' },
   });
 export type AssignBody = z.infer<typeof assignBodySchema>;
+
+/**
+ * Who may move an issue where. The status machine says which moves exist; this says
+ * which of them each role may make. Rejecting a report or closing it as a duplicate
+ * is a manager's call.
+ */
+export const MANAGER_ONLY_TARGETS: readonly IssueStatus[] = ['rejected', 'duplicate'];
+
+export function staffAllowedTransitions(
+  role: 'field_officer' | 'municipality_manager',
+  from: IssueStatus,
+): IssueStatus[] {
+  return allowedTransitions(from).filter(
+    (to) => role === 'municipality_manager' || !MANAGER_ONLY_TARGETS.includes(to),
+  );
+}
+
+/** Text fields of the resolve endpoint (multipart: these plus `photos`). */
+export const resolveIssueFieldsSchema = z
+  .object({
+    note: z.string().trim().min(1).max(NOTE_MAX_LENGTH).describe('What was done.'),
+    version: z.coerce.number().int().min(1).describe('The `version` you last read.'),
+  })
+  .strict();
+export type ResolveIssueFields = z.output<typeof resolveIssueFieldsSchema>;
