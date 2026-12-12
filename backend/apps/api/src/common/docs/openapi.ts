@@ -154,6 +154,8 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     )
     .addTag('auth', 'Staff sign-in, token refresh and sign-out.')
     .addTag('geo', 'Which municipality a location belongs to.')
+    .addTag('reports', 'What residents send: intake and "my reports".')
+    .addTag('media', 'Photos, through signed links the API hands out.')
     .addTag('municipalities', 'Municipalities that are live on the platform.')
     .addTag('health', 'Is the backend up? For monitoring, not for the apps.')
     .build();

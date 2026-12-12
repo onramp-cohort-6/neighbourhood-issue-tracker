@@ -4,11 +4,15 @@ import { AccessGuard } from './common/auth/access.guard.js';
 import { AuthCoreModule } from './common/auth/auth-core.module.js';
 import { ConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './infra/database/database.module.js';
+import { QueueModule } from './infra/queue/queue.module.js';
 import { RedisModule } from './infra/redis/redis.module.js';
+import { StorageModule } from './infra/storage/storage.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { MediaModule } from './modules/media/media.module.js';
+import { ReportsModule } from './modules/reports/reports.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 
 /**
@@ -22,12 +26,16 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
     ConfigModule,
     DatabaseModule,
     RedisModule,
+    QueueModule,
+    StorageModule,
     AuthCoreModule,
     HealthModule,
     AuthModule,
     TenantsModule,
     GeoModule,
     DevicesModule,
+    ReportsModule,
+    MediaModule,
   ],
   // Enforces the access every route declares in its ApiDoc.
   providers: [{ provide: APP_GUARD, useClass: AccessGuard }],

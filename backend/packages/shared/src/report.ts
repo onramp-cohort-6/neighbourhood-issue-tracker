@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_STATUSES } from './issue-status.js';
 import { SUPPORTED_LOCALES } from './locale.js';
-import { municipalitySummarySchema } from './municipality.js';
+import { municipalitySummarySchema, type MunicipalitySummary } from './municipality.js';
 import { pageQueryShape } from './pagination.js';
 
 /**
@@ -58,7 +58,9 @@ export const reportReceiptSchema = z.object({
     .nullable()
     .describe('Who will handle it. Null: no municipality covers the location yet.'),
 });
-export type ReportReceipt = z.infer<typeof reportReceiptSchema>;
+export type ReportReceipt = Omit<z.infer<typeof reportReceiptSchema>, 'municipality'> & {
+  municipality: MunicipalitySummary | null;
+};
 
 export const myReportSchema = z.object({
   reportId: idSchema('report'),

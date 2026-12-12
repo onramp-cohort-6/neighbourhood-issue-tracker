@@ -50,11 +50,14 @@ describe('OpenAPI documentation (e2e)', () => {
       'GET /v1/geo/resolve',
       'GET /v1/health',
       'GET /v1/health/ready',
+      'GET /v1/media/{path}',
       'GET /v1/municipalities',
+      'GET /v1/reports/mine',
       'POST /v1/auth/refresh',
       'POST /v1/auth/sign-in',
       'POST /v1/auth/sign-out',
       'POST /v1/devices',
+      'POST /v1/reports',
     ]);
   });
 
@@ -71,7 +74,8 @@ describe('OpenAPI documentation (e2e)', () => {
         expect(description, `${id} is missing "${section}"`).toContain(section);
       }
       expect(operation.summary, `${id} has no summary`).toBeTruthy();
-      const success = operation.responses['200'] ?? operation.responses['201'];
+      const success =
+        operation.responses['200'] ?? operation.responses['201'] ?? operation.responses['202'];
       expect(success?.content, `${id} has no response schema`).toBeDefined();
       expect(operation.responses['500'], `${id} does not document INTERNAL`).toBeDefined();
     }
