@@ -12,6 +12,7 @@ import { DevicesModule } from './modules/devices/devices.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { IssuesModule } from './modules/issues/issues.module.js';
+import { OverviewModule } from './modules/overview/overview.module.js';
 import { TeamModule } from './modules/team/team.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
@@ -40,6 +41,7 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
     MediaModule,
     TeamModule,
     IssuesModule,
+    OverviewModule,
   ],
   // Enforces the access every route declares in its ApiDoc.
   providers: [{ provide: APP_GUARD, useClass: AccessGuard }],

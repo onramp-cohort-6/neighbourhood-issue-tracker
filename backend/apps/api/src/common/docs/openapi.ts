@@ -161,6 +161,8 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
       "A municipality's issues: list, detail, status, assignment, dashboard numbers.",
     )
     .addTag('staff: team', "A municipality's field roles and staff.")
+    .addTag('map', 'The public map: issues across every municipality.')
+    .addTag('admin', 'For the platform admin.')
     .addTag('municipalities', 'Municipalities that are live on the platform.')
     .addTag('health', 'Is the backend up? For monitoring, not for the apps.')
     .build();
