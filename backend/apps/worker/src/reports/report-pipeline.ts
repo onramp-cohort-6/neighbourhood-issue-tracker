@@ -238,6 +238,8 @@ export class ReportPipeline {
     try {
       const analysis = await withTimeout(
         this.ai.analyzeReport({
+          reportId: row.id,
+          municipalityId: row.municipalityId as string,
           description: row.description,
           locale: row.locale,
           photoPaths: row.photos.map((photo) => photo.path),

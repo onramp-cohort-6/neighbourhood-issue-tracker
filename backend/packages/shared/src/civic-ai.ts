@@ -12,14 +12,17 @@ import type { LocalizedText, Locale } from './locale.js';
  * - Return only codes from the lists in @nit/shared (categories, severities).
  * - Stay under `CIVIC_AI_TIMEOUT_MS`; the backend gives up after that.
  *
- * Until the real one exists, the worker uses a fake with fixed rules.
+ * Implementations: `HttpCivicAI` (the AI service, see ai-contract.ts) when
+ * `CIVIC_AI_URL` is set, otherwise a fake with fixed rules for development.
  */
 export const CIVIC_AI_TIMEOUT_MS = 20_000;
 
 export interface ReportForAnalysis {
+  reportId: string;
+  municipalityId: string;
   description: string | null;
   locale: Locale;
-  /** Paths of the photos in storage, readable by the AI package. */
+  /** Paths of the photos in storage. */
   photoPaths: readonly string[];
   location: { lat: number; lng: number };
 }

@@ -1,14 +1,16 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { DEFAULT_JOB_OPTIONS, QUEUES, redisConnection } from '@nit/shared';
-import { CIVIC_AI, FakeCivicAI } from './ai/fake-civic-ai.js';
+import { AiModule } from './ai/ai.module.js';
 import { ENV, type Env } from './config/env.js';
 import { InfraModule } from './infra/infra.module.js';
 import { SchedulesService } from './jobs/schedules.service.js';
 import { CleanupProcessor } from './processors/cleanup.processor.js';
 import { IndexSyncProcessor } from './processors/index-sync.processor.js';
 import { ReportProcessingProcessor } from './processors/report-processing.processor.js';
+import { TranslationProcessor } from './processors/translation.processor.js';
 import { ReportPipeline } from './reports/report-pipeline.js';
+import { TranslationService } from './translation/translation.service.js';
 
 /**
  * Background work: one processor per queue under `processors/`, each a thin wrapper
@@ -18,6 +20,7 @@ import { ReportPipeline } from './reports/report-pipeline.js';
 @Module({
   imports: [
     InfraModule,
+    AiModule,
     BullModule.forRootAsync({
       inject: [ENV],
       useFactory: (env: Env) => ({
@@ -29,11 +32,13 @@ import { ReportPipeline } from './reports/report-pipeline.js';
       { name: QUEUES.reportProcessing },
       { name: QUEUES.indexSync },
       { name: QUEUES.cleanup },
+      { name: QUEUES.translation },
     ),
   ],
   providers: [
-    { provide: CIVIC_AI, useClass: FakeCivicAI },
     ReportPipeline,
+    TranslationService,
+    TranslationProcessor,
     ReportProcessingProcessor,
     IndexSyncProcessor,
     CleanupProcessor,

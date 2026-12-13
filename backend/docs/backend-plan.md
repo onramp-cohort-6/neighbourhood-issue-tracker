@@ -98,23 +98,42 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
   from the issue index.
 - A full-journey test from report to resolution.
 
+## Done — `backend/staff-accounts`
+
+- Platform admin: add a municipality (its database is created and migrated on the spot), set its
+  boundary, activate or suspend it, add its manager, and send any account a new setup link.
+- Managers: invite field officers and managers, change their role or team, deactivate and
+  reactivate them, send a new setup link. A manager cannot demote or deactivate themselves, and a
+  municipality always keeps at least one active manager.
+- Staff: choose a password from a one-time setup link (7 days for an invite, 24 hours for a
+  reset), change their password. Deactivating someone signs them out everywhere at once.
+- No email yet: the API returns the setup link and the dashboard shows it to whoever sent it.
+- Tests prove one municipality cannot see or change another's issues, teams or staff: every
+  such attempt is a 404, as if the record did not exist.
+
+## Done — `backend/ai-contract`
+
+- The AI service contract (`docs/ai-contract.md`): three HTTP endpoints Maroun's service
+  implements, checked against schemas on every answer.
+- The worker calls the AI service when `CIVIC_AI_URL` is set, otherwise the built-in stand-in.
+  A failing or slow AI never blocks a report.
+- Translation job: fills the languages nobody entered for issues and team names, marks them as
+  machine-written, never overwrites a person's text, and retries missing languages hourly.
+
 ## Next, in order
 
 Each line is one branch and one pull request.
 
-| #   | Branch                         | Delivers                                                                                           | Needs from                         |
-| --- | ------------------------------ | -------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 1   | `backend/staff-accounts`       | Admin creates municipalities and managers; managers invite, deactivate and reassign field officers | Abdelhafiz: screens                |
-| 2   | `backend/password-reset`       | Staff change and reset their password                                                              | Team: email provider               |
-| 3   | `backend/translation-job`      | Worker fills missing languages through the translation contract                                    | Maroun: translator                 |
-| 4   | `backend/civic-ai`             | The real `CivicAI` replaces `FakeCivicAI`; embeddings for duplicate detection                      | Maroun: implementation, decision 6 |
-| 5   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                                                 | Team: decision 4                   |
-| 6   | `backend/tenant-leak-tests`    | Second seeded municipality; CI test calling every staff route with the other one's token           |                                    |
-| 7   | `backend/notifications-digest` | Email on status change, weekly digest per municipality                                             | Maroun: digest text                |
-| 8   | `backend/media-processing`     | Resize photos, strip EXIF (location data), thumbnails                                              |                                    |
+| #   | Branch                         | Delivers                                                                  | Needs from                     |
+| --- | ------------------------------ | ------------------------------------------------------------------------- | ------------------------------ |
+| 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens                                      | Abdelhafiz: screens            |
+| 2   | `backend/notifications-digest` | Email setup links and status changes; weekly digest per municipality      | Team: email provider           |
+| 3   | `backend/duplicate-embeddings` | Duplicate detection by meaning (pgvector) on top of distance and category | Maroun: embeddings, decision 6 |
+| 4   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                        | Team: decision 4               |
+| 5   | `backend/media-processing`     | Resize photos, strip EXIF (location data), thumbnails                     |                                |
 
-The endpoints above were built ahead of the final frontend, with Swagger as the contract. They
-change to fit the screens once those exist.
+The endpoints were built ahead of the final frontend, with Swagger as the contract. They change
+to fit the screens once those exist.
 
 ## Open decisions
 

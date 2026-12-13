@@ -16,8 +16,10 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.indexSync) indexSync: Queue,
     @InjectQueue(QUEUES.reportProcessing) reportProcessing: Queue,
     @InjectQueue(QUEUES.cleanup) cleanup: Queue,
+    @InjectQueue(QUEUES.translation) translation: Queue,
   ) {
     this.queues = {
+      [QUEUES.translation]: translation,
       [QUEUES.indexSync]: indexSync,
       [QUEUES.reportProcessing]: reportProcessing,
       [QUEUES.cleanup]: cleanup,

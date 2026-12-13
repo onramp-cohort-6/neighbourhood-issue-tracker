@@ -18,7 +18,11 @@ import { JobQueue } from './job-queue.js';
         defaultJobOptions: DEFAULT_JOB_OPTIONS,
       }),
     }),
-    BullModule.registerQueue({ name: QUEUES.reportProcessing }, { name: QUEUES.indexSync }),
+    BullModule.registerQueue(
+      { name: QUEUES.reportProcessing },
+      { name: QUEUES.indexSync },
+      { name: QUEUES.translation },
+    ),
   ],
   providers: [JobQueue],
   exports: [JobQueue],

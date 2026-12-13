@@ -22,6 +22,7 @@ export * from './ids.js';
 export * from './issues/issue-writes.js';
 export * from './keyset.js';
 export * from './localized.js';
+export * from './media-url.js';
 export * from './migrate.js';
 export * from './password.js';
 export * from './provisioning.js';

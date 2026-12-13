@@ -1,9 +1,17 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
-import { JOB_PAYLOADS, QUEUES, indexSyncDeduplication, type JobPayload } from '@nit/shared';
+import {
+  JOB_PAYLOADS,
+  QUEUES,
+  indexSyncDeduplication,
+  translationJobId,
+  type JobPayload,
+  type TranslationTarget,
+} from '@nit/shared';
 import type { JobsOptions, Queue } from 'bullmq';
 
-type EnqueuedQueue = typeof QUEUES.reportProcessing | typeof QUEUES.indexSync;
+type EnqueuedQueue =
+  typeof QUEUES.reportProcessing | typeof QUEUES.indexSync | typeof QUEUES.translation;
 
 /**
  * Typed, checked enqueueing. A payload that does not match its queue's schema is a
@@ -17,10 +25,12 @@ export class JobQueue {
   constructor(
     @InjectQueue(QUEUES.reportProcessing) reportProcessing: Queue,
     @InjectQueue(QUEUES.indexSync) indexSync: Queue,
+    @InjectQueue(QUEUES.translation) translation: Queue,
   ) {
     this.queues = {
       [QUEUES.reportProcessing]: reportProcessing,
       [QUEUES.indexSync]: indexSync,
+      [QUEUES.translation]: translation,
     };
   }
 
@@ -31,6 +41,21 @@ export class JobQueue {
   ): Promise<void> {
     const data = JOB_PAYLOADS[queue].parse(payload);
     await this.queues[queue].add(queue, data, options);
+  }
+
+  /** Asks the worker to fill the missing languages of a record. Never throws. */
+  async requestTranslation(
+    municipalityId: string,
+    target: TranslationTarget,
+    id: string,
+  ): Promise<void> {
+    await this.addBestEffort(
+      QUEUES.translation,
+      { municipalityId, target, id },
+      // Throttled, not a fixed job ID: a finished job keeps its ID for a day and would
+      // block the translation of a later edit.
+      { deduplication: { id: translationJobId(municipalityId, id), ttl: 5_000 }, delay: 2_000 },
+    );
   }
 
   /** Asks the worker to copy a municipality's issue changes to the index. */

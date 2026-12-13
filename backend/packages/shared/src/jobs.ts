@@ -2,6 +2,10 @@ import { z } from 'zod';
 import { idSchema } from './ids.js';
 import { QUEUES, type QueueName } from './queues.js';
 
+/** What the translation job can fill in. */
+export const TRANSLATION_TARGETS = ['issue', 'field_role'] as const;
+export type TranslationTarget = (typeof TRANSLATION_TARGETS)[number];
+
 /**
  * JOB PAYLOADS
  *
@@ -29,7 +33,22 @@ export const JOB_PAYLOADS = {
   [QUEUES.digest]: z.object({ municipalityId: z.string().optional() }),
   [QUEUES.verification]: z.object({}),
   [QUEUES.cleanup]: z.object({}),
+  [QUEUES.translation]: z.union([
+    /** Fills the missing languages of one issue or field role. */
+    z.object({
+      municipalityId: z.string().min(1),
+      target: z.enum(TRANSLATION_TARGETS),
+      id: z.string().min(1),
+    }),
+    /** Finds recent issues and roles still missing a language, in every municipality. */
+    z.object({ sweep: z.literal(true) }),
+  ]),
 } as const satisfies Record<QueueName, z.ZodType>;
+
+/** Same job ID for the same record: a burst of edits is one translation. */
+export function translationJobId(municipalityId: string, id: string): string {
+  return `translate:${municipalityId}:${id}`;
+}
 
 export type JobPayload<Q extends QueueName> = z.infer<(typeof JOB_PAYLOADS)[Q]>;
 
@@ -65,6 +84,7 @@ export const JOB_SCHEDULES = {
   indexSyncSweep: { queue: QUEUES.indexSync, everyMs: 30_000, data: { sweep: true } },
   reportSweep: { queue: QUEUES.reportProcessing, everyMs: 120_000, data: { sweep: true } },
   cleanup: { queue: QUEUES.cleanup, everyMs: 24 * 3600_000, data: {} },
+  translationSweep: { queue: QUEUES.translation, everyMs: 3600_000, data: { sweep: true } },
 } as const;
 
 /** A report still `received` this long after intake is re-enqueued by the sweep. */

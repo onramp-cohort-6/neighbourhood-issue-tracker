@@ -140,7 +140,15 @@ flowchart LR
 - `TenantDbProvider.forMunicipality(id)` returns a typed connection to that municipality's
   database. Pools open on first use, are capped by an LRU (50 by default) and drop idle
   connections, so a quiet municipality costs nothing.
-- An unknown or inactive municipality throws `TenantNotFoundError`, which the API returns as 404.
+- An unknown municipality, or one not in an allowed status, throws `TenantNotFoundError`, which
+  the API returns as 404. Residents reach `active` municipalities only; staff also reach
+  `onboarding` ones, so a manager can set up the team before launch. Statuses are cached for 30
+  seconds, so suspending a municipality locks it within that time.
+- **Onboarding** (`provisionMunicipality` in `@nit/db`, used by the admin API and the seed):
+  create the database, register it as `onboarding`, migrate it, then the admin adds the manager,
+  sets the boundary and activates it. Every step is safe to repeat.
+- **Isolation is tested**: `tenant-isolation.e2e-spec.ts` calls every staff route with another
+  municipality's IDs and expects 404 each time.
 - Locally all municipality databases live on the one Docker server. Moving a municipality to
   its own server later is a change to its `db_ref` row, not to code.
 - Migrations: `pnpm db:migrate` migrates the main DB, then each municipality DB in turn. Each
@@ -250,7 +258,7 @@ Every change by staff carries the `version` they last read; a stale one gets `VE
 instead of overwriting someone else's work. Each change writes its history entry and an outbox
 row in the same transaction (`recordIssueChange`).
 
-## Report flow — Built (with a stand-in AI)
+## Report flow — Built
 
 ```mermaid
 sequenceDiagram
@@ -258,7 +266,7 @@ sequenceDiagram
   participant A as API
   participant Q as Redis queue
   participant W as Worker
-  participant AI as AI package
+  participant AI as AI service
   participant M as Main DB
   participant T as Municipality DB
 
@@ -278,13 +286,13 @@ sequenceDiagram
 - **Nothing is lost if Redis is down.** The report is already stored; a sweep in the worker
   re-queues reports that were never processed.
 - **A report outside every municipality** goes straight to the unassigned pool.
-- **The real AI is not connected yet.** `FakeCivicAI` classifies by keywords until Maroun's
-  implementation of the `CivicAI` contract replaces it.
+- **The AI is a separate HTTP service** (contract: `docs/ai-contract.md`). The worker calls it
+  when `CIVIC_AI_URL` is set; otherwise a built-in stand-in classifies by keywords and translates
+  nothing. Photos reach the AI as signed links that expire after an hour.
 
-- **AI contract.** The backend calls AI through one interface (`CivicAI`: JSON in, schema-checked
-  JSON out, never throws). Maroun owns prompts and models in the AI package; the backend owns
-  database access, retries and logging. A fake implementation with fixed answers lets the backend
-  be built and tested before the real one is ready.
+- **AI contract.** The worker calls AI through two interfaces (`CivicAI`, `Translator`); the HTTP
+  client behind them checks every answer against the schemas in `ai-contract.ts` and never throws.
+  Maroun owns prompts and models; the backend owns database access, retries and logging.
 - **AI never blocks a report.** A failed or slow AI step marks the report "needs review" and it
   still reaches staff.
 - **Duplicates.** PostGIS finds open issues within ~150 m from the last 30 days, then similarity
@@ -296,18 +304,19 @@ sequenceDiagram
 
 Names are fixed in `packages/shared/src/queues.ts`, and the payload of each queue is a zod
 schema in `jobs.ts`, checked when a job is added and again when it runs. `report-processing`,
-`index-sync` and `cleanup` are built; the others are planned.
+`index-sync`, `translation` and `cleanup` are built; the others are planned.
 
-| Queue               | Does                                              | Trigger           |
-| ------------------- | ------------------------------------------------- | ----------------- |
-| `report-processing` | Validate, classify, route, dedup, score, save     | Each new report   |
-| `media`             | Resize, strip EXIF, thumbnails                    | Each upload       |
-| `index-sync`        | Copy issue changes into the main DB's issue index | Each issue change |
-| `notifications`     | Email and push                                    | Status changes    |
-| `sla`               | Find overdue issues, escalate                     | Hourly            |
-| `digest`            | Weekly summary per municipality                   | Mondays 08:00     |
-| `verification`      | "Is this still there?" prompts                    | Daily             |
-| `cleanup`           | Delete IP and fingerprint hashes after 90 days    | Daily             |
+| Queue               | Does                                              | Trigger                              |
+| ------------------- | ------------------------------------------------- | ------------------------------------ |
+| `report-processing` | Validate, classify, route, dedup, score, save     | Each new report                      |
+| `media`             | Resize, strip EXIF, thumbnails                    | Each upload                          |
+| `index-sync`        | Copy issue changes into the main DB's issue index | Each issue change                    |
+| `notifications`     | Email and push                                    | Status changes                       |
+| `sla`               | Find overdue issues, escalate                     | Hourly                               |
+| `digest`            | Weekly summary per municipality                   | Mondays 08:00                        |
+| `verification`      | "Is this still there?" prompts                    | Daily                                |
+| `translation`       | Fill languages nobody entered (issues, teams)     | New issue, team change, hourly sweep |
+| `cleanup`           | Delete IP and fingerprint hashes after 90 days    | Daily                                |
 
 Jobs retry 3 times with exponential backoff, then stay in the failed set for review.
 

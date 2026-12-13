@@ -14,6 +14,7 @@ import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import { AppError } from '../../common/errors/app-error.js';
 import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
 import { TenantDb } from '../../common/tenancy/tenant-db.service.js';
+import { JobQueue } from '../../infra/queue/job-queue.js';
 import { StaffAccountsService } from '../accounts/staff-accounts.service.js';
 import { TeamRepository, type FieldRoleWithCount } from './team.repository.js';
 
@@ -40,6 +41,7 @@ export class TeamService {
     @Inject(TeamRepository) private readonly repo: TeamRepository,
     @Inject(TenantDb) private readonly tenants: TenantDb,
     @Inject(StaffAccountsService) private readonly staffAccounts: StaffAccountsService,
+    @Inject(JobQueue) private readonly jobs: JobQueue,
   ) {}
 
   /** The caller's own staff row. Missing or inactive: they may not act here. */
@@ -98,9 +100,10 @@ export class TeamService {
   }
 
   async createRole(caller: StaffPrincipal, body: CreateFieldRoleBody): Promise<FieldRole> {
-    const { db } = await this.scope(caller);
+    const { db, staff } = await this.scope(caller);
     const id = newId('fieldRole');
     await this.repo.insertRole(db, { id, ...body });
+    await this.jobs.requestTranslation(staff.municipalityId, 'field_role', id);
     return toFieldRole((await this.repo.role(db, id)) as FieldRoleWithCount);
   }
 
@@ -109,9 +112,12 @@ export class TeamService {
     id: string,
     body: UpdateFieldRoleBody,
   ): Promise<FieldRole> {
-    const { db } = await this.scope(caller);
+    const { db, staff } = await this.scope(caller);
     if (!(await this.repo.updateRole(db, id, body))) {
       throw new AppError('NOT_FOUND', 'Field role not found');
+    }
+    if (body.name || body.description) {
+      await this.jobs.requestTranslation(staff.municipalityId, 'field_role', id);
     }
     return toFieldRole((await this.repo.role(db, id)) as FieldRoleWithCount);
   }
