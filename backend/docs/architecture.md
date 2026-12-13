@@ -24,7 +24,7 @@ flowchart LR
   worker --> main
   api --> mun[(Municipality DBs<br/>one per municipality:<br/>issues, staff, audit)]
   worker --> mun
-  api --> disk[/Server disk<br/>photos/]
+  api --> s3[(Object storage<br/>S3-compatible, RustFS locally<br/>photos)]
 ```
 
 A resident submits a report and gets an answer in under a second. Everything slow (AI
@@ -32,21 +32,21 @@ classification, duplicate detection, email) runs afterwards in the worker.
 
 ## Decisions
 
-| Decision               | Choice                                               | Why                                                                                                      |
-| ---------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Shape                  | Modular monolith (NestJS)                            | Three developers; microservices would cost more in deploys and contracts than they return                |
-| Language               | TypeScript everywhere                                | One stack for frontend, backend and AI (LangChain.js)                                                    |
-| Database               | PostgreSQL + PostGIS (+ pgvector)                    | Point-in-polygon routing, nearby-duplicate search, embeddings                                            |
-| Tenancy                | One main DB + one database per municipality          | Strong isolation; a municipality can be backed up, moved or hosted alone                                 |
-| DB access              | Drizzle ORM                                          | Typed SQL, and a connection can be chosen per request, which database-per-tenant needs                   |
-| Background work        | BullMQ on Redis, in a separate worker process        | Keeps the API fast; AI failures never block a report                                                     |
-| Caching, rate limits   | Redis                                                | Shared across API instances                                                                              |
-| Photos                 | Folders on the server, paths in the database (Dec 8) | Simplest thing that works; hidden behind a storage port so S3/R2 can replace it without touching callers |
-| Staff auth             | JWT (Dec 8); to be detailed with Abdelhafiz          | See [backend-plan.md](backend-plan.md)                                                                   |
-| Residents              | Anonymous, device ID, 10 reports a day               | No barrier to reporting; protects the reporter                                                           |
-| Languages              | Arabic and English stored side by side               | AI translates; admins can correct                                                                        |
-| Monorepo               | pnpm workspaces + Turborepo                          | Shared types between apps; each package is a future service boundary                                     |
-| Module system, tooling | ESM, Vitest, oxlint                                  | The NestJS 12 defaults                                                                                   |
+| Decision               | Choice                                            | Why                                                                                                |
+| ---------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Shape                  | Modular monolith (NestJS)                         | Three developers; microservices would cost more in deploys and contracts than they return          |
+| Language               | TypeScript everywhere                             | One stack for frontend, backend and AI (LangChain.js)                                              |
+| Database               | PostgreSQL + PostGIS (+ pgvector)                 | Point-in-polygon routing, nearby-duplicate search, embeddings                                      |
+| Tenancy                | One main DB + one database per municipality       | Strong isolation; a municipality can be backed up, moved or hosted alone                           |
+| DB access              | Drizzle ORM                                       | Typed SQL, and a connection can be chosen per request, which database-per-tenant needs             |
+| Background work        | BullMQ on Redis, in a separate worker process     | Keeps the API fast; AI failures never block a report                                               |
+| Caching, rate limits   | Redis                                             | Shared across API instances                                                                        |
+| Photos                 | S3-compatible bucket, object keys in the database | Shared by every API instance; RustFS locally, any S3 provider in production, behind `PhotoStorage` |
+| Staff auth             | JWT (Dec 8); to be detailed with Abdelhafiz       | See [backend-plan.md](backend-plan.md)                                                             |
+| Residents              | Anonymous, device ID, 10 reports a day            | No barrier to reporting; protects the reporter                                                     |
+| Languages              | Arabic and English stored side by side            | AI translates; admins can correct                                                                  |
+| Monorepo               | pnpm workspaces + Turborepo                       | Shared types between apps; each package is a future service boundary                               |
+| Module system, tooling | ESM, Vitest, oxlint                               | The NestJS 12 defaults                                                                             |
 
 ## Code layout — Built
 
@@ -68,7 +68,7 @@ apps/api/src/
     database/             MAIN_DB + TenantDbProvider
     redis/                shared Redis connection, FixedWindowCounter
     queue/                JobQueue: typed, payload-checked enqueueing
-    storage/              PhotoStorage (disk) + MediaUrlSigner (expiring links)
+    storage/              PhotoStorage (S3 bucket) + MediaUrlSigner (expiring links)
   modules/                one folder per feature
     health/  tenants/  geo/  devices/  auth/  reports/  media/
     team/  issues/  overview/
@@ -269,10 +269,12 @@ sequenceDiagram
   participant AI as AI service
   participant M as Main DB
   participant T as Municipality DB
+  participant S as Object storage
 
   R->>A: POST /v1/reports (photo, text, location)
   A->>A: rate limit (10/day), check photos by content
-  A->>M: route by boundary (PostGIS), save photos, store report
+  A->>S: save photos to the bucket
+  A->>M: route by boundary (PostGIS), store report with the photo keys
   A->>Q: enqueue report-processing {reportId}
   A-->>R: 202 Accepted {reportId, refCode}
   Q->>W: job
@@ -289,6 +291,9 @@ sequenceDiagram
 - **The AI is a separate HTTP service** (contract: `docs/ai-contract.md`). The worker calls it
   when `CIVIC_AI_URL` is set; otherwise a built-in stand-in classifies by keywords and translates
   nothing. Photos reach the AI as signed links that expire after an hour.
+- **Photos live in a bucket, keys in the database.** The API never hands out bucket URLs:
+  `/v1/media/<key>?exp&sig` checks the signature, then streams the object from the bucket. If
+  the report or the resolution cannot be saved, its photos are deleted again.
 
 - **AI contract.** The worker calls AI through two interfaces (`CivicAI`, `Translator`); the HTTP
   client behind them checks every answer against the schemas in `ai-contract.ts` and never throws.
@@ -345,6 +350,11 @@ fails the build on any leak. It needs a second seeded municipality.
 
 ## Local infrastructure — Built
 
-`docker-compose.yml` runs PostgreSQL 17 with PostGIS and pgvector (port 5433) and Redis 7
-(port 6380). The API and worker run on the host with `pnpm dev`. The non-default ports avoid
-clashing with a PostgreSQL or Redis already installed on your machine.
+`docker-compose.yml` runs PostgreSQL 17 with PostGIS and pgvector (port 5433), Redis 7
+(port 6380) and RustFS, S3-compatible object storage for photos (S3 API on 9000, console on
+9001, both on 127.0.0.1 only). The API and worker run on the host with `pnpm dev`. The
+non-default ports avoid clashing with a PostgreSQL or Redis already installed on your machine.
+
+Outside production the API creates its bucket (`S3_BUCKET`) on start, giving up after five
+seconds; if storage is down it still starts and logs a warning, and only photo uploads and
+downloads fail. In production the bucket is created with the infrastructure.

@@ -14,7 +14,7 @@ import {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
-import { SEEDED, signIn, startApp } from './support/app.js';
+import { SEEDED, removePhotos, signIn, startApp } from './support/app.js';
 
 const { issue, fieldRole, outbox, staff } = municipalitySchema;
 const { issueIndex } = mainSchema;
@@ -28,6 +28,7 @@ describe('Staff issues (e2e)', () => {
   let roles: Map<string, string>;
   const tokens: Record<string, string> = {};
   const created: string[] = [];
+  const photoUrls: string[] = [];
 
   beforeAll(async () => {
     app = await startApp();
@@ -42,6 +43,7 @@ describe('Staff issues (e2e)', () => {
   });
 
   afterAll(async () => {
+    await removePhotos(app, photoUrls);
     if (created.length > 0) {
       await db.delete(outbox).where(inArray(outbox.aggregateId, created));
       await db.delete(issue).where(inArray(issue.id, created));
@@ -238,7 +240,9 @@ describe('Staff issues (e2e)', () => {
         url: expect.stringMatching(/^\/v1\/media\/resolutions\//),
       }),
     ]);
-    await request(http).get(resolved.body.media[0].url).expect(200);
+    photoUrls.push(resolved.body.media[0].url);
+    const photo = await request(http).get(resolved.body.media[0].url).expect(200);
+    expect(Buffer.compare(photo.body, JPEG)).toBe(0);
   });
 
   it('lets only a manager route and assign, to real staff only', async () => {

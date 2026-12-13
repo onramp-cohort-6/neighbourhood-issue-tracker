@@ -32,6 +32,27 @@ services:
       timeout: 3s
       retries: 20
 
+  # S3-compatible object storage for photos. The API creates its bucket on start.
+  # Console: http://localhost:9001 (sign in with the access and secret key below).
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: 'true'
+    ports:
+      - '127.0.0.1:9000:9000' # S3 API
+      - '127.0.0.1:9001:9001' # web console
+    volumes:
+      - rustfsdata:/data
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:9000/health']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
 volumes:
   pgdata:
   redisdata:
+  rustfsdata:

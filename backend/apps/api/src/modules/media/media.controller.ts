@@ -64,7 +64,9 @@ export class MediaController {
     response.setHeader('Content-Length', String(file.bytes));
     response.setHeader('Cache-Control', `private, max-age=${secondsLeft}, immutable`);
     response.setHeader('X-Content-Type-Options', 'nosniff');
+    // Streamed from the bucket; a client that leaves early frees the storage connection.
     file.stream.on('error', () => response.destroy());
+    response.on('close', () => file.stream.destroy());
     file.stream.pipe(response);
   }
 }

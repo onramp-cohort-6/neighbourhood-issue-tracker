@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeCivicAI } from '../../worker/src/ai/fake-civic-ai.js';
 import { ReportPipeline } from '../../worker/src/reports/report-pipeline.js';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
-import { SEEDED, signIn, startApp } from './support/app.js';
+import { SEEDED, removePhotos, signIn, startApp } from './support/app.js';
 
 const { report, issueIndex } = mainSchema;
 const { issue, outbox } = municipalitySchema;
@@ -37,6 +37,7 @@ describe('A report from resident to resolution (e2e)', () => {
   let pipeline: ReportPipeline;
   let reportId: string | undefined;
   let issueId: string | undefined;
+  const photoUrls: string[] = [];
 
   beforeAll(async () => {
     app = await startApp();
@@ -53,6 +54,7 @@ describe('A report from resident to resolution (e2e)', () => {
       await db.delete(issue).where(eq(issue.id, issueId));
       await mainDb.delete(issueIndex).where(eq(issueIndex.issueId, issueId));
     }
+    await removePhotos(app, photoUrls);
     if (reportId) {
       await app.get<Queue>(getQueueToken(QUEUES.reportProcessing)).remove(reportId);
       await mainDb.delete(report).where(eq(report.id, reportId));
@@ -119,6 +121,7 @@ describe('A report from resident to resolution (e2e)', () => {
       .field('version', String(version))
       .attach('photos', JPEG, 'fixed.jpg')
       .expect(200);
+    photoUrls.push(...resolved.body.media.map((item: { url: string }) => item.url));
     expect(resolved.body.media.map((item: { kind: string }) => item.kind).sort()).toEqual([
       'report',
       'resolution',
