@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
 import { SEEDED, signIn, startApp } from './support/app.js';
 
-const { issue, fieldRole, outbox } = municipalitySchema;
+const { issue, fieldRole, outbox, staff } = municipalitySchema;
 const { issueIndex } = mainSchema;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 
@@ -293,6 +293,35 @@ describe('Staff issues (e2e)', () => {
     );
     expect(summary.body.byStatus.reported).toBeGreaterThan(0);
     expect(typeof summary.body.needsReview).toBe('number');
+  });
+
+  it('answers a cursor from another sort with a code, not a server error', async () => {
+    const first = await request(http)
+      .get('/v1/staff/issues')
+      .query({ limit: 1 })
+      .set(as('manager'))
+      .expect(200);
+
+    const response = await request(http)
+      .get('/v1/staff/issues')
+      .query({ limit: 1, sort: 'most_upvoted', cursor: first.body.nextCursor })
+      .set(as('manager'))
+      .expect(400);
+    expect(response.body.error.details.fields[0]).toMatchObject({
+      path: 'cursor',
+      code: 'INVALID_FORMAT',
+    });
+  });
+
+  it('shuts a deactivated staff member out of the team routes too', async () => {
+    const me = await request(http).get('/v1/auth/me').set(as('lighting')).expect(200);
+    await db.update(staff).set({ active: false }).where(eq(staff.accountId, me.body.id));
+    try {
+      await request(http).get('/v1/staff/field-roles').set(as('lighting')).expect(403);
+      await request(http).get('/v1/staff/issues').set(as('lighting')).expect(403);
+    } finally {
+      await db.update(staff).set({ active: true }).where(eq(staff.accountId, me.body.id));
+    }
   });
 
   it('keeps the platform admin out of municipality work', async () => {

@@ -50,13 +50,20 @@ export class TeamService {
     return role !== null && (!mustBeActive || role.active);
   }
 
+  /** The caller's municipality database, once they are confirmed an active member. */
+  private async activeScope(caller: StaffPrincipal): Promise<MunicipalityDb> {
+    const { db, staff } = await this.tenants.for(caller);
+    await this.activeMember(db, staff.accountId);
+    return db;
+  }
+
   async listRoles(caller: StaffPrincipal): Promise<FieldRole[]> {
-    const { db } = await this.tenants.for(caller);
+    const db = await this.activeScope(caller);
     return (await this.repo.listRoles(db)).map(toFieldRole);
   }
 
   async createRole(caller: StaffPrincipal, body: CreateFieldRoleBody): Promise<FieldRole> {
-    const { db } = await this.tenants.for(caller);
+    const db = await this.activeScope(caller);
     const id = newId('fieldRole');
     await this.repo.insertRole(db, { id, ...body });
     return toFieldRole((await this.repo.role(db, id)) as FieldRoleWithCount);
@@ -67,7 +74,7 @@ export class TeamService {
     id: string,
     body: UpdateFieldRoleBody,
   ): Promise<FieldRole> {
-    const { db } = await this.tenants.for(caller);
+    const db = await this.activeScope(caller);
     if (!(await this.repo.updateRole(db, id, body))) {
       throw new AppError('NOT_FOUND', 'Field role not found');
     }
@@ -75,7 +82,7 @@ export class TeamService {
   }
 
   async listMembers(caller: StaffPrincipal): Promise<StaffMember[]> {
-    const { db } = await this.tenants.for(caller);
+    const db = await this.activeScope(caller);
     return (await this.repo.listMembers(db)).map((member) => ({
       id: member.accountId,
       displayName: member.displayName,

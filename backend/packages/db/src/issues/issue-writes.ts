@@ -148,6 +148,19 @@ export interface NewIssueFromReport {
   events?: readonly NewIssueEvent[];
 }
 
+/** The issue a report already became or was added to, if any. */
+export async function findIssueOfReport(
+  db: MunicipalityExecutor,
+  reportId: string,
+): Promise<{ issueId: string; original: boolean } | null> {
+  const [row] = await db
+    .select({ issueId: issueReport.issueId, original: issueReport.original })
+    .from(issueReport)
+    .where(eq(issueReport.reportId, reportId))
+    .limit(1);
+  return row ?? null;
+}
+
 /**
  * Creates an issue from a report, with its photos, history and outbox row.
  * Idempotent: if this report already became an issue, returns that one unchanged.

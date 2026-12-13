@@ -1,6 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
-import { JOB_PAYLOADS, QUEUES, indexSyncDedupId, type JobPayload } from '@nit/shared';
+import { JOB_PAYLOADS, QUEUES, indexSyncDeduplication, type JobPayload } from '@nit/shared';
 import type { JobsOptions, Queue } from 'bullmq';
 
 type EnqueuedQueue = typeof QUEUES.reportProcessing | typeof QUEUES.indexSync;
@@ -34,11 +34,12 @@ export class JobQueue {
   }
 
   /** Asks the worker to copy a municipality's issue changes to the index. */
+  /** Never throws: the change is already saved, and the 30 s sweep covers a lost request. */
   async requestIndexSync(municipalityId: string): Promise<void> {
-    await this.add(
+    await this.addBestEffort(
       QUEUES.indexSync,
       { municipalityId },
-      { deduplication: { id: indexSyncDedupId(municipalityId) } },
+      { deduplication: indexSyncDeduplication(municipalityId) },
     );
   }
 

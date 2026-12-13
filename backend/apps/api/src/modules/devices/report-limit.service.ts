@@ -46,6 +46,12 @@ export class ReportLimitService {
     return this.toQuota(counted.used, resetsAt);
   }
 
+  /** Gives back a report counted at `now` whose saving then failed. */
+  async release(deviceId: string, now: Date): Promise<void> {
+    const { day } = reportDay(now, REPORT_DAY_TIME_ZONE);
+    await this.counter.release(this.key(deviceId, day));
+  }
+
   private toQuota(used: number, resetsAt: Date): ReportQuota {
     return {
       limit: this.limit,

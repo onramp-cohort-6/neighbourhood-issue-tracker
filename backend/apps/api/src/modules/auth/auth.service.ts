@@ -50,25 +50,25 @@ export class AuthService {
   ) {}
 
   async signIn({ email, password }: LoginBody): Promise<SignInResponse> {
+    // Every attempt is counted before the password is checked, in one atomic step, so
+    // parallel guesses cannot slip past the limit. A success clears the count.
     const failuresKey = this.failuresKey(email);
-    const failures = await this.counter.peek(failuresKey);
-    if (failures.used >= LOGIN_MAX_FAILURES) {
+    const attempt = await this.counter.consume(
+      failuresKey,
+      LOGIN_MAX_FAILURES,
+      LOGIN_FAILURE_WINDOW_SECONDS,
+    );
+    if (!attempt) {
+      const { secondsLeft } = await this.counter.peek(failuresKey);
       throw new AppError('RATE_LIMITED', 'Too many failed sign-ins for this email', {
         limit: LOGIN_MAX_FAILURES,
-        retryAfterSeconds: failures.secondsLeft,
+        retryAfterSeconds: secondsLeft,
       });
     }
 
     const found = await this.repo.findAccountByEmail(email);
     const passwordOk = await verifyPassword(password, found?.passwordHash ?? UNKNOWN_ACCOUNT_HASH);
-    if (!found || !passwordOk || found.status !== 'active') {
-      await this.counter.consume(
-        failuresKey,
-        Number.MAX_SAFE_INTEGER,
-        LOGIN_FAILURE_WINDOW_SECONDS,
-      );
-      throw invalidCredentials();
-    }
+    if (!found || !passwordOk || found.status !== 'active') throw invalidCredentials();
 
     await this.counter.reset(failuresKey);
     await this.repo.recordSignIn(

@@ -8,7 +8,7 @@ import {
   type MainDb,
   type SyncResult,
 } from '@nit/db';
-import { QUEUES, indexSyncDedupId, type JobPayload } from '@nit/shared';
+import { QUEUES, indexSyncDeduplication, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
@@ -46,7 +46,7 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
         active.map(({ id }) => ({
           name: 'sync',
           data: { municipalityId: id },
-          opts: { deduplication: { id: indexSyncDedupId(id) } },
+          opts: { deduplication: indexSyncDeduplication(id) },
         })),
       );
       return { municipalities: active.length };
@@ -60,7 +60,7 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
     if (result.more) {
       // Busy municipality: give other queued work a turn, then continue.
       await this.queue.add('sync', payload, {
-        deduplication: { id: indexSyncDedupId(payload.municipalityId) },
+        deduplication: indexSyncDeduplication(payload.municipalityId),
       });
     }
     return result;

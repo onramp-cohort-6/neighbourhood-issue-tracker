@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { newId } from '@nit/db';
+import { newId, type StoredPhoto } from '@nit/db';
 import {
   QUEUES,
   toPage,
@@ -10,6 +10,7 @@ import {
   type SubmitReportFields,
 } from '@nit/shared';
 import { deviceKey } from '../../common/auth/device-id.js';
+import { cursorValues } from '../../common/pagination/cursor.js';
 import type { ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
 import { JobQueue } from '../../infra/queue/job-queue.js';
 import { PhotoStorage } from '../../infra/storage/photo-storage.js';
@@ -44,24 +45,37 @@ export class ReportsService {
     fields: SubmitReportFields,
     photos: readonly ValidatedPhoto[],
   ): Promise<ReportReceipt> {
-    await this.limits.consume(deviceId);
+    const now = new Date();
+    await this.limits.consume(deviceId, now);
     const location = { lat: fields.lat, lng: fields.lng };
-    const municipality = await this.geo.resolveMunicipality(location);
-    const stored = await Promise.all(photos.map((photo) => this.storage.save('reports', photo)));
-
     const reportId = newId('report');
-    // Outside every municipality: straight to the unassigned pool, nothing to process.
-    const status = municipality ? 'received' : 'unassigned';
-    const { refCode } = await this.reports.insert({
-      id: reportId,
-      deviceKey: deviceKey(deviceId),
-      municipalityId: municipality?.id ?? null,
-      location,
-      description: fields.description ?? null,
-      locale: fields.locale,
-      photos: stored,
-      status,
-    });
+    let municipality: Awaited<ReturnType<GeoService['resolveMunicipality']>>;
+    let refCode: string;
+    let status: 'received' | 'unassigned';
+    const stored: StoredPhoto[] = [];
+    try {
+      municipality = await this.geo.resolveMunicipality(location);
+      stored.push(
+        ...(await Promise.all(photos.map((photo) => this.storage.save('reports', photo)))),
+      );
+      // Outside every municipality: straight to the unassigned pool, nothing to process.
+      status = municipality ? 'received' : 'unassigned';
+      ({ refCode } = await this.reports.insert({
+        id: reportId,
+        deviceKey: deviceKey(deviceId),
+        municipalityId: municipality?.id ?? null,
+        location,
+        description: fields.description ?? null,
+        locale: fields.locale,
+        photos: stored,
+        status,
+      }));
+    } catch (error) {
+      // Nothing was saved: no orphan files, and the report does not count against today.
+      await this.storage.remove(stored.map((photo) => photo.path));
+      await this.limits.release(deviceId, now);
+      throw error;
+    }
 
     if (municipality) {
       // The job ID makes a duplicate enqueue a no-op. If Redis is down the report is
@@ -72,7 +86,7 @@ export class ReportsService {
   }
 
   async mine(deviceId: string, query: PageQuery): Promise<Page<MyReport>> {
-    const [afterId] = (query.cursor ?? []) as [string?];
+    const [afterId] = (cursorValues(query.cursor, ['string']) ?? []) as [string?];
     const rows = await this.reports.listByDevice(deviceKey(deviceId), query.limit, afterId);
     return toPage(
       rows,

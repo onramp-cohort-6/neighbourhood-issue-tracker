@@ -49,11 +49,15 @@ export const DEFAULT_JOB_OPTIONS = {
 export const REPORT_MAX_ATTEMPTS = 5;
 
 /**
- * Deduplication key for "sync this municipality": while one is waiting, more requests
- * for the same municipality are dropped instead of queued.
+ * Deduplication for "sync this municipality". Throttle mode: requests within one second
+ * of each other become one job, and the key expires on its own, so a change committed
+ * while a sync is running still gets its own run (in simple mode BullMQ would hold the
+ * key until the running job ends and drop that request).
  */
-export function indexSyncDedupId(municipalityId: string): string {
-  return `index-sync:${municipalityId}`;
+export const INDEX_SYNC_THROTTLE_MS = 1000;
+
+export function indexSyncDeduplication(municipalityId: string): { id: string; ttl: number } {
+  return { id: `index-sync:${municipalityId}`, ttl: INDEX_SYNC_THROTTLE_MS };
 }
 
 /** Recurring jobs: the worker registers these on start (idempotent). */

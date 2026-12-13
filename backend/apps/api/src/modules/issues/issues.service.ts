@@ -20,6 +20,7 @@ import {
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
 import { AppError } from '../../common/errors/app-error.js';
+import { cursorValues } from '../../common/pagination/cursor.js';
 import { TenantDb } from '../../common/tenancy/tenant-db.service.js';
 import type { ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
 import { JobQueue } from '../../infra/queue/job-queue.js';
@@ -86,6 +87,7 @@ export class IssuesService {
   ) {}
 
   async list(caller: StaffPrincipal, query: IssueListQuery): Promise<Page<IssueSummary>> {
+    cursorValues(query.cursor, query.sort === 'most_upvoted' ? ['number', 'string'] : ['string']);
     const { db, staff, scope } = await this.context(caller);
     const rows = await this.repo.list(db, query, scope, staff.accountId);
     return toPage(rows, query.limit, toSummary, (row) => this.repo.cursorOf(row, query.sort));
@@ -159,25 +161,31 @@ export class IssuesService {
     const stored = await Promise.all(
       photos.map((photo) => this.storage.save('resolutions', photo)),
     );
-    await db.transaction(async (tx) => {
-      const applied = await this.repo.updateIfVersion(tx, issueId, fields.version, {
-        status: 'resolved',
-        resolvedAt: new Date(),
+    try {
+      await db.transaction(async (tx) => {
+        const applied = await this.repo.updateIfVersion(tx, issueId, fields.version, {
+          status: 'resolved',
+          resolvedAt: new Date(),
+        });
+        if (!applied) throw conflict(fields.version);
+        await this.repo.addMedia(tx, issueId, 'resolution', stored);
+        await recordIssueChange(tx, issueId, [
+          {
+            type: 'status_changed',
+            actorType: 'staff',
+            actorId: staff.accountId,
+            fromStatus: before.status,
+            toStatus: 'resolved',
+            note: fields.note,
+            data: { photos: stored.length },
+          },
+        ]);
       });
-      if (!applied) throw conflict(fields.version);
-      await this.repo.addMedia(tx, issueId, 'resolution', stored);
-      await recordIssueChange(tx, issueId, [
-        {
-          type: 'status_changed',
-          actorType: 'staff',
-          actorId: staff.accountId,
-          fromStatus: before.status,
-          toStatus: 'resolved',
-          note: fields.note,
-          data: { photos: stored.length },
-        },
-      ]);
-    });
+    } catch (error) {
+      // Lost a race or failed to save: the photos belong to nothing, so remove them.
+      await this.storage.remove(stored.map((photo) => photo.path));
+      throw error;
+    }
 
     await this.jobs.requestIndexSync(staff.municipalityId);
     return this.detail(db, issueId, scope, role);

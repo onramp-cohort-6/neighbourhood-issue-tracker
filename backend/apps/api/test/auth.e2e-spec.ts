@@ -60,6 +60,19 @@ describe('Staff sign-in (e2e)', () => {
     expect(Number(locked.headers['retry-after'])).toBeGreaterThan(0);
   });
 
+  it('cannot be raced past the lockout with parallel attempts', async () => {
+    const email = `raced-${Date.now()}@demo.test`;
+    const answers = await Promise.all(
+      Array.from({ length: LOGIN_MAX_FAILURES + 10 }, () =>
+        request(http).post('/v1/auth/sign-in').send({ email, password: 'x' }),
+      ),
+    );
+
+    const checked = answers.filter((answer) => answer.status === 401).length;
+    expect(checked).toBe(LOGIN_MAX_FAILURES);
+    expect(answers.filter((answer) => answer.status === 429)).toHaveLength(10);
+  });
+
   it('GET /v1/auth/me needs a valid token', async () => {
     const { accessToken } = await signIn(app, SEEDED.roads);
 

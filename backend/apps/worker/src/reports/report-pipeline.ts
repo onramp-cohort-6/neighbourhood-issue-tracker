@@ -7,6 +7,7 @@ import {
   createIssueFromReport,
   eq,
   findDuplicateCandidate,
+  findIssueOfReport,
   latLngOf,
   lockCategory,
   lt,
@@ -30,6 +31,19 @@ import { CIVIC_AI } from '../ai/fake-civic-ai.js';
 import { MAIN_DB } from '../infra/infra.module.js';
 
 const { report } = mainSchema;
+
+/** Resolves to `fallback` if the AI has not answered in time. The AI must never hold a job. */
+async function withTimeout<T>(work: Promise<T>, fallback: T): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), CIVIC_AI_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const { fieldRole } = municipalitySchema;
 
 export type PipelineOutcome =
@@ -141,6 +155,16 @@ export class ReportPipeline {
         : null;
 
     return tenantDb.transaction(async (tx) => {
+      // A retry (or a second run started by the sweep) after this report was already
+      // saved: report what was saved, whatever the AI says this time.
+      const done = await findIssueOfReport(tx, row.id);
+      if (done) {
+        return {
+          result: done.original ? ('created' as const) : ('upvoted' as const),
+          issueId: done.issueId,
+          municipalityId,
+        };
+      }
       if (valid && analysis.ok) {
         await lockCategory(tx, analysis.category);
         const duplicateOf = await findDuplicateCandidate(tx, {
@@ -211,30 +235,21 @@ export class ReportPipeline {
 
   /** Never throws and never hangs: a failure or a timeout becomes `{ ok: false }`. */
   private async analyze(row: ReportRow): Promise<ReportAnalysis> {
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<ReportAnalysis>((resolve) => {
-      timer = setTimeout(
-        () => resolve({ ok: false, reason: `timed out after ${CIVIC_AI_TIMEOUT_MS} ms` }),
-        CIVIC_AI_TIMEOUT_MS,
-      );
-    });
     try {
-      const analysis = await Promise.race([
+      const analysis = await withTimeout(
         this.ai.analyzeReport({
           description: row.description,
           locale: row.locale,
           photoPaths: row.photos.map((photo) => photo.path),
           location: { lat: row.lat, lng: row.lng },
         }),
-        timeout,
-      ]);
+        { ok: false, reason: `timed out after ${CIVIC_AI_TIMEOUT_MS} ms` },
+      );
       if (!analysis.ok) this.logger.warn(`AI could not analyse ${row.id}: ${analysis.reason}`);
       return analysis;
     } catch (error) {
       this.logger.warn(`AI threw for ${row.id}: ${String(error)}`);
       return { ok: false, reason: 'threw' };
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -265,9 +280,12 @@ export class ReportPipeline {
       categories: role.categories,
     }));
     try {
-      const chosen = await this.ai.matchFieldRole(
-        { category: analysis.category, title: analysis.title, description: analysis.description },
-        candidates,
+      const chosen = await withTimeout(
+        this.ai.matchFieldRole(
+          { category: analysis.category, title: analysis.title, description: analysis.description },
+          candidates,
+        ),
+        null,
       );
       // Only accept an ID that is really one of this municipality's roles.
       return candidates.some((role) => role.id === chosen) ? chosen : null;

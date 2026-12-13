@@ -128,11 +128,17 @@ describe('Report pipeline and index sync (e2e)', () => {
     const reportId = await submit({ point, description: 'Street light is off' });
     const first = await run(reportId);
 
-    // As if the job ran again after a crash: the report is back to received.
-    await mainDb.update(report).set({ status: 'received' }).where(eq(report.id, reportId));
+    // As if the job ran again after a crash, and the AI now answers differently: the
+    // report must stay linked to the issue it was saved into.
+    await mainDb
+      .update(report)
+      .set({ status: 'received', description: 'Garbage pile' })
+      .where(eq(report.id, reportId));
     const again = await pipeline.process(reportId);
 
-    expect(again).toMatchObject({ issueId: (first as { issueId: string }).issueId });
+    expect(again).toEqual({ ...first });
+    const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
+    expect(stored?.issueId).toBe((first as { issueId: string }).issueId);
     const links = await tenantDb
       .select()
       .from(issueReport)

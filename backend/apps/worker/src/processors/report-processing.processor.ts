@@ -1,6 +1,6 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
-import { QUEUES, indexSyncDedupId, type JobPayload } from '@nit/shared';
+import { QUEUES, indexSyncDeduplication, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { ReportPipeline, type PipelineOutcome } from '../reports/report-pipeline.js';
@@ -41,7 +41,7 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
       await this.indexSync.add(
         'sync',
         { municipalityId: outcome.municipalityId },
-        { deduplication: { id: indexSyncDedupId(outcome.municipalityId) } },
+        { deduplication: indexSyncDeduplication(outcome.municipalityId) },
       );
     }
     return outcome;

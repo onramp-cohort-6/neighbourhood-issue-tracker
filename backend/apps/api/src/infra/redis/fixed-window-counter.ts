@@ -11,6 +11,11 @@ if used == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
 return {used, redis.call('TTL', KEYS[1])}
 `;
 
+const RELEASE_SCRIPT = `
+if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end
+return 1
+`;
+
 export interface WindowCount {
   /** Count after this call. */
   used: number;
@@ -42,6 +47,11 @@ export class FixedWindowCounter {
     const used = Number(results?.[0]?.[1] ?? 0);
     const ttl = Number(results?.[1]?.[1] ?? 0);
     return { used, secondsLeft: Math.max(ttl, 0) };
+  }
+
+  /** Gives one back, e.g. when the counted action failed. Never goes below zero. */
+  async release(key: string): Promise<void> {
+    await this.redis.eval(RELEASE_SCRIPT, 1, key);
   }
 
   async reset(key: string): Promise<void> {
