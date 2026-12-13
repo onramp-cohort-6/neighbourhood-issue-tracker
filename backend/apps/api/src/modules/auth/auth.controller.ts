@@ -5,12 +5,16 @@ import {
   LOGIN_MAX_FAILURES,
   REFRESH_TOKEN_TTL_DAYS,
   STAFF_ROLES,
+  changePasswordBodySchema,
   loginBodySchema,
+  setupPasswordBodySchema,
   refreshBodySchema,
   signInResponseSchema,
   staffProfileSchema,
   tokenPairSchema,
+  type ChangePasswordBody,
   type LoginBody,
+  type SetupPasswordBody,
   type RefreshBody,
   type SignInResponse,
   type StaffProfile,
@@ -38,6 +42,7 @@ const TOKENS_EXAMPLE = {
 };
 
 const signedOutSchema = z.object({ signedOut: z.literal(true) });
+const passwordChangedSchema = z.object({ passwordChanged: z.literal(true) });
 
 @ApiTags('auth')
 @Controller('auth')
@@ -138,5 +143,68 @@ export class AuthController {
   })
   me(@CurrentStaff() staff: StaffPrincipal): Promise<StaffProfile> {
     return this.auth.profile(staff);
+  }
+
+  @Post('setup-password')
+  @HttpCode(200)
+  @ApiDoc({
+    summary: 'Choose a password from a setup link',
+    description:
+      'Sets the password of a new staff member (invitation) or of one who forgot theirs (reset), then signs them in. The link works once.',
+    whenToUse:
+      'On the page the setup link opens: read `token` from the link, ask for the new password twice, send it once.',
+    usedBy: ['staff-dashboard', 'admin-dashboard'],
+    access: 'public',
+    body: setupPasswordBodySchema,
+    response: {
+      description: 'Password set and signed in, exactly as after sign-in.',
+      schema: signInResponseSchema,
+      example: { ...TOKENS_EXAMPLE, staff: PROFILE_EXAMPLE },
+    },
+    errors: [
+      {
+        code: 'INVALID_SETUP_TOKEN',
+        when: 'The link is unknown, already used, replaced by a newer link, or expired (invitations last 7 days, resets 24 hours).',
+      },
+    ],
+    notes: ['Every other session of the account ends.'],
+  })
+  setupPassword(
+    @Body(new ZodValidationPipe(setupPasswordBodySchema)) body: SetupPasswordBody,
+  ): Promise<SignInResponse> {
+    return this.auth.setupPassword(body);
+  }
+
+  @Post('password')
+  @HttpCode(200)
+  @ApiDoc({
+    summary: 'Change my password',
+    description: "Changes the signed-in staff member's password, after checking the current one.",
+    whenToUse: 'On the account settings screen.',
+    usedBy: ['staff-dashboard', 'admin-dashboard'],
+    access: STAFF_ROLES,
+    body: changePasswordBodySchema,
+    response: {
+      description: 'Changed.',
+      schema: passwordChangedSchema,
+      example: { passwordChanged: true },
+    },
+    errors: [
+      {
+        code: 'RATE_LIMITED',
+        when: `${LOGIN_MAX_FAILURES} wrong passwords in 15 minutes, counted together with sign-in.`,
+      },
+    ],
+    notes: [
+      'A wrong current password is `VALIDATION_FAILED` on `currentPassword` with code `INVALID`, not 401: keep the person signed in.',
+      'Every other session ends; this one continues with the same tokens.',
+    ],
+  })
+  async changePassword(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Body(new ZodValidationPipe(changePasswordBodySchema)) body: ChangePasswordBody,
+  ): Promise<{ passwordChanged: true }> {
+    await this.auth.changePassword(staff, body);
+    return { passwordChanged: true };
   }
 }

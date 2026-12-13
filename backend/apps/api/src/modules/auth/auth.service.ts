@@ -11,15 +11,19 @@ import {
   LOGIN_FAILURE_WINDOW_SECONDS,
   LOGIN_MAX_FAILURES,
   REFRESH_TOKEN_TTL_DAYS,
+  type ChangePasswordBody,
   type LoginBody,
+  type SetupPasswordBody,
   type SignInResponse,
   type StaffProfile,
   type TokenPair,
 } from '@nit/shared';
 import { createHash } from 'node:crypto';
 import { AccessTokenService, type StaffPrincipal } from '../../common/auth/access-token.service.js';
-import { AppError } from '../../common/errors/app-error.js';
+import { AppError, fieldError } from '../../common/errors/app-error.js';
 import { FixedWindowCounter } from '../../infra/redis/fixed-window-counter.js';
+import { AccountsRepository } from '../accounts/accounts.repository.js';
+import { hashSetupSecret, parseSetupToken, sameHash } from '../accounts/setup-token.js';
 import { AuthRepository } from './auth.repository.js';
 import {
   formatRefreshToken,
@@ -31,6 +35,8 @@ import {
 const invalidCredentials = () =>
   new AppError('INVALID_CREDENTIALS', 'Wrong email or password, or the account is disabled');
 const sessionEnded = () => new AppError('UNAUTHENTICATED', 'Session expired or signed out');
+const invalidSetupToken = () =>
+  new AppError('INVALID_SETUP_TOKEN', 'Setup link is unknown, used, replaced or expired');
 
 /**
  * Staff sign-in rules:
@@ -47,6 +53,7 @@ export class AuthService {
     @Inject(AuthRepository) private readonly repo: AuthRepository,
     @Inject(AccessTokenService) private readonly tokens: AccessTokenService,
     @Inject(FixedWindowCounter) private readonly counter: FixedWindowCounter,
+    @Inject(AccountsRepository) private readonly accounts: AccountsRepository,
   ) {}
 
   async signIn({ email, password }: LoginBody): Promise<SignInResponse> {
@@ -116,6 +123,62 @@ export class AuthService {
       refreshToken: formatRefreshToken(session.id, secret),
       refreshTokenExpiresAt: session.expiresAt.toISOString(),
     };
+  }
+
+  /**
+   * Chooses a password through a setup link (invitation or reset) and signs in.
+   * The link works once; every other session of the account ends.
+   */
+  async setupPassword({ token, password }: SetupPasswordBody): Promise<SignInResponse> {
+    const parsed = parseSetupToken(token);
+    const row = parsed ? await this.accounts.findSetupToken(parsed.tokenId) : null;
+    if (
+      !parsed ||
+      !row ||
+      row.usedAt ||
+      row.expiresAt.getTime() <= Date.now() ||
+      !sameHash(hashSetupSecret(parsed.secret), row.tokenHash)
+    ) {
+      throw invalidSetupToken();
+    }
+    const owner = await this.accounts.find(row.accountId);
+    if (!owner || owner.status === 'disabled') throw invalidSetupToken();
+
+    const passwordHash = await hashPassword(password);
+    if (!(await this.accounts.useSetupToken(row.id, owner.id, passwordHash))) {
+      throw invalidSetupToken();
+    }
+    await this.counter.reset(this.failuresKey(owner.email));
+    const active = { ...owner, status: 'active' as const, passwordHash };
+    return { ...(await this.startSession(active)), staff: toProfile(active) };
+  }
+
+  /** Changes the caller's password. Their other sessions end; this one continues. */
+  async changePassword(staff: StaffPrincipal, body: ChangePasswordBody): Promise<void> {
+    const owner = await this.repo.findAccountById(staff.accountId);
+    if (!owner || owner.status !== 'active') throw sessionEnded();
+
+    // Same counter as sign-in: this route must not become a way around the lockout.
+    const failuresKey = this.failuresKey(owner.email);
+    const attempt = await this.counter.consume(
+      failuresKey,
+      LOGIN_MAX_FAILURES,
+      LOGIN_FAILURE_WINDOW_SECONDS,
+    );
+    if (!attempt) {
+      const { secondsLeft } = await this.counter.peek(failuresKey);
+      throw new AppError('RATE_LIMITED', 'Too many wrong passwords', {
+        limit: LOGIN_MAX_FAILURES,
+        retryAfterSeconds: secondsLeft,
+      });
+    }
+    if (!(await verifyPassword(body.currentPassword, owner.passwordHash))) {
+      // A field error, not 401: the frontend must not sign the person out over a typo.
+      throw fieldError('currentPassword', 'INVALID', 'Wrong password');
+    }
+    await this.counter.reset(failuresKey);
+    await this.accounts.update(owner.id, { passwordHash: await hashPassword(body.newPassword) });
+    await this.accounts.revokeSessions(owner.id, staff.sessionId);
   }
 
   async signOut(staff: StaffPrincipal): Promise<void> {

@@ -10,7 +10,8 @@ import { ENV, type Env } from '../../config/env.js';
 
 /** The main (platform-wide) database. Inject with `@Inject(MAIN_DB) db: MainDb`. */
 export const MAIN_DB = Symbol('MAIN_DB');
-const MAIN_DB_HANDLE = Symbol('MAIN_DB_HANDLE');
+/** Pool and client of the main database, for the few jobs that need the pool itself. */
+export const MAIN_DB_HANDLE = Symbol('MAIN_DB_HANDLE');
 
 /**
  * Data access for the whole app.
@@ -39,7 +40,7 @@ const MAIN_DB_HANDLE = Symbol('MAIN_DB_HANDLE');
         new TenantDbProvider({ mainDb, resolveSecret: envSecretResolver }),
     },
   ],
-  exports: [MAIN_DB, TenantDbProvider],
+  exports: [MAIN_DB, MAIN_DB_HANDLE, TenantDbProvider],
 })
 export class DatabaseModule implements OnApplicationShutdown {
   constructor(

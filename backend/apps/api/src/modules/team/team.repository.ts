@@ -46,7 +46,7 @@ export class TeamRepository {
     return db
       .select({
         ...this.roleColumns(),
-        memberCount: sql<number>`(select count(*)::int from ${staff} s where s.field_role_id = ${fieldRole.id} and s.active)`,
+        memberCount: sql<number>`(select count(*)::int from staff s where s.field_role_id = field_role.id and s.active)`,
       })
       .from(fieldRole)
       .orderBy(asc(fieldRole.id));
@@ -56,7 +56,7 @@ export class TeamRepository {
     const [row] = await db
       .select({
         ...this.roleColumns(),
-        memberCount: sql<number>`(select count(*)::int from ${staff} s where s.field_role_id = ${fieldRole.id} and s.active)`,
+        memberCount: sql<number>`(select count(*)::int from staff s where s.field_role_id = field_role.id and s.active)`,
       })
       .from(fieldRole)
       .where(eq(fieldRole.id, id))

@@ -19,7 +19,7 @@ import {
 } from '@nit/shared';
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
-import { AppError } from '../../common/errors/app-error.js';
+import { AppError, fieldError } from '../../common/errors/app-error.js';
 import { cursorValues } from '../../common/pagination/cursor.js';
 import { TenantDb } from '../../common/tenancy/tenant-db.service.js';
 import type { ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
@@ -195,28 +195,10 @@ export class IssuesService {
     const { db, staff, scope } = await this.context(caller);
 
     if (body.fieldRoleId && !(await this.team.roleExists(db, body.fieldRoleId))) {
-      throw new AppError('VALIDATION_FAILED', 'Request validation failed', {
-        fields: [
-          {
-            path: 'fieldRoleId',
-            code: 'INVALID_VALUE',
-            params: {},
-            message: 'No such active field role',
-          },
-        ],
-      });
+      throw fieldError('fieldRoleId', 'INVALID_VALUE', 'No such active field role');
     }
     if (body.assigneeId && !(await this.team.findActiveMember(db, body.assigneeId))) {
-      throw new AppError('VALIDATION_FAILED', 'Request validation failed', {
-        fields: [
-          {
-            path: 'assigneeId',
-            code: 'INVALID_VALUE',
-            params: {},
-            message: 'No such active staff member',
-          },
-        ],
-      });
+      throw fieldError('assigneeId', 'INVALID_VALUE', 'No such active staff member');
     }
 
     await db.transaction(async (tx) => {

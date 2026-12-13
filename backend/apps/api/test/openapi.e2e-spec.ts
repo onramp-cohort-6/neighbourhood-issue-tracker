@@ -45,6 +45,7 @@ describe('OpenAPI documentation (e2e)', () => {
 
   it('covers every route', () => {
     expect(operations.map(({ id }) => id).sort()).toEqual([
+      'GET /v1/admin/municipalities',
       'GET /v1/admin/overview',
       'GET /v1/auth/me',
       'GET /v1/devices/me/report-quota',
@@ -60,9 +61,16 @@ describe('OpenAPI documentation (e2e)', () => {
       'GET /v1/staff/issues',
       'GET /v1/staff/issues/{issueId}',
       'GET /v1/staff/members',
+      'PATCH /v1/admin/municipalities/{municipalityId}',
       'PATCH /v1/staff/field-roles/{fieldRoleId}',
       'PATCH /v1/staff/issues/{issueId}/assignment',
+      'PATCH /v1/staff/members/{accountId}',
+      'POST /v1/admin/accounts/{accountId}/setup-link',
+      'POST /v1/admin/municipalities',
+      'POST /v1/admin/municipalities/{municipalityId}/managers',
+      'POST /v1/auth/password',
       'POST /v1/auth/refresh',
+      'POST /v1/auth/setup-password',
       'POST /v1/auth/sign-in',
       'POST /v1/auth/sign-out',
       'POST /v1/devices',
@@ -70,6 +78,8 @@ describe('OpenAPI documentation (e2e)', () => {
       'POST /v1/staff/field-roles',
       'POST /v1/staff/issues/{issueId}/resolve',
       'POST /v1/staff/issues/{issueId}/status',
+      'POST /v1/staff/members',
+      'POST /v1/staff/members/{accountId}/setup-link',
     ]);
   });
 

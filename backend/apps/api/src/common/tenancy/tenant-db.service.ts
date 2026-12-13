@@ -13,6 +13,9 @@ export class TenantDb {
 
   async for(staff: StaffPrincipal): Promise<{ db: MunicipalityDb; staff: TenantStaff }> {
     const scoped = tenantOf(staff);
-    return { db: await this.provider.forMunicipality(scoped.municipalityId), staff: scoped };
+    // Staff can prepare their team while the municipality is being onboarded; a
+    // suspended municipality locks them out.
+    const db = await this.provider.forMunicipality(scoped.municipalityId, ['active', 'onboarding']);
+    return { db, staff: scoped };
   }
 }

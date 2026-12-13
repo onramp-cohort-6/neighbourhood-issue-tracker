@@ -8,11 +8,14 @@ import {
   type MunicipalityPoolOptions,
   type SecretResolver,
 } from './client.js';
-import { municipality } from './main/schema.js';
+import { municipality, type MunicipalityStatus } from './main/schema.js';
+
+/** How long a municipality's status is trusted before it is read again. */
+const STATUS_TTL_MS = 30_000;
 
 export class TenantNotFoundError extends Error {
   constructor(readonly municipalityId: string) {
-    super(`Municipality "${municipalityId}" is not registered or not active`);
+    super(`Municipality "${municipalityId}" is not registered or not available`);
     this.name = 'TenantNotFoundError';
   }
 }
@@ -39,6 +42,10 @@ export class TenantDbProvider {
   private readonly resolveSecret: SecretResolver;
   private readonly poolOptions: MunicipalityPoolOptions;
   private readonly handles: LRUCache<string, Promise<MunicipalityDbHandle>>;
+  private readonly statuses = new LRUCache<string, { status: MunicipalityStatus | null }>({
+    max: 1000,
+    ttl: STATUS_TTL_MS,
+  });
 
   constructor(options: TenantDbProviderOptions) {
     this.mainDb = options.mainDb;
@@ -53,7 +60,18 @@ export class TenantDbProvider {
     });
   }
 
-  async forMunicipality(municipalityId: string): Promise<MunicipalityDb> {
+  /**
+   * `allow` lists the municipality statuses accepted; staff and residents only ever get
+   * active ones, the platform admin also reaches municipalities being onboarded.
+   */
+  async forMunicipality(
+    municipalityId: string,
+    allow: readonly MunicipalityStatus[] = ['active'],
+  ): Promise<MunicipalityDb> {
+    const status = await this.statusOf(municipalityId);
+    if (status === null || !allow.includes(status)) {
+      throw new TenantNotFoundError(municipalityId);
+    }
     let handle = this.handles.get(municipalityId);
     if (!handle) {
       const opening = this.open(municipalityId);
@@ -67,9 +85,27 @@ export class TenantDbProvider {
     return (await handle).db;
   }
 
-  /** Drops a municipality's pool, e.g. after its db_ref changed. */
+  /** Drops a municipality's pool and cached status, e.g. after its db_ref or status changed. */
   evict(municipalityId: string): void {
     this.handles.delete(municipalityId);
+    this.statuses.delete(municipalityId);
+  }
+
+  /**
+   * Status, cached for a short while. Another process (the admin API) may suspend a
+   * municipality: every process sees it within STATUS_TTL_MS, without a restart.
+   */
+  private async statusOf(municipalityId: string): Promise<MunicipalityStatus | null> {
+    const cached = this.statuses.get(municipalityId);
+    if (cached !== undefined) return cached.status;
+    const [row] = await this.mainDb
+      .select({ status: municipality.status })
+      .from(municipality)
+      .where(eq(municipality.id, municipalityId))
+      .limit(1);
+    const status = row?.status ?? null;
+    this.statuses.set(municipalityId, { status });
+    return status;
   }
 
   async close(): Promise<void> {
@@ -80,11 +116,11 @@ export class TenantDbProvider {
 
   private async open(municipalityId: string): Promise<MunicipalityDbHandle> {
     const [row] = await this.mainDb
-      .select({ dbRef: municipality.dbRef, status: municipality.status })
+      .select({ dbRef: municipality.dbRef })
       .from(municipality)
       .where(eq(municipality.id, municipalityId))
       .limit(1);
-    if (!row || row.status !== 'active') throw new TenantNotFoundError(municipalityId);
+    if (!row) throw new TenantNotFoundError(municipalityId);
     return createMunicipalityDb(row.dbRef, this.resolveSecret, this.poolOptions);
   }
 }

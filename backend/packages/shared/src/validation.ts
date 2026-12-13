@@ -33,6 +33,10 @@ export const VALIDATION_CODES = {
     params: '`allowed`: the accepted values',
   },
   UNKNOWN_FIELD: { meaning: 'A field the endpoint does not accept.', params: '`keys`' },
+  ALREADY_EXISTS: {
+    meaning: 'Another record already uses this value, e.g. an email or a slug.',
+    params: '',
+  },
   UNSUPPORTED_LANGUAGE: {
     meaning: 'A language code the platform does not support.',
     params: '`supported`: the accepted language codes',

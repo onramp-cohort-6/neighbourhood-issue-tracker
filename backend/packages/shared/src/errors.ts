@@ -12,10 +12,12 @@ export const ERROR_CODES = {
   UNAUTHENTICATED: 401,
   INVALID_CREDENTIALS: 401,
   INVALID_DEVICE_ID: 401,
+  INVALID_SETUP_TOKEN: 400,
   CHALLENGE_REQUIRED: 403,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   VERSION_CONFLICT: 409,
+  ACCOUNT_DISABLED: 409,
   FILE_TOO_LARGE: 413,
   UNSUPPORTED_FILE_TYPE: 415,
   INVALID_TRANSITION: 422,
@@ -63,6 +65,14 @@ export const ERROR_INFO: Record<ErrorCode, { meaning: string; frontend: string }
   VERSION_CONFLICT: {
     meaning: 'Someone else changed the item first.',
     frontend: 'Reload the item and let the user retry.',
+  },
+  ACCOUNT_DISABLED: {
+    meaning: 'The account is deactivated, so it cannot get a setup link.',
+    frontend: 'Offer to reactivate the staff member first.',
+  },
+  INVALID_SETUP_TOKEN: {
+    meaning: 'The setup link is unknown, already used, replaced by a newer one, or expired.',
+    frontend: 'Tell the person to ask their manager for a new link.',
   },
   FILE_TOO_LARGE: {
     meaning: 'An uploaded file is over the size limit.',

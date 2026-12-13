@@ -17,6 +17,7 @@ export const ID_PREFIXES = {
   issue: 'iss',
   media: 'med',
   fieldRole: 'rol',
+  accountToken: 'tok',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

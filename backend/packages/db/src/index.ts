@@ -5,6 +5,7 @@ export {
   count,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -23,6 +24,7 @@ export * from './keyset.js';
 export * from './localized.js';
 export * from './migrate.js';
 export * from './password.js';
+export * from './provisioning.js';
 export * from './sync/index-sync.js';
 export * from './tenant-db-provider.js';
 export * as mainSchema from './main/schema.js';

@@ -14,6 +14,11 @@ const envSchema = z.object({
     ),
   MAIN_DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+  /**
+   * Name of the secret holding the password new municipality databases are reached
+   * with. Only the name is stored in each municipality's db_ref, never the password.
+   */
+  TENANT_DB_PASSWORD_SECRET: z.string().min(1).default('TENANT_DB_PASSWORD'),
   /** Signs anonymous device IDs. Changing it invalidates every device ID already issued. */
   DEVICE_ID_SECRET: z.string().min(32),
   /** Signs staff access tokens. Changing it signs every staff member out. */

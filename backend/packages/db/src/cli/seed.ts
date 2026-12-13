@@ -22,15 +22,9 @@ import { createIssueFromReport, recordIssueChange } from '../issues/issue-writes
 import { geoPoint } from '../keyset.js';
 import { toLocalizedColumns } from '../localized.js';
 import { account, municipality, report, type DbRef } from '../main/schema.js';
-import { migrateMunicipality } from '../migrate.js';
-import {
-  TENANT_META_MUNICIPALITY_ID,
-  fieldRole,
-  issue,
-  staff,
-  tenantMeta,
-} from '../municipality/schema.js';
+import { fieldRole, issue, staff } from '../municipality/schema.js';
 import { hashPassword } from '../password.js';
+import { boundarySql, provisionMunicipality } from '../provisioning.js';
 import { syncIssueIndex } from '../sync/index-sync.js';
 
 const DEMO = {
@@ -372,43 +366,25 @@ async function seedIssues(db: MunicipalityDb, roleIds: Map<string, string>): Pro
 }
 
 try {
-  const existing = await main.pool.query('select 1 from pg_database where datname = $1', [
-    DEMO.database,
-  ]);
-  if (existing.rowCount === 0) {
-    // The identifier is the constant above, not user input.
-    await main.pool.query(`create database "${DEMO.database}"`);
-    console.log(`created database ${DEMO.database}`);
-  }
-
-  const name = toLocalizedColumns(DEMO.name);
-  const boundary = sql<string>`ST_GeogFromText(${DEMO.boundaryWkt})`;
+  await provisionMunicipality(main, envSecretResolver, {
+    slug: DEMO.slug,
+    name: DEMO.name,
+    boundary: { wkt: DEMO.boundaryWkt },
+    dbRef,
+  });
+  // Re-running the seed puts the demo back the way it was.
   await main.db
-    .insert(municipality)
-    .values({
-      id: DEMO.id,
-      slug: DEMO.slug,
-      nameEn: name.en,
-      nameAr: name.ar,
-      nameFr: name.fr,
-      nameI18n: name.i18n,
+    .update(municipality)
+    .set({
       status: 'active',
       dbRef,
-      boundary,
+      boundary: boundarySql({ wkt: DEMO.boundaryWkt }),
+      updatedAt: sql`now()`,
     })
-    .onConflictDoUpdate({
-      target: municipality.id,
-      set: { status: 'active', dbRef, boundary, updatedAt: sql`now()` },
-    });
+    .where(eq(municipality.id, DEMO.id));
 
   const tenant = createMunicipalityDb(dbRef, envSecretResolver, { max: 2 });
   try {
-    await migrateMunicipality(tenant.pool);
-    await tenant.db
-      .insert(tenantMeta)
-      .values({ key: TENANT_META_MUNICIPALITY_ID, value: DEMO.id })
-      .onConflictDoUpdate({ target: tenantMeta.key, set: { value: DEMO.id } });
-
     const roleIds = await seedFieldRoles(tenant.db);
     await seedStaff(tenant.db, roleIds);
     const created = await seedIssues(tenant.db, roleIds);

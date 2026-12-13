@@ -1,9 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { newId, toLocalizedText, type MunicipalityDb, type StaffRow } from '@nit/db';
-import type { CreateFieldRoleBody, FieldRole, StaffMember, UpdateFieldRoleBody } from '@nit/shared';
+import type {
+  CreateFieldRoleBody,
+  CreateStaffBody,
+  CreatedStaff,
+  FieldRole,
+  SetupLink,
+  StaffMember,
+  UpdateFieldRoleBody,
+  UpdateStaffBody,
+} from '@nit/shared';
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import { AppError } from '../../common/errors/app-error.js';
+import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
 import { TenantDb } from '../../common/tenancy/tenant-db.service.js';
+import { StaffAccountsService } from '../accounts/staff-accounts.service.js';
 import { TeamRepository, type FieldRoleWithCount } from './team.repository.js';
 
 function toFieldRole(row: FieldRoleWithCount): FieldRole {
@@ -28,6 +39,7 @@ export class TeamService {
   constructor(
     @Inject(TeamRepository) private readonly repo: TeamRepository,
     @Inject(TenantDb) private readonly tenants: TenantDb,
+    @Inject(StaffAccountsService) private readonly staffAccounts: StaffAccountsService,
   ) {}
 
   /** The caller's own staff row. Missing or inactive: they may not act here. */
@@ -52,9 +64,32 @@ export class TeamService {
 
   /** The caller's municipality database, once they are confirmed an active member. */
   private async activeScope(caller: StaffPrincipal): Promise<MunicipalityDb> {
-    const { db, staff } = await this.tenants.for(caller);
-    await this.activeMember(db, staff.accountId);
-    return db;
+    return (await this.scope(caller)).db;
+  }
+
+  private async scope(caller: StaffPrincipal): Promise<{ db: MunicipalityDb; staff: TenantStaff }> {
+    const scoped = await this.tenants.for(caller);
+    await this.activeMember(scoped.db, scoped.staff.accountId);
+    return scoped;
+  }
+
+  async createMember(caller: StaffPrincipal, body: CreateStaffBody): Promise<CreatedStaff> {
+    const { db, staff } = await this.scope(caller);
+    return this.staffAccounts.create(db, staff.municipalityId, body);
+  }
+
+  async updateMember(
+    caller: StaffPrincipal,
+    accountId: string,
+    body: UpdateStaffBody,
+  ): Promise<StaffMember> {
+    const { db, staff } = await this.scope(caller);
+    return this.staffAccounts.update(db, staff.municipalityId, staff.accountId, accountId, body);
+  }
+
+  async memberSetupLink(caller: StaffPrincipal, accountId: string): Promise<SetupLink> {
+    const { staff } = await this.scope(caller);
+    return this.staffAccounts.setupLink(accountId, staff.municipalityId);
   }
 
   async listRoles(caller: StaffPrincipal): Promise<FieldRole[]> {
@@ -63,7 +98,7 @@ export class TeamService {
   }
 
   async createRole(caller: StaffPrincipal, body: CreateFieldRoleBody): Promise<FieldRole> {
-    const db = await this.activeScope(caller);
+    const { db } = await this.scope(caller);
     const id = newId('fieldRole');
     await this.repo.insertRole(db, { id, ...body });
     return toFieldRole((await this.repo.role(db, id)) as FieldRoleWithCount);
@@ -74,7 +109,7 @@ export class TeamService {
     id: string,
     body: UpdateFieldRoleBody,
   ): Promise<FieldRole> {
-    const db = await this.activeScope(caller);
+    const { db } = await this.scope(caller);
     if (!(await this.repo.updateRole(db, id, body))) {
       throw new AppError('NOT_FOUND', 'Field role not found');
     }

@@ -1,4 +1,4 @@
-import { AppError } from '../errors/app-error.js';
+import { fieldError } from '../errors/app-error.js';
 
 type Kind = 'string' | 'number';
 
@@ -19,16 +19,12 @@ export function cursorValues(
       kinds[index] === 'number' ? Number.isSafeInteger(value) : typeof value === 'string',
     );
   if (!fits) {
-    throw new AppError('VALIDATION_FAILED', 'Request validation failed', {
-      fields: [
-        {
-          path: 'cursor',
-          code: 'INVALID_FORMAT',
-          params: { format: 'cursor' },
-          message: 'Cursor does not match this list or sort; start again without it',
-        },
-      ],
-    });
+    throw fieldError(
+      'cursor',
+      'INVALID_FORMAT',
+      'Cursor does not match this list or sort; start again without it',
+      { format: 'cursor' },
+    );
   }
   return [...cursor] as (string | number)[];
 }

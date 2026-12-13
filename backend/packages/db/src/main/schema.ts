@@ -4,6 +4,7 @@
  * - municipality   the registry: names, boundary, where its database lives
  * - account        staff sign-in (every role); which municipality each works for
  * - auth_session   refresh tokens, rotated on use
+ * - account_token  one-time setup links: invitations and password resets
  * - report         what residents send, before and after routing. Holds the only
  *                  link to a device, so resident data never reaches a municipality
  * - issue_index    a copy of every municipality's issues, kept in sync by the worker
@@ -25,6 +26,12 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import {
+  ACCOUNT_STATUSES,
+  ACCOUNT_TOKEN_PURPOSES,
+  MUNICIPALITY_STATUSES,
+  type AccountStatus,
+  type AccountTokenPurpose,
+  type MunicipalityStatus,
   ISSUE_CATEGORIES,
   ISSUE_SEVERITIES,
   ISSUE_STATUSES,
@@ -61,8 +68,7 @@ export interface DbRef {
   passwordSecret: string;
 }
 
-export const MUNICIPALITY_STATUSES = ['onboarding', 'active', 'suspended'] as const;
-export type MunicipalityStatus = (typeof MUNICIPALITY_STATUSES)[number];
+export { MUNICIPALITY_STATUSES, type MunicipalityStatus };
 
 export const municipality = pgTable(
   'municipality',
@@ -94,8 +100,7 @@ export const municipality = pgTable(
 export type Municipality = typeof municipality.$inferSelect;
 export type NewMunicipality = typeof municipality.$inferInsert;
 
-export const ACCOUNT_STATUSES = ['active', 'disabled'] as const;
-export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+export { ACCOUNT_STATUSES, type AccountStatus };
 
 /**
  * Staff accounts. Here, not in the municipality database, because sign-in must find
@@ -151,6 +156,29 @@ export const authSession = pgTable(
   (t) => [
     index('auth_session_account_idx').on(t.accountId),
     index('auth_session_expires_idx').on(t.expiresAt),
+  ],
+);
+
+/**
+ * One-time setup links (invitation or password reset). Only a hash of the secret is
+ * stored; using the link marks it used. Asking for a new link voids the older ones.
+ */
+export const accountToken = pgTable(
+  'account_token',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => account.id, { onDelete: 'cascade' }),
+    purpose: text('purpose').$type<AccountTokenPurpose>().notNull(),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestampColumn('expires_at').notNull(),
+    usedAt: timestampColumn('used_at'),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('account_token_account_idx').on(t.accountId),
+    oneOf('account_token_purpose_valid', t.purpose, ACCOUNT_TOKEN_PURPOSES),
   ],
 );
 
