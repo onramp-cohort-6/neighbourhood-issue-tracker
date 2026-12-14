@@ -10,12 +10,16 @@ export const ERROR_CODES = {
   /** Any other client error with no more specific code. */
   BAD_REQUEST: 400,
   UNAUTHENTICATED: 401,
+  INVALID_CREDENTIALS: 401,
   INVALID_DEVICE_ID: 401,
+  INVALID_SETUP_TOKEN: 400,
   CHALLENGE_REQUIRED: 403,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   VERSION_CONFLICT: 409,
+  ACCOUNT_DISABLED: 409,
   FILE_TOO_LARGE: 413,
+  UNSUPPORTED_FILE_TYPE: 415,
   INVALID_TRANSITION: 422,
   RATE_LIMITED: 429,
   INTERNAL: 500,
@@ -38,6 +42,10 @@ export const ERROR_INFO: Record<ErrorCode, { meaning: string; frontend: string }
     meaning: 'Not signed in, or the session expired.',
     frontend: 'Refresh the session; if that fails, send the user to sign in.',
   },
+  INVALID_CREDENTIALS: {
+    meaning: 'Wrong email or password, or the account is disabled.',
+    frontend: 'Show "wrong email or password" without saying which one.',
+  },
   INVALID_DEVICE_ID: {
     meaning: 'The `X-Device-Id` header is missing, or was not issued by this server.',
     frontend: 'Get a new ID from `POST /v1/devices`, store it, and resend the request.',
@@ -58,9 +66,21 @@ export const ERROR_INFO: Record<ErrorCode, { meaning: string; frontend: string }
     meaning: 'Someone else changed the item first.',
     frontend: 'Reload the item and let the user retry.',
   },
+  ACCOUNT_DISABLED: {
+    meaning: 'The account is deactivated, so it cannot get a setup link.',
+    frontend: 'Offer to reactivate the staff member first.',
+  },
+  INVALID_SETUP_TOKEN: {
+    meaning: 'The setup link is unknown, already used, replaced by a newer one, or expired.',
+    frontend: 'Tell the person to ask their manager for a new link.',
+  },
   FILE_TOO_LARGE: {
     meaning: 'An uploaded file is over the size limit.',
     frontend: 'Tell the user the limit from `details`.',
+  },
+  UNSUPPORTED_FILE_TYPE: {
+    meaning: 'An uploaded file is not one of the accepted types.',
+    frontend: 'Tell the user which types are accepted, from `details.accepted`.',
   },
   INVALID_TRANSITION: {
     meaning: 'The issue cannot move to that status from its current one.',

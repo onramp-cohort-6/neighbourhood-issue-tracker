@@ -12,6 +12,7 @@ import {
   type ErrorCode,
   type ValidationCode,
 } from '@nit/shared';
+import { STAFF_AUTH_SCHEME } from './api-doc.decorator.js';
 
 export const DOCS_PATH = 'v1/docs';
 
@@ -62,7 +63,7 @@ Each endpoint's **Access** line is one of:
 | --- | --- |
 | Public | No login and no device ID. |
 | Anonymous resident | Send the \`X-Device-Id\` header, issued once by \`POST /v1/devices\`. No account. Limited to 10 reports a day (midnight to midnight, Lebanon time); over the limit returns \`429 RATE_LIMITED\` with \`Retry-After\`. A missing or unknown ID returns \`401 INVALID_DEVICE_ID\`. |
-| Staff | Signed in, with one of the listed roles. |
+| Staff | Signed in: send \`Authorization: Bearer <accessToken>\` from \`POST /v1/auth/sign-in\`, with one of the listed roles. A missing or expired token returns \`401 UNAUTHENTICATED\`: call \`POST /v1/auth/refresh\` once, then retry. In Swagger, use **Authorize**. |
 
 | Role | Who | Scope |
 | --- | --- | --- |
@@ -142,7 +143,26 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
     .setTitle('Neighbourhood Issue Tracker API')
     .setDescription(DESCRIPTION)
     .setVersion('0.1.0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'Access token from `POST /v1/auth/sign-in`.',
+      },
+      STAFF_AUTH_SCHEME,
+    )
+    .addTag('auth', 'Staff sign-in, token refresh and sign-out.')
     .addTag('geo', 'Which municipality a location belongs to.')
+    .addTag('reports', 'What residents send: intake and "my reports".')
+    .addTag('media', 'Photos, through signed links the API hands out.')
+    .addTag(
+      'staff: issues',
+      "A municipality's issues: list, detail, status, assignment, dashboard numbers.",
+    )
+    .addTag('staff: team', "A municipality's field roles and staff.")
+    .addTag('map', 'The public map: issues across every municipality.')
+    .addTag('admin', 'For the platform admin.')
     .addTag('municipalities', 'Municipalities that are live on the platform.')
     .addTag('health', 'Is the backend up? For monitoring, not for the apps.')
     .build();

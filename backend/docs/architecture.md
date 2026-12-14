@@ -56,26 +56,43 @@ apps/api/src/
   app.setup.ts            HTTP pipeline (prefix, request ID, Helmet, CORS, error filter)
   config/                 environment schema (zod), validated at startup
   common/
+    auth/                 AccessGuard (global), access tokens, device IDs, @CurrentStaff
+    docs/                 ApiDoc decorator and the generated Swagger page
     errors/               AppError + mapping of any error to the one error format
     filters/              AllExceptionsFilter
     middleware/           request ID
     pipes/                ZodValidationPipe
+    tenancy/              TenantDb: a staff request's municipality database, from the token
+    upload/               PhotoUploadInterceptor + PhotoFilesPipe (limits, type by content)
   infra/                  adapters to the outside world
     database/             MAIN_DB + TenantDbProvider
-    redis/                shared Redis connection
+    redis/                shared Redis connection, FixedWindowCounter
+    queue/                JobQueue: typed, payload-checked enqueueing
+    storage/              PhotoStorage (disk) + MediaUrlSigner (expiring links)
   modules/                one folder per feature
-    health/  tenants/  geo/
+    health/  tenants/  geo/  devices/  auth/  reports/  media/
+    team/  issues/  overview/
 
 apps/worker/src/
-  processors/             one file per queue
+  jobs/                   JobProcessor base class (payload check), job schedules
+  processors/             one file per queue: report-processing, index-sync, cleanup
+  reports/                ReportPipeline: classify, deduplicate, route, save
+  ai/                     FakeCivicAI, the stand-in behind the CivicAI contract
 
-packages/shared/src/      roles, issue status machine, error codes, queues, zod schemas
+packages/shared/src/      roles, issue status machine, error codes, queues and job payloads,
+                          IDs, pagination, zod schemas of every request and response
 packages/db/src/
   main/schema.ts          main DB tables
   municipality/schema.ts  tables every municipality DB has
   tenant-db-provider.ts   municipality ID -> that municipality's database
+  issues/issue-writes.ts  the only way to create or change an issue (history + outbox)
+  sync/index-sync.ts      copies issue changes into the main DB's issue index
+  ids.ts, keyset.ts, password.ts, columns.ts   shared building blocks
   migrate.ts, cli/        migration runner and seed
 ```
+
+Tables, constraints, the sync between the databases and what happens on each failure are in
+[database.md](database.md).
 
 ### Rules every module follows
 
@@ -123,7 +140,15 @@ flowchart LR
 - `TenantDbProvider.forMunicipality(id)` returns a typed connection to that municipality's
   database. Pools open on first use, are capped by an LRU (50 by default) and drop idle
   connections, so a quiet municipality costs nothing.
-- An unknown or inactive municipality throws `TenantNotFoundError`, which the API returns as 404.
+- An unknown municipality, or one not in an allowed status, throws `TenantNotFoundError`, which
+  the API returns as 404. Residents reach `active` municipalities only; staff also reach
+  `onboarding` ones, so a manager can set up the team before launch. Statuses are cached for 30
+  seconds, so suspending a municipality locks it within that time.
+- **Onboarding** (`provisionMunicipality` in `@nit/db`, used by the admin API and the seed):
+  create the database, register it as `onboarding`, migrate it, then the admin adds the manager,
+  sets the boundary and activates it. Every step is safe to repeat.
+- **Isolation is tested**: `tenant-isolation.e2e-spec.ts` calls every staff route with another
+  municipality's IDs and expects 404 each time.
 - Locally all municipality databases live on the one Docker server. Moving a municipality to
   its own server later is a change to its `db_ref` row, not to code.
 - Migrations: `pnpm db:migrate` migrates the main DB, then each municipality DB in turn. Each
@@ -187,7 +212,7 @@ text, and multilingual content is stored per language (`<field>_en`, `<field>_ar
 plus a JSON column for further languages). A translation model fills in the languages nobody
 entered. Full rules: [backend-conventions.md](backend-conventions.md).
 
-## Roles — Built (definition), Planned (enforcement)
+## Roles — Built
 
 Defined in `packages/shared/src/roles.ts`:
 
@@ -198,7 +223,20 @@ Defined in `packages/shared/src/roles.ts`:
 | `municipality_manager` | Account        | Manage field officers and roles; weekly reports          |
 | `master_admin`         | Account        | Everything, across municipalities                        |
 
-## Issue lifecycle — Built (rules), Planned (storage)
+Enforcement is one global guard. Every route declares its access in its `ApiDoc` (`public`,
+`device`, or a list of staff roles); `AccessGuard` checks the device ID or the staff access
+token against it, so the access shown in Swagger is the access enforced. A staff request reaches
+its municipality's database only through `TenantDb`, which takes the municipality from the
+verified token and never from the request.
+
+- **Sign-in:** email and password (scrypt). The answer is a 15-minute access token (JWT) and a
+  30-day refresh token that is replaced on every use; using an old one again revokes the
+  session. Ten failed sign-ins for an email in 15 minutes lock it out.
+- **Field officers** see the issues routed to their field role or assigned to them. Anything
+  else answers `NOT_FOUND`, so the existence of an issue never leaks.
+- **Managers only:** reject, close as duplicate, route and assign, manage field roles.
+
+## Issue lifecycle — Built
 
 `packages/shared/src/issue-status.ts` is the single definition used by API, worker and dashboard.
 
@@ -216,7 +254,11 @@ stateDiagram-v2
   resolved --> in_progress: reopen within 7 days
 ```
 
-## Report flow — Planned
+Every change by staff carries the `version` they last read; a stale one gets `VERSION_CONFLICT`
+instead of overwriting someone else's work. Each change writes its history entry and an outbox
+row in the same transaction (`recordIssueChange`).
+
+## Report flow — Built
 
 ```mermaid
 sequenceDiagram
@@ -224,26 +266,33 @@ sequenceDiagram
   participant A as API
   participant Q as Redis queue
   participant W as Worker
-  participant AI as AI package
+  participant AI as AI service
   participant M as Main DB
   participant T as Municipality DB
 
   R->>A: POST /v1/reports (photo, text, location)
-  A->>A: rate limit (10/day), save photo, record intake
+  A->>A: rate limit (10/day), check photos by content
+  A->>M: route by boundary (PostGIS), save photos, store report
   A->>Q: enqueue report-processing {reportId}
   A-->>R: 202 Accepted {reportId, refCode}
   Q->>W: job
   W->>AI: validate + classify
-  AI-->>W: category, severity, AR/EN title
-  W->>M: route by boundary (PostGIS)
-  W->>T: duplicate nearby? upvote : insert issue + event
-  W->>M: update issue index
+  AI-->>W: category, severity, title by language
+  W->>T: duplicate nearby? upvote : insert issue + event + outbox
+  W->>M: mark report routed
+  W->>M: index-sync copies the change to the issue index
 ```
 
-- **AI contract.** The backend calls AI through one interface (`CivicAI`: JSON in, schema-checked
-  JSON out, never throws). Maroun owns prompts and models in the AI package; the backend owns
-  database access, retries and logging. A fake implementation with fixed answers lets the backend
-  be built and tested before the real one is ready.
+- **Nothing is lost if Redis is down.** The report is already stored; a sweep in the worker
+  re-queues reports that were never processed.
+- **A report outside every municipality** goes straight to the unassigned pool.
+- **The AI is a separate HTTP service** (contract: `docs/ai-contract.md`). The worker calls it
+  when `CIVIC_AI_URL` is set; otherwise a built-in stand-in classifies by keywords and translates
+  nothing. Photos reach the AI as signed links that expire after an hour.
+
+- **AI contract.** The worker calls AI through two interfaces (`CivicAI`, `Translator`); the HTTP
+  client behind them checks every answer against the schemas in `ai-contract.ts` and never throws.
+  Maroun owns prompts and models; the backend owns database access, retries and logging.
 - **AI never blocks a report.** A failed or slow AI step marks the report "needs review" and it
   still reaches staff.
 - **Duplicates.** PostGIS finds open issues within ~150 m from the last 30 days, then similarity
@@ -253,27 +302,30 @@ sequenceDiagram
 
 ### Background queues
 
-Names are fixed in `packages/shared/src/queues.ts`. Only `report-processing` has a (skeleton)
-processor so far.
+Names are fixed in `packages/shared/src/queues.ts`, and the payload of each queue is a zod
+schema in `jobs.ts`, checked when a job is added and again when it runs. `report-processing`,
+`index-sync`, `translation` and `cleanup` are built; the others are planned.
 
-| Queue               | Does                                              | Trigger           |
-| ------------------- | ------------------------------------------------- | ----------------- |
-| `report-processing` | Validate, classify, route, dedup, score, save     | Each new report   |
-| `media`             | Resize, strip EXIF, thumbnails                    | Each upload       |
-| `index-sync`        | Copy issue changes into the main DB's issue index | Each issue change |
-| `notifications`     | Email and push                                    | Status changes    |
-| `sla`               | Find overdue issues, escalate                     | Hourly            |
-| `digest`            | Weekly summary per municipality                   | Mondays 08:00     |
-| `verification`      | "Is this still there?" prompts                    | Daily             |
-| `cleanup`           | Delete IP and fingerprint hashes after 90 days    | Daily             |
+| Queue               | Does                                              | Trigger                              |
+| ------------------- | ------------------------------------------------- | ------------------------------------ |
+| `report-processing` | Validate, classify, route, dedup, score, save     | Each new report                      |
+| `media`             | Resize, strip EXIF, thumbnails                    | Each upload                          |
+| `index-sync`        | Copy issue changes into the main DB's issue index | Each issue change                    |
+| `notifications`     | Email and push                                    | Status changes                       |
+| `sla`               | Find overdue issues, escalate                     | Hourly                               |
+| `digest`            | Weekly summary per municipality                   | Mondays 08:00                        |
+| `verification`      | "Is this still there?" prompts                    | Daily                                |
+| `translation`       | Fill languages nobody entered (issues, teams)     | New issue, team change, hourly sweep |
+| `cleanup`           | Delete IP and fingerprint hashes after 90 days    | Daily                                |
 
 Jobs retry 3 times with exponential backoff, then stay in the failed set for review.
 
 ### Rules that keep a later split possible
 
 - **Idempotent jobs:** every job can safely run twice.
-- **Transactional outbox:** an issue change and its event are written in one transaction; a relay
-  turns events into jobs. No lost or phantom events.
+- **Transactional outbox:** an issue change, its history entry and its outbox row are written in
+  one transaction; `index-sync` copies outbox rows to the main index, and a 30-second sweep
+  catches anything missed. No lost or phantom changes.
 - **No cross-database transactions:** moving an issue between databases is copy, verify, switch
   the index, delete.
 
@@ -283,9 +335,13 @@ Jobs retry 3 times with exponential backoff, then stay in the failed set for rev
 | ---------- | ----------------------------- | ------------ | ------------------------------------------------ |
 | Unit       | `*.spec.ts` beside the code   | No           | Pure rules: status machine, error mapping, pipes |
 | End-to-end | `apps/api/test/*.e2e-spec.ts` | Yes          | Real HTTP, real PostGIS, real tenant database    |
+| End-to-end | `apps/worker/test/`           | Yes          | Report pipeline, duplicates, index sync          |
+
+`journey.e2e-spec.ts` follows one report across everything: sent by a resident, classified and
+routed, worked on and resolved by staff, then seen as resolved by the resident and on the map.
 
 Planned: a tenant leak test that calls every staff route with another municipality's token and
-fails the build on any leak.
+fails the build on any leak. It needs a second seeded municipality.
 
 ## Local infrastructure — Built
 

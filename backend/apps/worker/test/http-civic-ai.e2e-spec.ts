@@ -1,0 +1,157 @@
+import 'reflect-metadata';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { verifyMediaSignature } from '@nit/db';
+import { AI_CONTRACT_VERSION } from '@nit/shared';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Env } from '../src/config/env.js';
+import { HttpCivicAI } from '../src/ai/http-civic-ai.js';
+
+const SECRET = 'test-media-secret-that-is-long-enough-123';
+
+/** A stand-in AI service: answers whatever the current test sets. */
+describe('HttpCivicAI against a stand-in AI service', () => {
+  let server: Server;
+  let ai: HttpCivicAI;
+  let answer: { status: number; body: unknown } = { status: 200, body: {} };
+  let last: { path: string; headers: IncomingMessage['headers']; body: any } | undefined;
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      let raw = '';
+      req.on('data', (chunk) => (raw += chunk));
+      req.on('end', () => {
+        last = { path: req.url ?? '', headers: req.headers, body: JSON.parse(raw || 'null') };
+        res.writeHead(answer.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(answer.body));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    ai = new HttpCivicAI({
+      CIVIC_AI_URL: `http://127.0.0.1:${port}/v1`,
+      CIVIC_AI_TOKEN: 'ai-test-token',
+      MEDIA_URL_SECRET: SECRET,
+      PUBLIC_API_URL: 'https://api.example.test',
+    } as Env);
+  });
+
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  beforeEach(() => {
+    last = undefined;
+  });
+
+  const report = {
+    reportId: 'rep_01',
+    municipalityId: 'mun_demo',
+    description: 'حفرة كبيرة',
+    locale: 'ar',
+    photoPaths: ['reports/2026/12/a.jpg'],
+    location: { lat: 33.9, lng: 35.6 },
+  };
+
+  it('sends the report with signed absolute photo links, and returns the analysis', async () => {
+    answer = {
+      status: 200,
+      body: {
+        valid: true,
+        category: 'pothole',
+        severity: 'high',
+        title: { en: 'Large pothole', ar: 'حفرة كبيرة' },
+        description: { ar: 'حفرة كبيرة', en: 'Big hole' },
+        confidence: 0.91,
+      },
+    };
+    const result = await ai.analyzeReport(report);
+
+    expect(result).toMatchObject({
+      ok: true,
+      category: 'pothole',
+      severity: 'high',
+      confidence: 0.91,
+    });
+    expect(last?.path).toBe('/v1/analyze-report');
+    expect(last?.headers.authorization).toBe('Bearer ai-test-token');
+    expect(last?.headers['x-contract-version']).toBe(AI_CONTRACT_VERSION);
+    const url = new URL(last?.body.photoUrls[0]);
+    expect(url.origin).toBe('https://api.example.test');
+    expect(url.pathname).toBe('/v1/media/reports/2026/12/a.jpg');
+    expect(
+      verifyMediaSignature(
+        SECRET,
+        'reports/2026/12/a.jpg',
+        url.searchParams.get('exp'),
+        url.searchParams.get('sig'),
+      ),
+    ).toBe(true);
+    expect(last?.body).toMatchObject({
+      reportId: 'rep_01',
+      locale: 'ar',
+      description: 'حفرة كبيرة',
+    });
+  });
+
+  it('treats an error status or an answer outside the contract as a failure, never throws', async () => {
+    answer = { status: 503, body: { error: 'busy' } };
+    expect(await ai.analyzeReport(report)).toEqual({ ok: false, reason: 'status 503' });
+
+    answer = { status: 200, body: { valid: true, category: 'volcano', severity: 'high' } };
+    expect(await ai.analyzeReport(report)).toMatchObject({ ok: false });
+
+    answer = { status: 200, body: { fieldRoleId: 42 } };
+    expect(
+      await ai.matchFieldRole({ category: 'pothole', title: { en: 'x' }, description: null }, [
+        {
+          id: 'rol_1',
+          name: { en: 'Roads' },
+          description: { en: 'Roads' },
+          categories: ['pothole'],
+        },
+      ]),
+    ).toBeNull();
+  });
+
+  it('does not call the service when there is no team to choose from', async () => {
+    expect(
+      await ai.matchFieldRole({ category: 'pothole', title: { en: 'x' }, description: null }, []),
+    ).toBeNull();
+    expect(last).toBeUndefined();
+  });
+
+  it('matches a field role', async () => {
+    answer = { status: 200, body: { fieldRoleId: 'rol_1' } };
+    const roleId = await ai.matchFieldRole(
+      { category: 'pothole', title: { en: 'x' }, description: null },
+      [
+        {
+          id: 'rol_1',
+          name: { en: 'Roads' },
+          description: { en: 'Roads' },
+          categories: ['pothole'],
+        },
+      ],
+    );
+    expect(roleId).toBe('rol_1');
+    expect(last?.path).toBe('/v1/match-field-role');
+  });
+
+  it('keeps only the languages asked for', async () => {
+    answer = { status: 200, body: { translations: { fr: 'Nid-de-poule', de: 'Schlagloch' } } };
+    expect(await ai.translate({ text: 'Pothole', from: 'en', to: ['fr', 'ar'] })).toEqual({
+      fr: 'Nid-de-poule',
+    });
+
+    answer = { status: 500, body: {} };
+    expect(await ai.translate({ text: 'Pothole', from: 'en', to: ['fr'] })).toEqual({});
+  });
+
+  it('gives up on an unreachable service', async () => {
+    const offline = new HttpCivicAI({
+      CIVIC_AI_URL: 'http://127.0.0.1:9/',
+      CIVIC_AI_TOKEN: 't',
+      MEDIA_URL_SECRET: SECRET,
+      PUBLIC_API_URL: 'https://api.example.test',
+    } as Env);
+    expect(await offline.analyzeReport(report)).toMatchObject({ ok: false });
+  });
+});

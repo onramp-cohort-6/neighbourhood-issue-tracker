@@ -1,5 +1,14 @@
 import { applyDecorators, SetMetadata } from '@nestjs/common';
-import { ApiBody, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
+  ApiHeader,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+} from '@nestjs/swagger';
 import {
   DEVICE_ID_HEADER,
   DEVICE_ID_PATTERN,
@@ -27,6 +36,13 @@ export type Access =
   | readonly StaffRole[];
 
 export const ACCESS_KEY = 'nit:access';
+
+/** Name of the bearer scheme in the OpenAPI document ("Authorize" button in Swagger). */
+export const STAFF_AUTH_SCHEME = 'staff';
+
+export function isStaffAccess(access: Access): access is readonly StaffRole[] {
+  return access !== 'public' && access !== 'device';
+}
 
 const CLIENTS = {
   'resident-app': 'Resident app',
@@ -69,6 +85,17 @@ export interface ApiDocOptions {
   errors?: readonly (ErrorCode | { code: ErrorCode; when: string })[];
   /** Anything else the caller must know (side effects, caching, limits). */
   notes?: readonly string[];
+  /**
+   * The request is multipart with files in `field`. `body` then describes the text
+   * fields sent alongside them.
+   */
+  upload?: {
+    field: string;
+    minFiles: number;
+    maxFiles: number;
+    maxBytes: number;
+    contentTypes: readonly string[];
+  };
 }
 
 function accessText(access: Access): string {
@@ -77,7 +104,7 @@ function accessText(access: Access): string {
     return `Anonymous resident. Send the \`${DEVICE_ID_HEADER}\` header (from \`POST /v1/devices\`); no account needed.`;
   }
   const roles = access.map((role) => ROLE_LABELS[role]).join(', ');
-  return `Staff login required. Allowed roles: ${roles}. Any other role gets \`FORBIDDEN\`.`;
+  return `Staff sign-in required: send \`Authorization: Bearer <accessToken>\` from \`POST /v1/auth/sign-in\`. Allowed roles: ${roles}. Any other role gets \`FORBIDDEN\`.`;
 }
 
 function errorList(options: ApiDocOptions): { code: ErrorCode; when: string }[] {
@@ -86,15 +113,27 @@ function errorList(options: ApiDocOptions): { code: ErrorCode; when: string }[] 
     if (!errors.some((error) => error.code === code)) errors.push({ code, when });
   };
 
-  if (options.query || options.params || options.body) add('VALIDATION_FAILED');
+  if (options.query || options.params || options.body || options.upload) {
+    add('VALIDATION_FAILED');
+  }
+  if (options.upload) {
+    add(
+      'FILE_TOO_LARGE',
+      `A file is over ${options.upload.maxBytes / 1024 / 1024} MB. \`details.maxBytes\` has the limit.`,
+    );
+    add(
+      'UNSUPPORTED_FILE_TYPE',
+      `A file is not ${options.upload.contentTypes.join(', ')} (checked from its content, not its name).`,
+    );
+  }
   if (options.access === 'device') {
     add(
       'INVALID_DEVICE_ID',
       `The \`${DEVICE_ID_HEADER}\` header is missing or was not issued by this server.`,
     );
   }
-  if (options.access !== 'public' && options.access !== 'device') {
-    add('UNAUTHENTICATED');
+  if (isStaffAccess(options.access)) {
+    add('UNAUTHENTICATED', 'No access token, or it is invalid or expired. Refresh it, then retry.');
     add('FORBIDDEN', 'Signed in, but the role is not one of the allowed roles.');
   }
   for (const error of options.errors ?? []) {
@@ -151,11 +190,51 @@ const ERROR_BODY_SCHEMA = {
 function requestFields(options: ApiDocOptions) {
   const collect = (schema: z.ZodType | undefined, where: string) =>
     schema ? describeFields(toOpenApiSchema(schema)).map((field) => ({ where, field })) : [];
+  const files = options.upload
+    ? [
+        {
+          where: 'body',
+          field: {
+            path: options.upload.field,
+            type: 'file[]',
+            required: options.upload.minFiles > 0,
+            description: `${options.upload.contentTypes.join(', ')}; up to ${options.upload.maxBytes / 1024 / 1024} MB each.`,
+            rules: [
+              ...(options.upload.minFiles > 0
+                ? [{ rule: 'required', code: 'REQUIRED' as const }]
+                : []),
+              { rule: `min ${options.upload.minFiles} files`, code: 'TOO_SMALL' as const },
+              { rule: `max ${options.upload.maxFiles} files`, code: 'TOO_BIG' as const },
+            ],
+          },
+        },
+      ]
+    : [];
   return [
     ...collect(options.params, 'path'),
     ...collect(options.query, 'query'),
     ...collect(options.body, 'body'),
+    ...files,
   ];
+}
+
+function multipartBody(options: ApiDocOptions): Record<string, unknown> {
+  const upload = options.upload!;
+  const fields = options.body ? toOpenApiSchema(options.body) : { properties: {}, required: [] };
+  return {
+    type: 'object',
+    required: [...(fields.required ?? []), ...(upload.minFiles > 0 ? [upload.field] : [])],
+    properties: {
+      ...fields.properties,
+      [upload.field]: {
+        type: 'array',
+        minItems: upload.minFiles,
+        maxItems: upload.maxFiles,
+        items: { type: 'string', format: 'binary' },
+        description: `${upload.contentTypes.join(', ')}; up to ${upload.maxBytes / 1024 / 1024} MB each.`,
+      },
+    },
+  };
 }
 
 function buildDescription(options: ApiDocOptions): string {
@@ -246,11 +325,14 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
           }),
         ]
       : []),
+    ...(isStaffAccess(options.access) ? [ApiBearerAuth(STAFF_AUTH_SCHEME)] : []),
     ...parameterDecorators(options.params, 'path'),
     ...parameterDecorators(options.query, 'query'),
-    ...(options.body
-      ? [ApiBody({ schema: toOpenApiSchema(options.body) as Record<string, unknown> })]
-      : []),
+    ...(options.upload
+      ? [ApiConsumes('multipart/form-data'), ApiBody({ schema: multipartBody(options) })]
+      : options.body
+        ? [ApiBody({ schema: toOpenApiSchema(options.body) as Record<string, unknown> })]
+        : []),
     ApiResponse({
       status: options.response.status ?? 200,
       description: options.response.description,

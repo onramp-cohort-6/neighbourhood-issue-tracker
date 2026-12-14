@@ -12,14 +12,18 @@
     "test:e2e": "vitest run --config vitest.config.e2e.ts"
   },
   "dependencies": {
+    "@nestjs/bullmq": "^12.0.2",
     "@nestjs/common": "^12.4.0",
     "@nestjs/core": "^12.4.0",
     "@nestjs/platform-express": "^12.4.0",
     "@nestjs/swagger": "^12.1.3",
     "@nit/db": "workspace:*",
     "@nit/shared": "workspace:*",
+    "bullmq": "^6.7.13",
     "helmet": "^9.0.0",
     "ioredis": "^6.1.1",
+    "jose": "^6.3.1",
+    "multer": "^2.5.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "zod": "^4.6.7"
@@ -29,6 +33,7 @@
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.4.0",
     "@types/express": "^5.0.0",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.0.0",
     "@types/supertest": "^7.0.0",
     "supertest": "^7.0.0",

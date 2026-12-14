@@ -1,42 +1,28 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DAILY_REPORT_LIMIT, REPORT_DAY_TIME_ZONE, type ReportQuota } from '@nit/shared';
-import type { Redis } from 'ioredis';
 import { deviceKey } from '../../common/auth/device-id.js';
 import { AppError } from '../../common/errors/app-error.js';
-import { REDIS } from '../../infra/redis/redis.module.js';
+import { FixedWindowCounter } from '../../infra/redis/fixed-window-counter.js';
 import { reportDay } from './report-day.js';
 
 /** Counters outlive their day by a day, so a request at midnight never sees a lost key. */
 const COUNTER_TTL_SECONDS = 2 * 86_400;
 
-/** Adds one unless the limit is reached. Returns the new count, or -1 when full. */
-const CONSUME_SCRIPT = `
-local used = tonumber(redis.call('GET', KEYS[1]) or '0')
-if used >= tonumber(ARGV[1]) then return -1 end
-used = redis.call('INCR', KEYS[1])
-if used == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
-return used
-`;
-
 /**
- * The daily report limit per device, counted in Redis so every API instance shares it.
- * The report intake calls `consume` before accepting a report.
+ * The daily report limit per device. The day is the calendar day in Lebanon, so the
+ * counter key carries the date and the window outlives it; the reset time comes from
+ * the date, not from the key's expiry.
  */
 @Injectable()
 export class ReportLimitService {
   readonly limit = DAILY_REPORT_LIMIT;
 
-  constructor(@Inject(REDIS) private readonly redis: Redis) {}
+  constructor(@Inject(FixedWindowCounter) private readonly counter: FixedWindowCounter) {}
 
   async quota(deviceId: string, now: Date = new Date()): Promise<ReportQuota> {
     const { day, resetsAt } = reportDay(now, REPORT_DAY_TIME_ZONE);
-    const used = Math.min(this.limit, Number((await this.redis.get(this.key(deviceId, day))) ?? 0));
-    return {
-      limit: this.limit,
-      used,
-      remaining: this.limit - used,
-      resetsAt: resetsAt.toISOString(),
-    };
+    const { used } = await this.counter.peek(this.key(deviceId, day));
+    return this.toQuota(Math.min(this.limit, used), resetsAt);
   }
 
   /**
@@ -45,23 +31,28 @@ export class ReportLimitService {
    */
   async consume(deviceId: string, now: Date = new Date()): Promise<ReportQuota> {
     const { day, resetsAt, secondsLeft } = reportDay(now, REPORT_DAY_TIME_ZONE);
-    const used = Number(
-      await this.redis.eval(
-        CONSUME_SCRIPT,
-        1,
-        this.key(deviceId, day),
-        this.limit,
-        COUNTER_TTL_SECONDS,
-      ),
+    const counted = await this.counter.consume(
+      this.key(deviceId, day),
+      this.limit,
+      COUNTER_TTL_SECONDS,
     );
-
-    if (used < 0) {
+    if (!counted) {
       throw new AppError('RATE_LIMITED', `Daily report limit of ${this.limit} reached`, {
         limit: this.limit,
         resetsAt: resetsAt.toISOString(),
         retryAfterSeconds: secondsLeft,
       });
     }
+    return this.toQuota(counted.used, resetsAt);
+  }
+
+  /** Gives back a report counted at `now` whose saving then failed. */
+  async release(deviceId: string, now: Date): Promise<void> {
+    const { day } = reportDay(now, REPORT_DAY_TIME_ZONE);
+    await this.counter.release(this.key(deviceId, day));
+  }
+
+  private toQuota(used: number, resetsAt: Date): ReportQuota {
     return {
       limit: this.limit,
       used,

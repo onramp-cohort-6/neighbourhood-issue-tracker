@@ -1,0 +1,98 @@
+import { Controller, Get, Header, Inject, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import {
+  MAP_MAX_ITEMS,
+  mapQuerySchema,
+  mapResponseSchema,
+  platformOverviewSchema,
+  type MapIssue,
+  type MapQuery,
+  type PlatformOverview,
+} from '@nit/shared';
+import { ApiDoc } from '../../common/docs/api-doc.decorator.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { OverviewService } from './overview.service.js';
+
+const INDEX_NOTE =
+  'Read from the issue index, which follows staff changes within seconds (the worker copies them).';
+
+@Controller()
+export class OverviewController {
+  constructor(@Inject(OverviewService) private readonly overviewService: OverviewService) {}
+
+  @Get('map/issues')
+  @ApiTags('map')
+  @Header('Cache-Control', 'public, max-age=30')
+  @ApiDoc({
+    summary: 'Issues on the map',
+    description:
+      'Public issues inside the visible area, across every municipality. Rejected and duplicate reports are never shown.',
+    whenToUse: 'The public map, on load and after each pan or zoom (debounce it).',
+    usedBy: ['resident-app', 'staff-dashboard'],
+    access: 'public',
+    query: mapQuerySchema,
+    response: {
+      description: `At most ${MAP_MAX_ITEMS} issues, newest first.`,
+      schema: mapResponseSchema,
+      example: {
+        items: [
+          {
+            id: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b',
+            municipalityId: 'mun_demo',
+            refCode: '7K3Q-9XPA',
+            status: 'in_progress',
+            category: 'streetlight',
+            severity: 'medium',
+            title: { en: 'Streetlight out', ar: 'عمود إنارة معطل' },
+            location: { lat: 33.981, lng: 35.632 },
+            upvoteCount: 2,
+            reportedAt: '2026-12-10T08:15:00.000Z',
+          },
+        ],
+        truncated: false,
+      },
+    },
+    notes: [
+      INDEX_NOTE,
+      'Cached by browsers and proxies for 30 seconds.',
+      'No resident data is shown: no description, photos or device.',
+    ],
+  })
+  map(
+    @Query(new ZodValidationPipe(mapQuerySchema)) query: MapQuery,
+  ): Promise<{ items: MapIssue[]; truncated: boolean }> {
+    return this.overviewService.map(query);
+  }
+
+  @Get('admin/overview')
+  @ApiTags('admin')
+  @ApiDoc({
+    summary: 'Platform overview',
+    description:
+      'For the platform admin: per municipality, open issues, issues needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, and how far behind the index is.',
+    whenToUse: 'The admin dashboard home.',
+    usedBy: ['admin-dashboard'],
+    access: ['master_admin'],
+    response: {
+      description: 'The overview.',
+      schema: platformOverviewSchema,
+      example: {
+        municipalities: [
+          {
+            municipalityId: 'mun_demo',
+            open: 12,
+            needsReview: 1,
+            resolvedLast30Days: 9,
+            oldestOpenAt: '2026-11-02T10:00:00.000Z',
+          },
+        ],
+        unassignedReports: 3,
+        indexLagSeconds: null,
+      },
+    },
+    notes: [INDEX_NOTE, '`indexLagSeconds` above a minute means the worker is down or stuck.'],
+  })
+  overview(): Promise<PlatformOverview> {
+    return this.overviewService.overview();
+  }
+}

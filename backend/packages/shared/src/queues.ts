@@ -17,12 +17,10 @@ export const QUEUES = {
   digest: 'digest',
   /** "Is this still there?" prompts. Trigger: daily. */
   verification: 'verification',
+  /** Fill the languages nobody entered. Trigger: new issue, team change, hourly sweep. */
+  translation: 'translation',
   /** Delete IP and fingerprint hashes older than 90 days. Trigger: daily. */
   cleanup: 'cleanup',
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
-
-export interface ReportProcessingJob {
-  reportId: string;
-}

@@ -1,0 +1,349 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { recordIssueChange, toLocalizedText, type MunicipalityDb } from '@nit/db';
+import {
+  ISSUE_CATEGORIES,
+  ISSUE_SEVERITIES,
+  ISSUE_STATUSES,
+  REOPEN_WINDOW_DAYS,
+  staffAllowedTransitions,
+  toPage,
+  type AssignBody,
+  type ChangeStatusBody,
+  type DashboardSummary,
+  type IssueDetail,
+  type IssueListQuery,
+  type IssueStatus,
+  type IssueSummary,
+  type Page,
+  type ResolveIssueFields,
+} from '@nit/shared';
+import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
+import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
+import { AppError, fieldError } from '../../common/errors/app-error.js';
+import { cursorValues } from '../../common/pagination/cursor.js';
+import { TenantDb } from '../../common/tenancy/tenant-db.service.js';
+import type { ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
+import { JobQueue } from '../../infra/queue/job-queue.js';
+import { MediaUrlSigner } from '../../infra/storage/media-url-signer.js';
+import { PhotoStorage } from '../../infra/storage/photo-storage.js';
+import { TeamService } from '../team/team.service.js';
+import {
+  IssuesRepository,
+  type IssueDetailRow,
+  type IssueScope,
+  type IssueSummaryRow,
+} from './issues.repository.js';
+
+type StaffRole = 'field_officer' | 'municipality_manager';
+
+const notFound = () => new AppError('NOT_FOUND', 'Issue not found');
+
+function toSummary(row: IssueSummaryRow): IssueSummary {
+  return {
+    id: row.id,
+    refCode: row.refCode,
+    status: row.status,
+    category: row.category,
+    severity: row.severity,
+    title: toLocalizedText({
+      en: row.titleEn,
+      ar: row.titleAr,
+      fr: row.titleFr,
+      i18n: row.titleI18n,
+    }),
+    location: { lat: row.lat, lng: row.lng },
+    upvoteCount: row.upvoteCount,
+    fieldRoleId: row.fieldRoleId,
+    assigneeId: row.assigneeId,
+    needsReview: row.needsReview,
+    version: row.version,
+    reportedAt: row.reportedAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  } as IssueSummary;
+}
+
+/**
+ * STAFF WORK ON ISSUES
+ *
+ * - Visibility: field officers see issues routed to their field role or assigned to
+ *   them; managers see the whole municipality. Anything else is NOT_FOUND, so the
+ *   existence of an issue is never leaked.
+ * - Every change is optimistic: the caller sends the `version` they read, and a stale
+ *   one gets VERSION_CONFLICT instead of silently overwriting someone else's work.
+ * - Moves follow the status machine in @nit/shared; rejecting and closing as duplicate
+ *   are manager-only; resolving needs a photo (the resolve endpoint).
+ * - Every change writes its history entry and outbox row in the same transaction,
+ *   then asks the worker to update the issue index.
+ */
+@Injectable()
+export class IssuesService {
+  constructor(
+    @Inject(IssuesRepository) private readonly repo: IssuesRepository,
+    @Inject(TenantDb) private readonly tenants: TenantDb,
+    @Inject(TeamService) private readonly team: TeamService,
+    @Inject(JobQueue) private readonly jobs: JobQueue,
+    @Inject(PhotoStorage) private readonly storage: PhotoStorage,
+    @Inject(MediaUrlSigner) private readonly signer: MediaUrlSigner,
+  ) {}
+
+  async list(caller: StaffPrincipal, query: IssueListQuery): Promise<Page<IssueSummary>> {
+    cursorValues(query.cursor, query.sort === 'most_upvoted' ? ['number', 'string'] : ['string']);
+    const { db, staff, scope } = await this.context(caller);
+    const rows = await this.repo.list(db, query, scope, staff.accountId);
+    return toPage(rows, query.limit, toSummary, (row) => this.repo.cursorOf(row, query.sort));
+  }
+
+  async get(caller: StaffPrincipal, issueId: string): Promise<IssueDetail> {
+    const { db, staff, scope } = await this.context(caller);
+    return this.detail(db, issueId, scope, staff.role as StaffRole);
+  }
+
+  async changeStatus(
+    caller: StaffPrincipal,
+    issueId: string,
+    body: ChangeStatusBody,
+  ): Promise<IssueDetail> {
+    const { db, staff, scope } = await this.context(caller);
+    const role = staff.role as StaffRole;
+    if (body.to === 'resolved') {
+      throw new AppError(
+        'INVALID_TRANSITION',
+        'Resolve through the resolve endpoint, with a photo',
+        {
+          to: 'resolved',
+          reason: 'RESOLVE_NEEDS_PHOTO',
+        },
+      );
+    }
+
+    await db.transaction(async (tx) => {
+      const current = await this.repo.find(tx, issueId, scope);
+      if (!current) throw notFound();
+      this.checkVersion(current, body.version);
+      this.checkMove(current, body.to, role);
+
+      const applied = await this.repo.updateIfVersion(tx, issueId, body.version, {
+        status: body.to,
+        ...(current.status === 'resolved' ? { resolvedAt: null } : {}),
+      });
+      if (!applied) throw conflict(body.version);
+      await recordIssueChange(tx, issueId, [
+        {
+          type: 'status_changed',
+          actorType: 'staff',
+          actorId: staff.accountId,
+          fromStatus: current.status,
+          toStatus: body.to,
+          note: body.note ?? null,
+        },
+      ]);
+    });
+
+    await this.jobs.requestIndexSync(staff.municipalityId);
+    return this.detail(db, issueId, scope, role);
+  }
+
+  async resolve(
+    caller: StaffPrincipal,
+    issueId: string,
+    fields: ResolveIssueFields,
+    photos: readonly ValidatedPhoto[],
+  ): Promise<IssueDetail> {
+    const { db, staff, scope } = await this.context(caller);
+    const role = staff.role as StaffRole;
+
+    // Checked before saving photos, so a stale or invalid request leaves no files behind.
+    const before = await this.repo.find(db, issueId, scope);
+    if (!before) throw notFound();
+    this.checkVersion(before, fields.version);
+    this.checkMove(before, 'resolved', role);
+
+    const stored = await Promise.all(
+      photos.map((photo) => this.storage.save('resolutions', photo)),
+    );
+    try {
+      await db.transaction(async (tx) => {
+        const applied = await this.repo.updateIfVersion(tx, issueId, fields.version, {
+          status: 'resolved',
+          resolvedAt: new Date(),
+        });
+        if (!applied) throw conflict(fields.version);
+        await this.repo.addMedia(tx, issueId, 'resolution', stored);
+        await recordIssueChange(tx, issueId, [
+          {
+            type: 'status_changed',
+            actorType: 'staff',
+            actorId: staff.accountId,
+            fromStatus: before.status,
+            toStatus: 'resolved',
+            note: fields.note,
+            data: { photos: stored.length },
+          },
+        ]);
+      });
+    } catch (error) {
+      // Lost a race or failed to save: the photos belong to nothing, so remove them.
+      await this.storage.remove(stored.map((photo) => photo.path));
+      throw error;
+    }
+
+    await this.jobs.requestIndexSync(staff.municipalityId);
+    return this.detail(db, issueId, scope, role);
+  }
+
+  async assign(caller: StaffPrincipal, issueId: string, body: AssignBody): Promise<IssueDetail> {
+    const { db, staff, scope } = await this.context(caller);
+
+    if (body.fieldRoleId && !(await this.team.roleExists(db, body.fieldRoleId))) {
+      throw fieldError('fieldRoleId', 'INVALID_VALUE', 'No such active field role');
+    }
+    if (body.assigneeId && !(await this.team.findActiveMember(db, body.assigneeId))) {
+      throw fieldError('assigneeId', 'INVALID_VALUE', 'No such active staff member');
+    }
+
+    await db.transaction(async (tx) => {
+      const current = await this.repo.find(tx, issueId, scope);
+      if (!current) throw notFound();
+      this.checkVersion(current, body.version);
+      const applied = await this.repo.updateIfVersion(tx, issueId, body.version, {
+        ...(body.fieldRoleId === undefined ? {} : { fieldRoleId: body.fieldRoleId }),
+        ...(body.assigneeId === undefined ? {} : { assigneeId: body.assigneeId }),
+      });
+      if (!applied) throw conflict(body.version);
+      await recordIssueChange(tx, issueId, [
+        {
+          type: 'assigned',
+          actorType: 'staff',
+          actorId: staff.accountId,
+          data: {
+            fieldRoleId: body.fieldRoleId === undefined ? current.fieldRoleId : body.fieldRoleId,
+            assigneeId: body.assigneeId === undefined ? current.assigneeId : body.assigneeId,
+          },
+        },
+      ]);
+    });
+
+    await this.jobs.requestIndexSync(staff.municipalityId);
+    return this.detail(db, issueId, scope, staff.role as StaffRole);
+  }
+
+  async summary(caller: StaffPrincipal): Promise<DashboardSummary> {
+    const { db, scope } = await this.context(caller);
+    const { byStatus, byCategory, bySeverity, totals } = await this.repo.summary(db, scope);
+    const zeroes = <K extends string>(keys: readonly K[]) =>
+      Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
+    return {
+      byStatus: {
+        ...zeroes(ISSUE_STATUSES),
+        ...Object.fromEntries(byStatus.map((r) => [r.key, r.count])),
+      },
+      openByCategory: Object.fromEntries(byCategory.map((r) => [r.key, r.count])) as Record<
+        (typeof ISSUE_CATEGORIES)[number],
+        number
+      >,
+      openBySeverity: {
+        ...zeroes(ISSUE_SEVERITIES),
+        ...Object.fromEntries(bySeverity.map((r) => [r.key, r.count])),
+      },
+      needsReview: totals?.needsReview ?? 0,
+      resolvedLast30Days: totals?.resolved30 ?? 0,
+      medianHoursToResolve:
+        totals?.medianHours === null || totals?.medianHours === undefined
+          ? null
+          : Math.round(Number(totals.medianHours) * 10) / 10,
+    };
+  }
+
+  private async context(caller: StaffPrincipal): Promise<{
+    db: MunicipalityDb;
+    staff: TenantStaff;
+    scope: IssueScope;
+  }> {
+    const { db, staff } = await this.tenants.for(caller);
+    const member = await this.team.activeMember(db, staff.accountId);
+    const scope: IssueScope =
+      staff.role === 'field_officer'
+        ? { accountId: staff.accountId, fieldRoleId: member.fieldRoleId }
+        : null;
+    return { db, staff, scope };
+  }
+
+  private checkVersion(current: { version: number }, version: number): void {
+    if (current.version !== version) throw conflict(version, current.version);
+  }
+
+  private checkMove(current: IssueDetailRow, to: IssueStatus, role: StaffRole): void {
+    const allowed = staffAllowedTransitions(role, current.status);
+    if (!allowed.includes(to)) {
+      throw new AppError('INVALID_TRANSITION', `Cannot move from ${current.status} to ${to}`, {
+        from: current.status,
+        to,
+        allowed,
+      });
+    }
+    if (current.status === 'resolved' && current.resolvedAt) {
+      const deadline = current.resolvedAt.getTime() + REOPEN_WINDOW_DAYS * 86_400_000;
+      if (Date.now() > deadline) {
+        throw new AppError(
+          'INVALID_TRANSITION',
+          `Can only reopen within ${REOPEN_WINDOW_DAYS} days`,
+          {
+            from: current.status,
+            to,
+            allowed: [],
+            reason: 'REOPEN_WINDOW_PASSED',
+          },
+        );
+      }
+    }
+  }
+
+  private async detail(
+    db: MunicipalityDb,
+    issueId: string,
+    scope: IssueScope,
+    role: StaffRole,
+  ): Promise<IssueDetail> {
+    const [row, media, history] = await Promise.all([
+      this.repo.find(db, issueId, scope),
+      this.repo.media(db, issueId),
+      this.repo.history(db, issueId),
+    ]);
+    if (!row) throw notFound();
+    const description = toLocalizedText({
+      en: row.descriptionEn,
+      ar: row.descriptionAr,
+      fr: row.descriptionFr,
+      i18n: row.descriptionI18n,
+    });
+    return {
+      ...toSummary(row),
+      description: Object.keys(description).length > 0 ? description : null,
+      allowedTransitions: staffAllowedTransitions(role, row.status),
+      resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      media: media.map((item) => ({
+        id: item.id,
+        kind: item.kind,
+        url: this.signer.url(item.path),
+        contentType: item.contentType,
+      })),
+      history: history.map((event) => ({
+        id: event.id,
+        type: event.type,
+        fromStatus: event.fromStatus,
+        toStatus: event.toStatus,
+        actorType: event.actorType,
+        actorId: event.actorId,
+        note: event.note,
+        at: event.createdAt.toISOString(),
+      })),
+    } as IssueDetail;
+  }
+}
+
+function conflict(sent: number, current?: number): AppError {
+  return new AppError('VERSION_CONFLICT', 'The issue was changed by someone else; reload it', {
+    sentVersion: sent,
+    ...(current === undefined ? {} : { currentVersion: current }),
+  });
+}

@@ -7,15 +7,19 @@ import { dirname, join } from 'node:path';
  * production and CI are unaffected.
  */
 export function loadRootEnv(startDir: string = process.cwd()): void {
+  const root = workspaceRoot(startDir);
+  if (root === null) return;
+  const file = join(root, '.env');
+  if (existsSync(file)) process.loadEnvFile(file);
+}
+
+/** The backend folder (the one holding pnpm-workspace.yaml), or null outside the repo. */
+export function workspaceRoot(startDir: string = process.cwd()): string | null {
   let dir = startDir;
   for (;;) {
-    if (existsSync(join(dir, 'pnpm-workspace.yaml'))) {
-      const file = join(dir, '.env');
-      if (existsSync(file)) process.loadEnvFile(file);
-      return;
-    }
+    if (existsSync(join(dir, 'pnpm-workspace.yaml'))) return dir;
     const parent = dirname(dir);
-    if (parent === dir) return;
+    if (parent === dir) return null;
     dir = parent;
   }
 }

@@ -1,11 +1,26 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  REDIS_URL: z.string().min(1),
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    MAIN_DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().min(1),
+    /** The AI service. Unset: a fake with fixed rules is used (development). */
+    // An empty value in .env means "not set".
+    CIVIC_AI_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
+    CIVIC_AI_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+    /** Base URL of the API, for the photo links the AI service downloads. */
+    PUBLIC_API_URL: z.url().default('http://localhost:3000'),
+    /** Same secret as the API's: the worker signs photo links for the AI service. */
+    MEDIA_URL_SECRET: z.string().min(32).optional(),
+  })
+  .refine((env) => !env.CIVIC_AI_URL || (env.CIVIC_AI_TOKEN && env.MEDIA_URL_SECRET), {
+    message: 'CIVIC_AI_URL needs CIVIC_AI_TOKEN and MEDIA_URL_SECRET',
+  });
 
 export type Env = z.infer<typeof envSchema>;
+
+export const ENV = Symbol('ENV');
 
 export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const result = envSchema.safeParse(source);
@@ -13,17 +28,4 @@ export function parseEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   }
   return result.data;
-}
-
-/** BullMQ takes connection fields, not a URL. */
-export function redisConnection(redisUrl: string) {
-  const url = new URL(redisUrl);
-  return {
-    host: url.hostname,
-    port: Number(url.port || 6379),
-    username: url.username ? decodeURIComponent(url.username) : undefined,
-    password: url.password ? decodeURIComponent(url.password) : undefined,
-    db: url.pathname.length > 1 ? Number(url.pathname.slice(1)) : 0,
-    tls: url.protocol === 'rediss:' ? {} : undefined,
-  };
 }

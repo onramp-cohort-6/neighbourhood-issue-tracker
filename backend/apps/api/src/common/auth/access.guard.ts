@@ -11,6 +11,8 @@ import type { Request } from 'express';
 import { ENV, type Env } from '../../config/env.js';
 import { ACCESS_KEY, type Access } from '../docs/api-doc.decorator.js';
 import { AppError } from '../errors/app-error.js';
+import { AccessTokenService } from './access-token.service.js';
+import type { StaffRequest } from './current-staff.decorator.js';
 import { isValidDeviceId } from './device-id.js';
 
 export interface DeviceRequest extends Request {
@@ -20,15 +22,20 @@ export interface DeviceRequest extends Request {
 /**
  * Enforces the `access` each route declares in its `ApiDoc`, so what Swagger shows is
  * what the API does. Registered globally; a route with no declared access is refused.
+ *
+ * - public: anyone
+ * - device: a valid `X-Device-Id` (anonymous resident)
+ * - staff roles: a valid bearer access token whose role is listed
  */
 @Injectable()
 export class AccessGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(ENV) private readonly env: Env,
+    @Inject(AccessTokenService) private readonly tokens: AccessTokenService,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const access = this.reflector.getAllAndOverride<Access | undefined>(ACCESS_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -52,8 +59,18 @@ export class AccessGuard implements CanActivate {
       return true;
     }
 
-    // Staff sign-in arrives with backend/auth-staff. Until then staff routes stay closed.
-    throw new AppError('UNAUTHENTICATED', 'Staff sign-in is not available yet');
+    const request = context.switchToHttp().getRequest<StaffRequest>();
+    const header = request.header('authorization') ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+    const staff = token ? await this.tokens.verify(token) : null;
+    if (!staff) {
+      throw new AppError('UNAUTHENTICATED', 'Missing, invalid or expired access token');
+    }
+    if (!access.includes(staff.role)) {
+      throw new AppError('FORBIDDEN', `Role ${staff.role} may not call this route`);
+    }
+    request.staff = staff;
+    return true;
   }
 }
 

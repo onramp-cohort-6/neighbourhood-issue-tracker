@@ -1,0 +1,173 @@
+# Databases and sync
+
+How data is split between the main database and the municipality databases, how the
+two stay in step, and the rules every write follows. The tables are defined in
+`packages/db/src/main/schema.ts` and `packages/db/src/municipality/schema.ts`.
+
+## The split
+
+```mermaid
+flowchart LR
+  subgraph main[Main DB: nit_main]
+    municipality[municipality<br/>registry, boundary, db_ref]
+    account[account<br/>staff sign-in]
+    session[auth_session<br/>refresh tokens]
+    report[report<br/>what residents send]
+    index[issue_index<br/>copy of every issue]
+  end
+  subgraph mun[Municipality DB: one per municipality]
+    role[field_role]
+    staff[staff]
+    issue[issue]
+    ir[issue_report]
+    media[issue_media]
+    event[issue_event<br/>history, append-only]
+    outbox[outbox]
+  end
+  issue -- "same transaction" --> outbox
+  outbox -- "worker: index-sync" --> index
+  report -- "worker: report-processing" --> issue
+```
+
+| Data                        | Lives in      | Why there                                                                      |
+| --------------------------- | ------------- | ------------------------------------------------------------------------------ |
+| Municipality registry       | Main          | Needed to find a municipality's database at all                                |
+| Staff accounts and sessions | Main          | Sign-in must find the account before it knows the municipality                 |
+| What staff do in their town | Municipality  | Field role and assignments are that municipality's business                    |
+| Reports (with the device)   | Main          | Device data is never sent to a municipality; the unassigned pool lives here    |
+| Issues, photos, history     | Municipality  | Isolation: a municipality's tickets can be backed up, moved or deleted alone   |
+| Issue index                 | Main (a copy) | Public map, master admin and "my reports" read every municipality in one query |
+
+**Never shared between municipalities:** issues, staff assignments, history. **Never
+visible to staff:** the device behind a report.
+
+## Main database
+
+| Table          | Key points                                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `municipality` | `db_ref` says where its database is; the password is a secret's name, never the password                          |
+| `account`      | Email is unique and lower case. `master_admin` has no municipality; every other role has exactly one (CHECK)      |
+| `auth_session` | Hash of the current refresh token, plus the previous one to catch a stolen token being reused                     |
+| `report`       | `status`: `received` → `routed` (has `issue_id`) or `unassigned`. 1 to 3 photos (CHECK). `attempts`, `last_error` |
+| `issue_index`  | Key (municipality, issue). `source_version` = the issue's `version` when copied; only a newer one overwrites it   |
+
+## Municipality database
+
+| Table          | Key points                                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `field_role`   | Multilingual name and description (the AI routes by them) and the categories it handles                                 |
+| `staff`        | `account_id` from the main DB, role (`field_officer` or `municipality_manager`), field role                             |
+| `issue`        | Status, category, severity (codes, CHECKed), multilingual title and description, location, `version`                    |
+| `issue_report` | Every report behind an issue. `report_id` is the key, so one report can never count twice                               |
+| `issue_media`  | Photos: the resident's (`report`) and the proof of the fix (`resolution`); files on disk, paths here                    |
+| `issue_event`  | Append-only history; it is also the audit trail. Never updated or deleted                                               |
+| `outbox`       | Changes waiting to be copied to the main DB. Pending rows have a partial index; published ones are deleted after 7 days |
+
+## Conventions every table follows
+
+- **IDs** are a type prefix plus 26 characters that start with the creation time:
+  `iss_01jf3k8q2m7x9v4t6r1p0s5n8b`. Generated in the app (`newId`), unique without a
+  round trip, and they sort by time, so "newest first" is `order by id desc` on the
+  primary key.
+- **Reference codes** (`7K3Q-9XPA`) are what residents see and read out. No I, L, O or U.
+- **Codes, not text.** Status, category, severity, role and event type are codes from
+  `@nit/shared`, and a CHECK constraint refuses anything else. The frontend translates.
+- **Multilingual fields** have five columns (`_en`, `_ar`, `_fr`, `_i18n`, `_mt`), built
+  by `localizedColumns()`, with a CHECK that at least one language is present.
+- **Times** are `timestamptz`, returned as ISO 8601 UTC.
+- **Locations** are PostGIS `geography(Point, 4326)`. Open issues have a partial GIST
+  index, which is all the duplicate search reads.
+- **Optimistic locking.** Every issue update bumps `version`. The API only updates when
+  the caller's version matches, otherwise `409 VERSION_CONFLICT`.
+- **Lists use keyset pagination** (`afterCursor`): `where (sort, id) < (cursor)` over a
+  matching index. Never OFFSET.
+
+## Writing an issue
+
+All writes go through `packages/db/src/issues/issue-writes.ts`, used by both the API and
+the worker:
+
+```ts
+await tenantDb.transaction(async (tx) => {
+  await tx.update(issue).set({ status: 'acknowledged', version: sql`version + 1` })...;
+  await recordIssueChange(tx, issueId, [{ type: 'status_changed', ... }]);
+});
+```
+
+`recordIssueChange` appends the history entry and the outbox row in the same
+transaction. The change and its outbox row commit together or not at all, so the index
+can never silently miss a change.
+
+## Sync: municipality → main
+
+```mermaid
+sequenceDiagram
+  participant A as API or worker
+  participant T as Municipality DB
+  participant Q as Redis queue
+  participant W as Worker (index-sync)
+  participant M as Main DB
+
+  A->>T: one transaction: issue change + issue_event + outbox row
+  A->>Q: index-sync {municipalityId} (deduplicated)
+  Q->>W: job
+  W->>T: lock pending outbox rows (for update skip locked)
+  W->>M: upsert issue_index where source_version < new version
+  W->>T: mark rows published, commit
+  Note over W: every 30 s a sweep queues every active municipality
+```
+
+Why it cannot lose or corrupt data:
+
+| What goes wrong                                       | What happens                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------ |
+| The sync request never reaches Redis                  | The 30-second sweep finds the pending rows                         |
+| The worker dies before writing the index              | Rows are still pending; the next run copies them                   |
+| The worker dies after the index write, before marking | The next run copies them again; the version check makes it a no-op |
+| Two workers sync the same municipality                | `skip locked` gives each different rows                            |
+| Changes arrive out of order                           | An older version never overwrites a newer one                      |
+| The index is lost or a municipality restored          | `republishAllIssues` queues every issue again                      |
+
+Several changes to one issue in a batch become one index write. Deduplication means a
+burst of 100 changes costs one sync job, not 100.
+
+## Report → issue (worker)
+
+`apps/worker/src/reports/report-pipeline.ts`:
+
+1. Load the report from the main DB. Skip it if it is not `received` (already done).
+2. No municipality covers the point: mark it `unassigned` and stop.
+3. Ask the AI (`CivicAI`, see `packages/shared/src/civic-ai.ts`): valid? category,
+   severity, title. A failure or a 20-second timeout never stops the report: the issue
+   is created with `needsReview`.
+4. In the municipality DB, one transaction, with an advisory lock on the category:
+   - an open issue of the same category within 150 m, reported in the last 30 days:
+     the report becomes an **upvote** on it;
+   - otherwise a **new issue**, routed to the field role the AI picks.
+5. Mark the report `routed` with its issue, then request an index sync.
+
+Running it twice is harmless: `issue_report.report_id` is unique, so a retry finds the
+issue it already created. A report still `received` after two minutes is re-queued by
+the sweep, up to five attempts; after that it waits for a person (`last_error` says why).
+
+## Jobs
+
+| Queue               | Job                  | When                     | Does                                            |
+| ------------------- | -------------------- | ------------------------ | ----------------------------------------------- |
+| `report-processing` | `{ reportId }`       | After intake             | The pipeline above                              |
+| `report-processing` | `{ sweep: true }`    | Every 2 minutes          | Re-queues stuck reports                         |
+| `index-sync`        | `{ municipalityId }` | After every issue change | Copies the outbox to the index                  |
+| `index-sync`        | `{ sweep: true }`    | Every 30 seconds         | Queues a sync for every active municipality     |
+| `cleanup`           | `{}`                 | Daily                    | Deletes published outbox rows and dead sessions |
+
+Every payload has a zod schema in `packages/shared/src/jobs.ts`. The API checks it
+before adding a job and the worker checks it again (`JobProcessor`); a malformed job
+fails at once without retries. Other jobs retry 3 times with exponential backoff, then
+stay in the failed set for review.
+
+## Changing the schema
+
+See the `backend-migration` notes in `backend-plan.md`. In short: edit the schema file,
+`pnpm db:generate`, remove the quotes drizzle-kit puts around `"geography(...)"`, review
+the SQL, `pnpm db:migrate`. Adding a category or status means a new migration, because
+the CHECK constraints list them.

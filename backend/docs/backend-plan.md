@@ -57,43 +57,96 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
 - `ReportLimitService`: 10 reports a day per device, counted atomically in Redis, day =
   midnight to midnight Lebanon time. Over the limit: `429 RATE_LIMITED` with `Retry-After`.
 - `GET /v1/devices/me/report-quota` so the resident app can show what is left.
-- Not yet enforced on a real route: `backend/reports-intake` calls `consume()` when it lands.
 - **Known gap (open decision 4):** anyone can ask for a new device ID, so the limit stops
   honest use and casual repeats, not a determined script. Closing it needs the team's choice:
   hashed IP, a bot check on `POST /v1/devices` (`CHALLENGE_REQUIRED` already exists), or both.
+
+## Done — `backend/schema-sync`
+
+- Every table, with CHECK constraints on all code columns: accounts, sessions, reports and the
+  issue index in the main DB; field roles, staff, issues, media, history and outbox in each
+  municipality DB. Design and failure cases: [database.md](database.md).
+- `recordIssueChange` and `createIssueFromReport`: the only ways to write an issue, always with
+  history and an outbox row in the same transaction.
+- Worker: report pipeline against `FakeCivicAI` (classify, deduplicate to an upvote, route to a
+  field role), index sync, sweeps for anything missed, daily cleanup.
+- Seed: one demo municipality, three field roles, five staff accounts, seven issues.
+
+## Done — `backend/auth-staff`
+
+- `POST /v1/auth/sign-in`, `refresh`, `sign-out`, `GET /v1/auth/me`.
+- 15-minute access token (JWT in the `Authorization` header), 30-day refresh token rotated on
+  every use, reuse of an old one revokes the session, lockout after 10 failures.
+- `AccessGuard` now enforces staff roles too.
+
+## Done — `backend/reports-intake`
+
+- `POST /v1/reports` (multipart, answers 202) and `GET /v1/reports/mine`.
+- Photos: at most 3 of up to 8 MB, JPEG/PNG/WebP checked by content, stored on disk, served by
+  `GET /v1/media/...` through one-hour signed links.
+- The daily limit is now enforced on a real route.
+
+## Done — `backend/staff-dashboard`
+
+- `/v1/staff/issues`: list with filters and cursor paging, detail, status change, resolve with
+  a photo, routing and assignment; `/v1/staff/dashboard/summary`.
+- `/v1/staff/field-roles` (list, create, change) and `/v1/staff/members`.
+
+## Done — `backend/map-overview`
+
+- `GET /v1/map/issues?bbox=` (public) and `GET /v1/admin/overview` (platform admin), both read
+  from the issue index.
+- A full-journey test from report to resolution.
+
+## Done — `backend/staff-accounts`
+
+- Platform admin: add a municipality (its database is created and migrated on the spot), set its
+  boundary, activate or suspend it, add its manager, and send any account a new setup link.
+- Managers: invite field officers and managers, change their role or team, deactivate and
+  reactivate them, send a new setup link. A manager cannot demote or deactivate themselves, and a
+  municipality always keeps at least one active manager.
+- Staff: choose a password from a one-time setup link (7 days for an invite, 24 hours for a
+  reset), change their password. Deactivating someone signs them out everywhere at once.
+- No email yet: the API returns the setup link and the dashboard shows it to whoever sent it.
+- Tests prove one municipality cannot see or change another's issues, teams or staff: every
+  such attempt is a 404, as if the record did not exist.
+
+## Done — `backend/ai-contract`
+
+- The AI service contract (`docs/ai-contract.md`): three HTTP endpoints Maroun's service
+  implements, checked against schemas on every answer.
+- The worker calls the AI service when `CIVIC_AI_URL` is set, otherwise the built-in stand-in.
+  A failing or slow AI never blocks a report.
+- Translation job: fills the languages nobody entered for issues and team names, marks them as
+  machine-written, never overwrites a person's text, and retries missing languages hourly.
 
 ## Next, in order
 
 Each line is one branch and one pull request.
 
-| #   | Branch                                  | Delivers                                                                                                               | Needs from                             |
-| --- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 1   | `backend/schema-issues`                 | Issue, media, event, upvote, department/role, staff tables in the municipality DB; devices and accounts in the main DB | Abdelhafiz: final schema               |
-| 2   | `backend/auth-staff`                    | Staff login, JWT access + refresh, auth guard, roles guard, tenant guard, invite flow                                  | Abdelhafiz: token and permission model |
-| 3   | ~~`backend/devices-rate-limit`~~ (done) | Device ID issue and check, 10 a day counter in Redis, `RATE_LIMITED` with `Retry-After`                                |                                        |
-| 4   | `backend/reports-intake`                | Photo upload to disk (type and size checked), `POST /v1/reports` answering 202, private link to own reports            | Abdelhafiz: request payload            |
-| 5   | `backend/report-pipeline`               | Worker pipeline against a fake `CivicAI`: validate, classify, route, dedup to upvote, save                             | Maroun: `CivicAI` interface and fake   |
-| 6   | `backend/staff-issues`                  | Field officer queue, status changes with version check, resolve with after photo, reassign                             |                                        |
-| 7   | `backend/manager-admin`                 | Manage field officers and roles, municipality onboarding, master admin overview                                        |                                        |
-| 8   | `backend/outbox-index-sync`             | Outbox table and relay, issue index in the main DB, public map endpoint                                                |                                        |
-| 9   | `backend/notifications-digest`          | Email on status change, weekly digest per municipality                                                                 | Maroun: digest text                    |
-| 10  | `backend/tenant-leak-tests`             | CI test calling every staff route with another municipality's token                                                    |                                        |
+| #   | Branch                         | Delivers                                                                  | Needs from                     |
+| --- | ------------------------------ | ------------------------------------------------------------------------- | ------------------------------ |
+| 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens                                      | Abdelhafiz: screens            |
+| 2   | `backend/notifications-digest` | Email setup links and status changes; weekly digest per municipality      | Team: email provider           |
+| 3   | `backend/duplicate-embeddings` | Duplicate detection by meaning (pgvector) on top of distance and category | Maroun: embeddings, decision 6 |
+| 4   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                        | Team: decision 4               |
+| 5   | `backend/media-processing`     | Resize photos, strip EXIF (location data), thumbnails                     |                                |
 
-Steps 1 and 2 unblock the frontend. Step 5 is where the three parts meet, so the `CivicAI`
-interface should be agreed before step 4 is finished.
+The endpoints were built ahead of the final frontend, with Swagger as the contract. They change
+to fit the screens once those exist.
 
 ## Open decisions
 
-| #   | Question                                                                                                                         | Blocks              | Who                |
-| --- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------ |
-| 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep. | Nothing yet         | All                |
-| 2   | Which dataset has real municipality polygons?                                                                                    | Real routing        | Mariam, Maroun     |
-| 3   | JWT in httpOnly cookies or in the Authorization header? Refresh lifetime? 2FA for staff?                                         | Step 2              | Mariam, Abdelhafiz |
-| 4   | How is a resident identified for the 10 a day limit: device ID alone, or device ID plus hashed IP?                               | Hardening of step 3 | All                |
-| 5   | Are reports public before AI validation, or only after?                                                                          | Step 8              | All                |
-| 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Step 1              | Maroun             |
-| 7   | LLM provider and budget per report                                                                                               | Step 5              | Maroun             |
-| 8   | Hosting provider and region                                                                                                      | Deployment          | All                |
+| #   | Question                                                                                                                         | Blocks       | Who                |
+| --- | -------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------ |
+| 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep. | Nothing yet  | All                |
+| 2   | Which dataset has real municipality polygons?                                                                                    | Real routing | Mariam, Maroun     |
+| 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?    | Nothing yet  | Mariam, Abdelhafiz |
+| 4   | How is a resident identified for the 10 a day limit: device ID alone, or device ID plus hashed IP?                               | Next step 5  | All                |
+| 5   | Are reports public before AI validation, or only after?                                                                          | Public map   | All                |
+| 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Next step 4  | Maroun             |
+| 7   | LLM provider and budget per report                                                                                               | Next step 4  | Maroun             |
+| 8   | Hosting provider and region                                                                                                      | Deployment   | All                |
 
 ## Notes for whoever works in this code
 

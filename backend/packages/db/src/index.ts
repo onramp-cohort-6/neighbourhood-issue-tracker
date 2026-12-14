@@ -1,10 +1,43 @@
 // Re-exported so apps build queries with the same drizzle-orm instance as the clients.
-export { and, asc, desc, eq, sql } from 'drizzle-orm';
+export {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 export * from './client.js';
 export * from './env.js';
+export * from './ids.js';
+export * from './issues/issue-writes.js';
+export * from './keyset.js';
 export * from './localized.js';
+export * from './media-url.js';
 export * from './migrate.js';
+export * from './password.js';
+export * from './provisioning.js';
+export * from './sync/index-sync.js';
 export * from './tenant-db-provider.js';
 export * as mainSchema from './main/schema.js';
 export * as municipalitySchema from './municipality/schema.js';
-export type { DbRef, Municipality, MunicipalityStatus, NewMunicipality } from './main/schema.js';
+export type {
+  Account,
+  DbRef,
+  IssueIndexRow,
+  Municipality,
+  MunicipalityStatus,
+  NewMunicipality,
+  Report,
+  StoredPhoto,
+} from './main/schema.js';
+export type { FieldRoleRow, IssueEventRow, IssueRow, StaffRow } from './municipality/schema.js';

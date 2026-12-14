@@ -1,13 +1,55 @@
 /**
- * MUNICIPALITY DATABASE: one per municipality. Issues, media, status history,
- * comments, upvotes, departments, categories, staff roles and the audit log.
+ * MUNICIPALITY DATABASE: one per municipality, all with these tables.
  *
- * Only `tenant_meta` exists so far. The issue tables are added once the schema
- * Abdelhafiz is finalising has been reviewed.
+ * - field_role    jobs field officers hold ("Roads and sidewalks"); issues route to them
+ * - staff         who works here, and in which field role (accounts are in the main DB)
+ * - issue         the tickets staff work on
+ * - issue_report  every resident report that became, or was merged into, an issue
+ * - issue_media   photos: the resident's, and the proof of the fix
+ * - issue_event   append-only history of each issue (also its audit trail)
+ * - outbox        changes waiting to be copied to the main DB's issue index
  *
- * Keep this file free of relative imports: drizzle-kit loads it directly.
+ * Every write to an issue happens in one transaction with its history entry and its
+ * outbox row (see `issues/issue-writes.ts`), so the index can never miss a change.
+ *
+ * drizzle-kit loads this file directly: import only `../columns.js` (no other
+ * relative imports).
  */
-import { pgTable, text } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import {
+  ACTOR_TYPES,
+  ISSUE_CATEGORIES,
+  ISSUE_EVENT_TYPES,
+  ISSUE_SEVERITIES,
+  ISSUE_STATUSES,
+  TENANT_SCOPED_ROLES,
+  type ActorType,
+  type IssueCategory,
+  type IssueEventType,
+  type IssueSeverity,
+  type IssueStatus,
+  type PhotoContentType,
+  type StaffRole,
+} from '@nit/shared';
+import {
+  anyLanguage,
+  flag,
+  geographyPoint,
+  localizedColumns,
+  oneOf,
+  timestampColumn,
+  timestamps,
+} from '../columns.js';
 
 /** Identifies the database, so a pool can be checked against the tenant it was opened for. */
 export const tenantMeta = pgTable('tenant_meta', {
@@ -16,3 +58,192 @@ export const tenantMeta = pgTable('tenant_meta', {
 });
 
 export const TENANT_META_MUNICIPALITY_ID = 'municipality_id';
+
+export const fieldRole = pgTable(
+  'field_role',
+  {
+    id: text('id').primaryKey(),
+    ...localizedColumns('name', 'name'),
+    ...localizedColumns('description', 'description'),
+    categories: text('categories').array().$type<IssueCategory[]>().notNull().default([]),
+    active: flag('active', true),
+    ...timestamps(),
+  },
+  (t) => [
+    anyLanguage('field_role_name_present', {
+      en: t.nameEn,
+      ar: t.nameAr,
+      fr: t.nameFr,
+      i18n: t.nameI18n,
+    }),
+    anyLanguage('field_role_description_present', {
+      en: t.descriptionEn,
+      ar: t.descriptionAr,
+      fr: t.descriptionFr,
+      i18n: t.descriptionI18n,
+    }),
+    check(
+      'field_role_categories_valid',
+      sql`${t.categories} <@ array[${sql.raw(ISSUE_CATEGORIES.map((c) => `'${c}'`).join(', '))}]::text[]`,
+    ),
+  ],
+);
+
+export type FieldRoleRow = typeof fieldRole.$inferSelect;
+
+/** Staff of this municipality. `account_id` is the account in the main DB. */
+export const staff = pgTable(
+  'staff',
+  {
+    accountId: text('account_id').primaryKey(),
+    displayName: text('display_name').notNull(),
+    role: text('role').$type<Exclude<StaffRole, 'master_admin'>>().notNull(),
+    fieldRoleId: text('field_role_id').references(() => fieldRole.id),
+    active: flag('active', true),
+    ...timestamps(),
+  },
+  (t) => [
+    index('staff_field_role_idx').on(t.fieldRoleId),
+    oneOf('staff_role_valid', t.role, TENANT_SCOPED_ROLES),
+  ],
+);
+
+export type StaffRow = typeof staff.$inferSelect;
+
+export const issue = pgTable(
+  'issue',
+  {
+    id: text('id').primaryKey(),
+    refCode: text('ref_code').notNull(),
+    status: text('status').$type<IssueStatus>().notNull().default('reported'),
+    category: text('category').$type<IssueCategory>().notNull(),
+    severity: text('severity').$type<IssueSeverity>().notNull(),
+    ...localizedColumns('title', 'title'),
+    ...localizedColumns('description', 'description'),
+    location: geographyPoint('location').notNull(),
+    fieldRoleId: text('field_role_id').references(() => fieldRole.id),
+    assigneeId: text('assignee_id').references(() => staff.accountId),
+    upvoteCount: integer('upvote_count').notNull().default(0),
+    /** The AI could not classify it; staff should check category and severity. */
+    needsReview: flag('needs_review', false),
+    /** Optimistic locking: every update bumps it, a stale one gets VERSION_CONFLICT. */
+    version: integer('version').notNull().default(1),
+    reportedAt: timestampColumn('reported_at').notNull(),
+    resolvedAt: timestampColumn('resolved_at'),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex('issue_ref_code_key').on(t.refCode),
+    // Staff queues: by status, newest first (IDs sort by time).
+    index('issue_status_idx').on(t.status, t.id.desc()),
+    index('issue_field_role_idx').on(t.fieldRoleId, t.status, t.id.desc()),
+    index('issue_assignee_idx').on(t.assigneeId, t.status),
+    // Duplicate search only looks at open issues.
+    index('issue_open_gix')
+      .using('gist', t.location)
+      .where(sql`${t.status} in ('reported', 'acknowledged', 'in_progress')`),
+    anyLanguage('issue_title_present', {
+      en: t.titleEn,
+      ar: t.titleAr,
+      fr: t.titleFr,
+      i18n: t.titleI18n,
+    }),
+    oneOf('issue_status_valid', t.status, ISSUE_STATUSES),
+    oneOf('issue_category_valid', t.category, ISSUE_CATEGORIES),
+    oneOf('issue_severity_valid', t.severity, ISSUE_SEVERITIES),
+    check('issue_version_positive', sql`${t.version} > 0`),
+    check('issue_upvotes_non_negative', sql`${t.upvoteCount} >= 0`),
+  ],
+);
+
+export type IssueRow = typeof issue.$inferSelect;
+
+/**
+ * Links reports to issues. `report_id` is the primary key, so processing the same
+ * report twice can never add a second upvote.
+ */
+export const issueReport = pgTable(
+  'issue_report',
+  {
+    reportId: text('report_id').primaryKey(),
+    issueId: text('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    /** True for the report that created the issue; false for later upvotes. */
+    original: flag('original', false),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('issue_report_issue_idx').on(t.issueId)],
+);
+
+export const MEDIA_KINDS = ['report', 'resolution'] as const;
+export type MediaKind = (typeof MEDIA_KINDS)[number];
+
+export const issueMedia = pgTable(
+  'issue_media',
+  {
+    id: text('id').primaryKey(),
+    issueId: text('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<MediaKind>().notNull(),
+    path: text('path').notNull(),
+    contentType: text('content_type').$type<PhotoContentType>().notNull(),
+    bytes: integer('bytes').notNull(),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('issue_media_issue_idx').on(t.issueId),
+    oneOf('issue_media_kind_valid', t.kind, MEDIA_KINDS),
+  ],
+);
+
+/** Append-only. Never updated or deleted: it is the issue's audit trail. */
+export const issueEvent = pgTable(
+  'issue_event',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    issueId: text('issue_id')
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    type: text('type').$type<IssueEventType>().notNull(),
+    fromStatus: text('from_status').$type<IssueStatus>(),
+    toStatus: text('to_status').$type<IssueStatus>(),
+    actorType: text('actor_type').$type<ActorType>().notNull(),
+    actorId: text('actor_id'),
+    note: text('note'),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('issue_event_issue_idx').on(t.issueId, t.id.desc()),
+    oneOf('issue_event_type_valid', t.type, ISSUE_EVENT_TYPES),
+    oneOf('issue_event_actor_valid', t.actorType, ACTOR_TYPES),
+  ],
+);
+
+export type IssueEventRow = typeof issueEvent.$inferSelect;
+
+/**
+ * Transactional outbox. Written in the same transaction as the change it describes;
+ * the worker copies pending rows to the main DB and marks them published.
+ */
+export const outbox = pgTable(
+  'outbox',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    topic: text('topic').notNull(),
+    aggregateId: text('aggregate_id').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+    publishedAt: timestampColumn('published_at'),
+  },
+  (t) => [
+    index('outbox_pending_idx')
+      .on(t.id)
+      .where(sql`${t.publishedAt} is null`),
+    index('outbox_published_idx')
+      .on(t.publishedAt)
+      .where(sql`${t.publishedAt} is not null`),
+  ],
+);

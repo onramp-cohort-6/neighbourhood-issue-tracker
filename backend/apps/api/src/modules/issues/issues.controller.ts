@@ -1,0 +1,289 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UploadedFiles,
+  UseInterceptors,
+} from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import {
+  PHOTO_CONTENT_TYPES,
+  REOPEN_WINDOW_DAYS,
+  REPORT_PHOTO_MAX_BYTES,
+  REPORT_PHOTO_MAX_COUNT,
+  assignBodySchema,
+  changeStatusBodySchema,
+  dashboardSummarySchema,
+  issueDetailSchema,
+  issueIdParamsSchema,
+  issueListQuerySchema,
+  issueSummarySchema,
+  pageSchema,
+  resolveIssueFieldsSchema,
+  type AssignBody,
+  type ChangeStatusBody,
+  type DashboardSummary,
+  type IssueDetail,
+  type IssueListQuery,
+  type IssueSummary,
+  type Page,
+  type ResolveIssueFields,
+} from '@nit/shared';
+import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
+import { CurrentStaff } from '../../common/auth/current-staff.decorator.js';
+import { ApiDoc } from '../../common/docs/api-doc.decorator.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { PhotoFilesPipe, type ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
+import {
+  PHOTOS_FIELD,
+  PhotoUploadInterceptor,
+} from '../../common/upload/photo-upload.interceptor.js';
+import { IssuesService } from './issues.service.js';
+
+const MUNICIPAL_STAFF = ['field_officer', 'municipality_manager'] as const;
+
+const SUMMARY_EXAMPLE = {
+  id: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b',
+  refCode: '7K3Q-9XPA',
+  status: 'acknowledged',
+  category: 'pothole',
+  severity: 'high',
+  title: { en: 'Deep pothole on the main road', ar: 'حفرة عميقة على الطريق الرئيسي' },
+  location: { lat: 33.981, lng: 35.632 },
+  upvoteCount: 4,
+  fieldRoleId: 'rol_01jf3k8q2m7x9v4t6r1p0s5n8c',
+  assigneeId: null,
+  needsReview: false,
+  version: 3,
+  reportedAt: '2026-12-10T08:15:00.000Z',
+  updatedAt: '2026-12-11T09:00:00.000Z',
+};
+
+const DETAIL_EXAMPLE = {
+  ...SUMMARY_EXAMPLE,
+  description: { ar: 'حفرة كبيرة قرب الفرن', en: 'Big pothole near the bakery' },
+  allowedTransitions: ['in_progress', 'rejected', 'duplicate'],
+  resolvedAt: null,
+  media: [
+    {
+      id: 'med_01jf3k8q2m7x9v4t6r1p0s5n8d',
+      kind: 'report',
+      url: '/v1/media/reports/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8d.jpg?exp=1765530000&sig=...',
+      contentType: 'image/jpeg',
+    },
+  ],
+  history: [
+    {
+      id: 12,
+      type: 'status_changed',
+      fromStatus: 'reported',
+      toStatus: 'acknowledged',
+      actorType: 'staff',
+      actorId: 'acc_01jf3k8q2m7x9v4t6r1p0s5n8e',
+      note: null,
+      at: '2026-12-11T09:00:00.000Z',
+    },
+  ],
+};
+
+const VISIBILITY =
+  'Field officers see issues routed to their field role or assigned to them; managers see every issue of the municipality. An issue the caller may not see answers NOT_FOUND.';
+
+@ApiTags('staff: issues')
+@Controller('staff')
+export class IssuesController {
+  constructor(@Inject(IssuesService) private readonly issues: IssuesService) {}
+
+  @Get('issues')
+  @ApiDoc({
+    summary: 'List issues',
+    description: `Issues of the caller's municipality, filtered and sorted. ${VISIBILITY}`,
+    whenToUse: 'The main issue list of the staff dashboard, and its filters.',
+    usedBy: ['staff-dashboard'],
+    access: MUNICIPAL_STAFF,
+    query: issueListQuerySchema,
+    response: {
+      description: 'One page of issues.',
+      schema: pageSchema(issueSummarySchema),
+      example: { items: [SUMMARY_EXAMPLE], nextCursor: 'eyJ2IjpbImlzc18wMWpm...' },
+    },
+    notes: [
+      'Keep the same filters and sort when you pass `cursor`; changing them needs a fresh first page.',
+    ],
+  })
+  list(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Query(new ZodValidationPipe(issueListQuerySchema)) query: IssueListQuery,
+  ): Promise<Page<IssueSummary>> {
+    return this.issues.list(staff, query);
+  }
+
+  @Get('dashboard/summary')
+  @ApiDoc({
+    summary: 'Dashboard numbers',
+    description: `Counts by status, category and severity, plus resolution speed. Covers what the caller can see: ${VISIBILITY}`,
+    whenToUse: 'The cards and charts at the top of the staff dashboard.',
+    usedBy: ['staff-dashboard'],
+    access: MUNICIPAL_STAFF,
+    response: {
+      description: 'The numbers.',
+      schema: dashboardSummarySchema,
+      example: {
+        byStatus: {
+          reported: 5,
+          acknowledged: 3,
+          in_progress: 2,
+          resolved: 14,
+          rejected: 1,
+          duplicate: 2,
+        },
+        openByCategory: { pothole: 4, streetlight: 3, garbage: 3 },
+        openBySeverity: { low: 2, medium: 5, high: 2, critical: 1 },
+        needsReview: 1,
+        resolvedLast30Days: 9,
+        medianHoursToResolve: 31.5,
+      },
+    },
+  })
+  summary(@CurrentStaff() staff: StaffPrincipal): Promise<DashboardSummary> {
+    return this.issues.summary(staff);
+  }
+
+  @Get('issues/:issueId')
+  @ApiDoc({
+    summary: 'One issue, in full',
+    description:
+      'Everything about an issue: description, photos (signed links), history, and which status buttons to show (`allowedTransitions`).',
+    whenToUse: 'On the issue page. Reload it after a VERSION_CONFLICT.',
+    usedBy: ['staff-dashboard'],
+    access: MUNICIPAL_STAFF,
+    params: issueIdParamsSchema,
+    response: { description: 'The issue.', schema: issueDetailSchema, example: DETAIL_EXAMPLE },
+    errors: [{ code: 'NOT_FOUND', when: 'No such issue, or the caller may not see it.' }],
+    notes: ['Photo links expire after one hour: reload the issue for fresh ones.'],
+  })
+  get(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+  ): Promise<IssueDetail> {
+    return this.issues.get(staff, params.issueId);
+  }
+
+  @Post('issues/:issueId/status')
+  @HttpCode(200)
+  @ApiDoc({
+    summary: 'Change the status',
+    description:
+      'Moves the issue to another status and records it in the history. Send the `version` you last read.',
+    whenToUse:
+      'When staff press a status button. Offer only the statuses in `allowedTransitions`. To resolve, use the resolve endpoint: it needs a photo.',
+    usedBy: ['staff-dashboard'],
+    access: MUNICIPAL_STAFF,
+    params: issueIdParamsSchema,
+    body: changeStatusBodySchema,
+    response: {
+      description: 'The issue after the change.',
+      schema: issueDetailSchema,
+      example: DETAIL_EXAMPLE,
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue, or the caller may not see it.' },
+      {
+        code: 'INVALID_TRANSITION',
+        when: `The move is not allowed now. \`details.allowed\` lists the moves that are. \`details.reason\`: \`RESOLVE_NEEDS_PHOTO\` (use the resolve endpoint) or \`REOPEN_WINDOW_PASSED\` (resolved more than ${REOPEN_WINDOW_DAYS} days ago).`,
+      },
+      {
+        code: 'VERSION_CONFLICT',
+        when: 'Someone changed the issue since you read it: reload it and try again.',
+      },
+    ],
+    notes: [
+      'Only managers can reject an issue or close it as a duplicate.',
+      'Residents who reported the issue see the new status in "My reports" within seconds.',
+    ],
+  })
+  changeStatus(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Body(new ZodValidationPipe(changeStatusBodySchema)) body: ChangeStatusBody,
+  ): Promise<IssueDetail> {
+    return this.issues.changeStatus(staff, params.issueId, body);
+  }
+
+  @Post('issues/:issueId/resolve')
+  @HttpCode(200)
+  @UseInterceptors(PhotoUploadInterceptor)
+  @ApiDoc({
+    summary: 'Resolve with proof',
+    description:
+      'Marks the issue resolved, with at least one photo of the fix and a note. Send `multipart/form-data`.',
+    whenToUse: 'When the work is done on the ground.',
+    usedBy: ['staff-dashboard'],
+    access: MUNICIPAL_STAFF,
+    params: issueIdParamsSchema,
+    body: resolveIssueFieldsSchema,
+    upload: {
+      field: PHOTOS_FIELD,
+      minFiles: 1,
+      maxFiles: REPORT_PHOTO_MAX_COUNT,
+      maxBytes: REPORT_PHOTO_MAX_BYTES,
+      contentTypes: PHOTO_CONTENT_TYPES,
+    },
+    response: {
+      description: 'The resolved issue.',
+      schema: issueDetailSchema,
+      example: DETAIL_EXAMPLE,
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue, or the caller may not see it.' },
+      { code: 'INVALID_TRANSITION', when: 'The issue cannot be resolved from its current status.' },
+      { code: 'VERSION_CONFLICT', when: 'Someone changed the issue since you read it.' },
+    ],
+    notes: [`A resolved issue can be reopened within ${REOPEN_WINDOW_DAYS} days.`],
+  })
+  resolve(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Body(new ZodValidationPipe(resolveIssueFieldsSchema)) fields: ResolveIssueFields,
+    @UploadedFiles(new PhotoFilesPipe({ min: 1 })) photos: ValidatedPhoto[],
+  ): Promise<IssueDetail> {
+    return this.issues.resolve(staff, params.issueId, fields, photos);
+  }
+
+  @Patch('issues/:issueId/assignment')
+  @ApiDoc({
+    summary: 'Route or assign',
+    description:
+      'Sets the field role the issue is routed to, the staff member it is assigned to, or both. `null` clears one.',
+    whenToUse: 'When a manager corrects the AI routing or hands an issue to someone.',
+    usedBy: ['staff-dashboard'],
+    access: ['municipality_manager'],
+    params: issueIdParamsSchema,
+    body: assignBodySchema,
+    response: {
+      description: 'The issue after the change.',
+      schema: issueDetailSchema,
+      example: DETAIL_EXAMPLE,
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue in this municipality.' },
+      { code: 'VERSION_CONFLICT', when: 'Someone changed the issue since you read it.' },
+    ],
+    notes: [
+      'An unknown or inactive field role or staff member is a VALIDATION_FAILED on that field with `INVALID_VALUE`.',
+    ],
+  })
+  assign(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Body(new ZodValidationPipe(assignBodySchema)) body: AssignBody,
+  ): Promise<IssueDetail> {
+    return this.issues.assign(staff, params.issueId, body);
+  }
+}
