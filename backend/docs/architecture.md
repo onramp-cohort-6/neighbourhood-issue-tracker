@@ -358,3 +358,16 @@ non-default ports avoid clashing with a PostgreSQL or Redis already installed on
 Outside production the API creates its bucket (`S3_BUCKET`) on start, giving up after five
 seconds; if storage is down it still starts and logs a warning, and only photo uploads and
 downloads fail. In production the bucket is created with the infrastructure.
+
+The production bucket and its credentials must meet these requirements; the code assumes them:
+
+- **Permissions:** `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and `s3:ListBucket` on the
+  bucket. Without `ListBucket`, AWS answers `AccessDenied` instead of `NoSuchKey` for a missing
+  photo, so the media route returns 500 instead of 404.
+- **Versioning off** (or a lifecycle rule that expires noncurrent versions within a day).
+  Deletes are by key, so in a versioned bucket a removed photo's bytes stay in an older
+  version.
+- **Switching storage needs a plan.** API instances on the old disk storage and the new bucket
+  cannot read each other's photos. Before moving an environment whose photos must be kept, copy
+  every key to the bucket, then switch all instances together; rolling back to disk storage
+  loses access to photos uploaded since the switch.
