@@ -1,8 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { TenantDbProvider, inArray, mainSchema, municipalitySchema, type MainDb } from '@nit/db';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
+import { Mailer } from '../src/infra/mail/mailer.js';
 import { SEEDED, signIn, startApp } from './support/app.js';
 
 const { account } = mainSchema;
@@ -83,6 +84,24 @@ describe('Staff accounts and passwords (e2e)', () => {
       .post('/v1/auth/sign-in')
       .send({ email: invited.email, password: 'first-password-1' })
       .expect(200);
+  });
+
+  it('emails the setup link, and still invites when the email fails', async () => {
+    const mailer = app.get(Mailer);
+    const send = vi.spyOn(mailer, 'send');
+    try {
+      const invited = await invite('emailed');
+      expect(send).toHaveBeenCalledTimes(1);
+      const message = send.mock.calls[0]![0];
+      expect(message.to).toBe(invited.email);
+      expect(message.text).toContain(encodeURIComponent(invited.setupLink.setupToken));
+
+      send.mockRejectedValueOnce(new Error('mail provider down'));
+      const second = await invite('unemailed');
+      expect(second.setupLink.purpose).toBe('invite');
+    } finally {
+      send.mockRestore();
+    }
   });
 
   it('refuses a taken email, a bad field role and non-managers, with codes', async () => {

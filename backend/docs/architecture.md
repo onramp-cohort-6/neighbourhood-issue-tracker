@@ -69,6 +69,7 @@ apps/api/src/
     redis/                shared Redis connection, FixedWindowCounter
     queue/                JobQueue: typed, payload-checked enqueueing
     storage/              PhotoStorage (S3 bucket) + MediaUrlSigner (expiring links)
+    mail/                 Mailer: LogMailer stand-in until an email provider is chosen
   modules/                one folder per feature
     health/  tenants/  geo/  devices/  auth/  reports/  media/
     team/  issues/  overview/
@@ -76,6 +77,7 @@ apps/api/src/
 apps/worker/src/
   jobs/                   JobProcessor base class (payload check), job schedules
   processors/             one file per queue: report-processing, index-sync, cleanup
+  media/                  OrphanPhotosService: deletes photos no report or issue points to
   reports/                ReportPipeline: classify, deduplicate, route, save
   ai/                     FakeCivicAI, the stand-in behind the CivicAI contract
 
@@ -321,7 +323,7 @@ schema in `jobs.ts`, checked when a job is added and again when it runs. `report
 | `digest`            | Weekly summary per municipality                   | Mondays 08:00                        |
 | `verification`      | "Is this still there?" prompts                    | Daily                                |
 | `translation`       | Fill languages nobody entered (issues, teams)     | New issue, team change, hourly sweep |
-| `cleanup`           | Delete IP and fingerprint hashes after 90 days    | Daily                                |
+| `cleanup`           | Old outbox rows, dead sessions, orphaned photos   | Daily                                |
 
 Jobs retry 3 times with exponential backoff, then stay in the failed set for review.
 
@@ -372,3 +374,8 @@ The production bucket and its credentials must meet these requirements; the code
   uploads and let those in progress finish, copy every key to the bucket, switch all instances
   to the bucket, and only then accept uploads again. Rolling back to disk storage loses access
   to photos uploaded since the switch.
+
+`GET /v1/health/ready` checks the photo bucket as well as PostgreSQL and Redis, so an instance
+that cannot reach storage reports itself as not ready (503) and gets no traffic. The daily
+`cleanup` job deletes photos older than 24 hours that no report or issue points to, left behind
+when a save failed; if any municipality database cannot be read, it deletes nothing.

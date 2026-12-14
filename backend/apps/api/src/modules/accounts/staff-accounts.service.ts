@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { newId, type MunicipalityDb } from '@nit/db';
 import {
   ACCOUNT_TOKEN_TTL_HOURS,
@@ -10,6 +10,8 @@ import {
   type UpdateStaffBody,
 } from '@nit/shared';
 import { AppError, fieldError } from '../../common/errors/app-error.js';
+import { ENV, type Env } from '../../config/env.js';
+import { Mailer } from '../../infra/mail/mailer.js';
 import { AccountsRepository, isUniqueViolation } from './accounts.repository.js';
 import {
   UNSET_PASSWORD_PREFIX,
@@ -18,6 +20,7 @@ import {
   newSetupSecret,
   unsetPasswordHash,
 } from './setup-token.js';
+import { setupEmail } from './setup-email.js';
 import { StaffRowsRepository } from './staff-rows.repository.js';
 
 const notFound = () => new AppError('NOT_FOUND', 'Staff member not found');
@@ -34,12 +37,19 @@ const notFound = () => new AppError('NOT_FOUND', 'Staff member not found');
  * - deactivate: staff row first (immediately locks the issue and team routes), then the
  *   account and its sessions
  * Both are safe to repeat.
+ *
+ * Every new setup link is also emailed to the staff member. The link is returned to the
+ * caller as well, so a failed email never blocks an invite: the manager can pass it on.
  */
 @Injectable()
 export class StaffAccountsService {
+  private readonly logger = new Logger(StaffAccountsService.name);
+
   constructor(
     @Inject(AccountsRepository) private readonly accounts: AccountsRepository,
     @Inject(StaffRowsRepository) private readonly rows: StaffRowsRepository,
+    @Inject(Mailer) private readonly mailer: Mailer,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async create(
@@ -92,7 +102,10 @@ export class StaffAccountsService {
         fieldRoleId,
         active: true,
       },
-      setupLink: await this.newSetupLink(accountId, 'invite'),
+      setupLink: await this.newSetupLink(
+        { id: accountId, email: body.email, displayName: body.displayName },
+        'invite',
+      ),
     };
   }
 
@@ -172,10 +185,14 @@ export class StaffAccountsService {
     if (owner.status === 'disabled') {
       throw new AppError('ACCOUNT_DISABLED', 'Reactivate the account before sending a link');
     }
-    return this.newSetupLink(accountId, owner.status === 'invited' ? 'invite' : 'reset');
+    return this.newSetupLink(owner, owner.status === 'invited' ? 'invite' : 'reset');
   }
 
-  private async newSetupLink(accountId: string, purpose: AccountTokenPurpose): Promise<SetupLink> {
+  private async newSetupLink(
+    to: { id: string; email: string; displayName: string },
+    purpose: AccountTokenPurpose,
+  ): Promise<SetupLink> {
+    const accountId = to.id;
     const id = newId('accountToken');
     const secret = newSetupSecret();
     const expiresAt = new Date(Date.now() + ACCOUNT_TOKEN_TTL_HOURS[purpose] * 3_600_000);
@@ -186,10 +203,23 @@ export class StaffAccountsService {
       tokenHash: hashSetupSecret(secret),
       expiresAt,
     });
-    return {
+    const link: SetupLink = {
       setupToken: formatSetupToken(id, secret),
       purpose,
       expiresAt: expiresAt.toISOString(),
     };
+    await this.sendSetupEmail(to, link);
+    return link;
+  }
+
+  private async sendSetupEmail(
+    to: { email: string; displayName: string },
+    link: SetupLink,
+  ): Promise<void> {
+    try {
+      await this.mailer.send(setupEmail(to, link, this.env.STAFF_SETUP_URL));
+    } catch (error) {
+      this.logger.warn(`Could not email a ${link.purpose} link: ${String(error)}`);
+    }
   }
 }

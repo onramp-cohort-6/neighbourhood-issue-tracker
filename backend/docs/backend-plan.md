@@ -107,7 +107,10 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
   municipality always keeps at least one active manager.
 - Staff: choose a password from a one-time setup link (7 days for an invite, 24 hours for a
   reset), change their password. Deactivating someone signs them out everywhere at once.
-- No email yet: the API returns the setup link and the dashboard shows it to whoever sent it.
+- Every setup link is emailed (Arabic, English and French in one email) and also returned to
+  whoever sent it, so a failed email never blocks an invite. Until the team picks an email
+  provider, emails are only written to the API log. `STAFF_SETUP_URL` sets the dashboard page the
+  link opens.
 - Tests prove one municipality cannot see or change another's issues, teams or staff: every
   such attempt is a 404, as if the record did not exist.
 
@@ -136,7 +139,7 @@ Each line is one branch and one pull request.
 | #   | Branch                         | Delivers                                                                  | Needs from                     |
 | --- | ------------------------------ | ------------------------------------------------------------------------- | ------------------------------ |
 | 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens                                      | Abdelhafiz: screens            |
-| 2   | `backend/notifications-digest` | Email setup links and status changes; weekly digest per municipality      | Team: email provider           |
+| 2   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality | Team: email provider           |
 | 3   | `backend/duplicate-embeddings` | Duplicate detection by meaning (pgvector) on top of distance and category | Maroun: embeddings, decision 6 |
 | 4   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                        | Team: decision 4               |
 | 5   | `backend/media-processing`     | Resize photos, strip EXIF (location data), thumbnails                     |                                |
