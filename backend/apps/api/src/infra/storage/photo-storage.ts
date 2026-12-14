@@ -30,7 +30,10 @@ export const STORED_PATH_PATTERN =
 // The SDK waits forever by default. Without limits, storage that accepts connections but
 // never answers would hold uploads (and the API's start) indefinitely.
 const CONNECTION_TIMEOUT_MS = 3_000;
+/** Until the response headers arrive. */
 const REQUEST_TIMEOUT_MS = 30_000;
+/** Silence on the connection, including mid-body: a photo still arriving is never cut off. */
+const SOCKET_IDLE_TIMEOUT_MS = 30_000;
 const BUCKET_SETUP_TIMEOUT_MS = 5_000;
 
 /**
@@ -58,6 +61,10 @@ export class PhotoStorage implements OnModuleInit, OnModuleDestroy {
       requestHandler: {
         connectionTimeout: CONNECTION_TIMEOUT_MS,
         requestTimeout: REQUEST_TIMEOUT_MS,
+        // Without this the SDK only logs a warning when the request timeout passes.
+        throwOnRequestTimeout: true,
+        // The request timeout stops at the headers; this one also covers a stalled body.
+        socketTimeout: SOCKET_IDLE_TIMEOUT_MS,
       },
     });
   }

@@ -55,6 +55,11 @@ export class MediaController {
     if (!this.signer.verify(path, exp, sig)) throw notFound();
     const file = await this.storage.open(path);
     if (!file) throw notFound();
+    // The client left while storage was answering: the close event has already fired.
+    if (response.destroyed) {
+      file.stream.destroy();
+      return;
+    }
 
     const secondsLeft = Math.max(0, Number(exp) - Math.floor(Date.now() / 1000));
     response.setHeader(
