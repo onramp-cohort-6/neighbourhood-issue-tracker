@@ -19,7 +19,7 @@ export const QUEUES = {
   verification: 'verification',
   /** Fill the languages nobody entered. Trigger: new issue, team change, hourly sweep. */
   translation: 'translation',
-  /** Delete IP and fingerprint hashes older than 90 days. Trigger: daily. */
+  /** Old outbox rows, dead sessions, orphaned photos (later: old IP hashes). Trigger: daily. */
   cleanup: 'cleanup',
 } as const;
 
