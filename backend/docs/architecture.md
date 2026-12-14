@@ -368,6 +368,7 @@ The production bucket and its credentials must meet these requirements; the code
   Deletes are by key, so in a versioned bucket a removed photo's bytes stay in an older
   version.
 - **Switching storage needs a plan.** API instances on the old disk storage and the new bucket
-  cannot read each other's photos. Before moving an environment whose photos must be kept, copy
-  every key to the bucket, then switch all instances together; rolling back to disk storage
-  loses access to photos uploaded since the switch.
+  cannot read each other's photos. To move an environment whose photos must be kept: stop photo
+  uploads and let those in progress finish, copy every key to the bucket, switch all instances
+  to the bucket, and only then accept uploads again. Rolling back to disk storage loses access
+  to photos uploaded since the switch.
