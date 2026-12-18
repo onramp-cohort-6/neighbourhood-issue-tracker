@@ -10,6 +10,8 @@ export const ERROR_STATUS = {
   UNSUPPORTED_CONTRACT_VERSION: 400,
   UNAUTHENTICATED: 401,
   NOT_FOUND: 404,
+  /** A report photo could not be downloaded or is not a picture we accept. */
+  PHOTO_UNUSABLE: 422,
   INTERNAL: 500,
   /** The engine's answer is outside the contract. The worker would reject it too. */
   BAD_MODEL_OUTPUT: 502,

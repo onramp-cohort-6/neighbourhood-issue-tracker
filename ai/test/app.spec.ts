@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
+import { PhotoError } from '../src/media/photo-error.js';
 
 const TOKEN = 'test-token-0123456789abcdef';
 const WRONG_TOKEN = 'wrong-token-0123456789abcde';
@@ -10,6 +11,9 @@ const OK_HEADERS = { authorization: `Bearer ${TOKEN}`, 'x-contract-version': '1'
 /** Stand-ins for the contract endpoints, which arrive in AI-03. */
 const routes: FastifyPluginAsync = async (scope) => {
   scope.post('/echo', async (request) => ({ received: request.body }));
+  scope.get('/bad-photo', async () => {
+    throw new PhotoError('unreachable', 'status 404 from http://10.0.0.7/internal');
+  });
   scope.get('/boom', async () => {
     throw new Error('connection string postgres://nit:hunter2@db');
   });
@@ -124,6 +128,20 @@ describe('error format', () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().error).toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('answers an unusable photo with 422 and the reason, not the internal detail', async () => {
+    const response = await start().inject({
+      method: 'GET',
+      url: '/bad-photo',
+      headers: OK_HEADERS,
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error).toMatchObject({
+      code: 'PHOTO_UNUSABLE',
+      details: { reason: 'unreachable' },
+    });
+    expect(response.body).not.toContain('10.0.0.7');
   });
 
   it('hides the cause of an unexpected error and gives the request ID to quote', async () => {
