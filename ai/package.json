@@ -20,6 +20,7 @@
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
+    "@nit/shared": "link:../backend/packages/shared",
     "fastify": "^5.12.10",
     "zod": "^4.6.7"
   },

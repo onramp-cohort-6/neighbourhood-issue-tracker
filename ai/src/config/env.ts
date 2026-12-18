@@ -13,6 +13,8 @@ const envSchema = z.object({
   AI_PORT: z.coerce.number().int().min(1).max(65_535).default(8000),
   /** Shared secret with the backend worker, which sends it as a bearer token. */
   CIVIC_AI_TOKEN: z.string().min(16),
+  /** What answers the contract. Only the rule-based stub exists so far. */
+  AI_PROVIDER: z.enum(['stub']).default('stub'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

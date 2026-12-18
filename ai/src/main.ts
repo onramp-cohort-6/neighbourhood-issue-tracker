@@ -1,5 +1,8 @@
+import { StubEngine } from './adapters/stub-engine.js';
 import { buildApp } from './app.js';
 import { parseEnv, type Env } from './config/env.js';
+import type { CivicEngine } from './ports/civic-engine.js';
+import { contractRoutes } from './routes/contract-routes.js';
 
 /** Open requests get this long to finish after a stop signal. */
 const SHUTDOWN_GRACE_MS = 10_000;
@@ -13,7 +16,9 @@ try {
   process.exit(1);
 }
 
-const app = buildApp(env);
+// AI_PROVIDER has one value so far; the model-backed engine joins it here.
+const engine: CivicEngine = new StubEngine();
+const app = buildApp(env, { contractRoutes: contractRoutes(engine) });
 
 async function shutdown(signal: string): Promise<void> {
   app.log.info({ signal }, 'stopping: no new requests, finishing the open ones');

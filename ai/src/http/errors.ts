@@ -11,6 +11,8 @@ export const ERROR_STATUS = {
   UNAUTHENTICATED: 401,
   NOT_FOUND: 404,
   INTERNAL: 500,
+  /** The engine's answer is outside the contract. The worker would reject it too. */
+  BAD_MODEL_OUTPUT: 502,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

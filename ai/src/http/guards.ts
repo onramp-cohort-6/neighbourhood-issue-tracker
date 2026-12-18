@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { AI_CONTRACT_VERSION } from '@nit/shared';
 import type { FastifyRequest } from 'fastify';
 import { AppError } from './errors.js';
 
-/** Contract versions this service answers. AI-03 takes the value from @nit/shared. */
-export const SUPPORTED_CONTRACT_VERSIONS: readonly string[] = ['1'];
+/** Contract versions this service answers: the one the schemas it validates with are at. */
+export const SUPPORTED_CONTRACT_VERSIONS: readonly string[] = [AI_CONTRACT_VERSION];
 
 const BEARER = 'Bearer ';
 

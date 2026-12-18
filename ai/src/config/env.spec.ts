@@ -10,8 +10,13 @@ describe('parseEnv', () => {
       AI_HOST: '0.0.0.0',
       AI_PORT: 8000,
       CIVIC_AI_TOKEN: TOKEN,
+      AI_PROVIDER: 'stub',
       LOG_LEVEL: 'info',
     });
+  });
+
+  it('refuses a provider that does not exist and names the variable', () => {
+    expect(() => parseEnv({ CIVIC_AI_TOKEN: TOKEN, AI_PROVIDER: 'magic' })).toThrow(/AI_PROVIDER/);
   });
 
   it('reads the port as a number and ignores variables it does not know', () => {
