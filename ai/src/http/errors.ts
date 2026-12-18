@@ -15,6 +15,10 @@ export const ERROR_STATUS = {
   INTERNAL: 500,
   /** The engine's answer is outside the contract. The worker would reject it too. */
   BAD_MODEL_OUTPUT: 502,
+  /** Today's spending limit on models is reached. */
+  BUDGET_REACHED: 429,
+  PROVIDER_UNAVAILABLE: 503,
+  PROVIDER_TIMEOUT: 504,
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_STATUS;

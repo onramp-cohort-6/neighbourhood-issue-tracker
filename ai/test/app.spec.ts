@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
 import { PhotoError } from '../src/media/photo-error.js';
+import { ProviderError, type ProviderErrorKind } from '../src/ports/llm-provider.js';
 
 const TOKEN = 'test-token-0123456789abcdef';
 const WRONG_TOKEN = 'wrong-token-0123456789abcde';
@@ -11,6 +12,10 @@ const OK_HEADERS = { authorization: `Bearer ${TOKEN}`, 'x-contract-version': '1'
 /** Stand-ins for the contract endpoints, which arrive in AI-03. */
 const routes: FastifyPluginAsync = async (scope) => {
   scope.post('/echo', async (request) => ({ received: request.body }));
+  scope.get('/provider/:kind', async (request) => {
+    const { kind } = request.params as { kind: ProviderErrorKind };
+    throw new ProviderError(kind, 'detail with sk-or-secret', kind === 'budget' ? 3600 : undefined);
+  });
   scope.get('/bad-photo', async () => {
     throw new PhotoError('unreachable', 'status 404 from http://10.0.0.7/internal');
   });
@@ -128,6 +133,25 @@ describe('error format', () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().error).toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it.each([
+    ['timeout', 504, 'PROVIDER_TIMEOUT'],
+    ['unavailable', 503, 'PROVIDER_UNAVAILABLE'],
+    ['config', 503, 'PROVIDER_UNAVAILABLE'],
+    ['bad_output', 502, 'BAD_MODEL_OUTPUT'],
+    ['refused', 502, 'BAD_MODEL_OUTPUT'],
+    ['budget', 429, 'BUDGET_REACHED'],
+  ])('answers a model failure of kind %s with %i', async (kind, status, code) => {
+    const response = await start().inject({
+      method: 'GET',
+      url: `/provider/${kind}`,
+      headers: OK_HEADERS,
+    });
+    expect(response.statusCode).toBe(status);
+    expect(response.json().error).toMatchObject({ code, details: { kind } });
+    expect(response.body).not.toContain('sk-or-secret');
+    expect(response.headers['retry-after']).toBe(kind === 'budget' ? '3600' : undefined);
   });
 
   it('answers an unusable photo with 422 and the reason, not the internal detail', async () => {

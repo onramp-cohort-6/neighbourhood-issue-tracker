@@ -14,6 +14,8 @@ describe('parseEnv', () => {
       PHOTO_ALLOWED_ORIGINS: ['http://localhost:3000'],
       PHOTO_MAX_BYTES: 8 * 1024 * 1024,
       PHOTO_FETCH_TIMEOUT_MS: 5000,
+      AI_DAILY_BUDGET_USD: 2,
+      AI_REQUEST_DEADLINE_MS: 17_000,
       LOG_LEVEL: 'info',
     });
   });
@@ -69,6 +71,24 @@ describe('parseEnv', () => {
       expect(() => parseEnv({ CIVIC_AI_TOKEN: TOKEN, AI_PORT: port })).toThrow(/AI_PORT/);
     },
   );
+
+  it.each([
+    ['a model that is not vendor/model', { OPENROUTER_MODEL: 'just-a-name' }, /OPENROUTER_MODEL/],
+    [
+      'a deadline past the worker’s own',
+      { AI_REQUEST_DEADLINE_MS: '25000' },
+      /AI_REQUEST_DEADLINE_MS/,
+    ],
+    ['a negative budget', { AI_DAILY_BUDGET_USD: '-1' }, /AI_DAILY_BUDGET_USD/],
+  ])('refuses %s and names the variable', (_case, change, message) => {
+    expect(() => parseEnv({ CIVIC_AI_TOKEN: TOKEN, ...change })).toThrow(message);
+  });
+
+  it('refuses a key that is too short, without repeating it', () => {
+    const attempt = () => parseEnv({ CIVIC_AI_TOKEN: TOKEN, OPENROUTER_API_KEY: 'sk-short' });
+    expect(attempt).toThrow(/OPENROUTER_API_KEY/);
+    expect(attempt).not.toThrow(/sk-short/);
+  });
 
   it('names every bad variable at once', () => {
     const attempt = () => parseEnv({ AI_PORT: 'abc', LOG_LEVEL: 'loud' });
