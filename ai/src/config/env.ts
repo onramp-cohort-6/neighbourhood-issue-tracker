@@ -42,6 +42,11 @@ const envSchema = z
       .regex(/^[^/\s]+\/[^\s]+$/)
       .optional(),
     /** The most the service may spend on models in one UTC day; then it declines. */
+    /**
+     * How much the model may reason before answering. Less is faster and cheaper.
+     * Unset: the model's own default.
+     */
+    OPENROUTER_REASONING_EFFORT: z.enum(['none', 'minimal', 'low', 'medium', 'high']).optional(),
     AI_DAILY_BUDGET_USD: z.coerce.number().min(0).default(2),
     /** One request's whole time budget. Under the worker's 20 s, so we answer first. */
     AI_REQUEST_DEADLINE_MS: z.coerce.number().int().min(1000).max(19_000).default(17_000),

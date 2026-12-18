@@ -82,7 +82,12 @@ const unavailable: Scripted = {
 };
 
 function provider(
-  options: { logs?: CallLog[]; budget?: DailyBudget; minRetryBudgetMs?: number } = {},
+  options: {
+    logs?: CallLog[];
+    budget?: DailyBudget;
+    minRetryBudgetMs?: number;
+    reasoningEffort?: string;
+  } = {},
 ) {
   return new OpenRouterProvider({
     apiKey: KEY,
@@ -90,6 +95,7 @@ function provider(
     baseUrl,
     budget: options.budget ?? new DailyBudget(100),
     minRetryBudgetMs: options.minRetryBudgetMs ?? 200,
+    reasoningEffort: options.reasoningEffort,
     log: (entry) => options.logs?.push(entry),
   });
 }
@@ -144,6 +150,14 @@ describe('the request it sends', () => {
         image_url: { url: `data:image/jpeg;base64,${Buffer.from('JPEGBYTES').toString('base64')}` },
       },
     ]);
+  });
+
+  it('limits the model’s reasoning only when asked to', async () => {
+    script = [completion(GOOD), completion(GOOD)];
+    await provider().generate(request());
+    await provider({ reasoningEffort: 'low' }).generate(request());
+    expect(received[0]?.body).not.toHaveProperty('reasoning');
+    expect(received[1]?.body.reasoning).toEqual({ effort: 'low' });
   });
 
   it('sends text alone when there is no photo', async () => {

@@ -29,6 +29,7 @@ const engine: CivicEngine =
           // parseEnv has checked that both are set for this provider.
           apiKey: env.OPENROUTER_API_KEY as string,
           model: env.OPENROUTER_MODEL as string,
+          reasoningEffort: env.OPENROUTER_REASONING_EFFORT,
           budget: new DailyBudget(env.AI_DAILY_BUDGET_USD),
           log: (call) => app.log.info(call, 'model call'),
         }),
