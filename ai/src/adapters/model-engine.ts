@@ -20,6 +20,13 @@ import {
   analyzeReportUserText,
   type Analysis,
 } from '../prompts/analyze-report.v2.js';
+import {
+  TRANSLATABLE,
+  TRANSLATE_SYSTEM,
+  TRANSLATE_VERSION,
+  translateUserText,
+  translationSchema,
+} from '../prompts/translate.v1.js';
 import type { PhotoLoader } from './photo-loader.js';
 
 export interface ModelEngineOptions {
@@ -69,8 +76,32 @@ export class ModelEngine implements CivicEngine {
     return this.options.fallback.matchFieldRole(request);
   }
 
-  translate(request: TranslateRequest): Promise<TranslateResponse> {
-    return this.options.fallback.translate(request);
+  async translate(request: TranslateRequest): Promise<TranslateResponse> {
+    const into = TRANSLATABLE.filter((locale) => request.to.includes(locale));
+    const text = request.text.trim().slice(0, LOCALIZED_TEXT_MAX_LENGTH);
+    if (into.length === 0 || text === '') return { translations: {} };
+
+    const { value } = await this.options.llm.generate({
+      task: 'translate',
+      promptVersion: TRANSLATE_VERSION,
+      system: TRANSLATE_SYSTEM,
+      userText: translateUserText(text, request.from, into),
+      schemaName: 'translation',
+      schema: translationSchema,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+      deadline: Date.now() + this.options.deadlineMs,
+    });
+
+    // Only what was asked for, never empty, and never the source handed back as a
+    // translation: the backend would store that as if the text existed in that language.
+    const translations: Record<string, string> = {};
+    for (const locale of into) {
+      const translated = value[locale].trim().slice(0, LOCALIZED_TEXT_MAX_LENGTH);
+      if (translated !== '' && translated.toLowerCase() !== text.toLowerCase()) {
+        translations[locale] = translated;
+      }
+    }
+    return { translations };
   }
 }
 

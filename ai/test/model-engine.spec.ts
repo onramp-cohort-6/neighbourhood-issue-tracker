@@ -20,6 +20,7 @@ import {
   ANALYZE_REPORT_VERSION,
   type Analysis,
 } from '../src/prompts/analyze-report.v2.js';
+import { TRANSLATE_SYSTEM, TRANSLATE_VERSION } from '../src/prompts/translate.v1.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
 
 /** Plays the model: records what it was asked and gives the next scripted answer. */
@@ -261,11 +262,8 @@ describe('over HTTP', () => {
     });
   });
 
-  it('still routes and translates by the fixed rules for now', async () => {
+  it('still routes by the fixed rules for now', async () => {
     const engine = engineWith(new FakeLlm([]));
-    expect(await engine.translate({ text: 'x', from: 'en', to: ['ar'] })).toEqual({
-      translations: {},
-    });
     expect(
       await engine.matchFieldRole({
         issue: { category: 'pothole', title: { en: 'x' }, description: null },
@@ -279,5 +277,53 @@ describe('over HTTP', () => {
         ],
       }),
     ).toEqual({ fieldRoleId: 'rol_1' });
+  });
+});
+
+describe('translation', () => {
+  const translated = { detectedLanguage: 'en', en: '', ar: 'حفرة كبيرة', fr: 'Grand nid-de-poule' };
+  const ask = (llm: LlmProvider, change: Record<string, unknown> = {}) =>
+    engineWith(llm).translate({ text: 'Large pothole', from: 'en', to: ['ar', 'fr'], ...change });
+
+  it('asks for the listed languages and keeps the text out of the instructions', async () => {
+    const llm = new FakeLlm([translated]);
+    expect(await ask(llm)).toEqual({
+      translations: { ar: 'حفرة كبيرة', fr: 'Grand nid-de-poule' },
+    });
+    const [request] = llm.requests as [StructuredRequest<unknown>];
+    expect(request.promptVersion).toBe(TRANSLATE_VERSION);
+    expect(request.system).toBe(TRANSLATE_SYSTEM);
+    expect(request.system).not.toContain('Large pothole');
+    expect(request.userText).toBe(
+      'Stated language: en\nTranslate into: ar, fr\n<text>\nLarge pothole\n</text>',
+    );
+    expect(request.images).toBeUndefined();
+  });
+
+  it('returns only what was asked for, even when the model offers more', async () => {
+    const answer = await ask(new FakeLlm([{ ...translated, en: 'Big pothole' }]), { to: ['ar'] });
+    expect(answer).toEqual({ translations: { ar: 'حفرة كبيرة' } });
+  });
+
+  it.each([
+    ['left empty', { ...translated, fr: '   ' }],
+    ['a copy of the source', { ...translated, fr: 'large POTHOLE' }],
+  ])('leaves out a language the model %s', async (_case, reply) => {
+    expect(await ask(new FakeLlm([reply]))).toEqual({ translations: { ar: 'حفرة كبيرة' } });
+  });
+
+  it.each([
+    ['only languages it cannot write are asked for', { to: ['hy', 'ku'] }],
+    ['there is no text', { text: '   ' }],
+  ])('does not call the model when %s', async (_case, change) => {
+    const llm = new FakeLlm([translated]);
+    expect(await ask(llm, change)).toEqual({ translations: {} });
+    expect(llm.requests).toHaveLength(0);
+  });
+
+  it('fails, so the backend retries later, when the model does', async () => {
+    await expect(ask(new FakeLlm([new ProviderError('unavailable')]))).rejects.toMatchObject({
+      kind: 'unavailable',
+    });
   });
 });
