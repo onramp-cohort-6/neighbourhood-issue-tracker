@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# environment: the OpenRouter key lives in .env and must never be committed
+.env
+.env.*
+!.env.example
+
+# evaluation images are fetched by script, never committed
+/eval/images/
+
+*.log
