@@ -1,0 +1,41 @@
+/**
+ * ERRORS
+ *
+ * The same error format as the backend (backend/docs/architecture.md), so one reader
+ * understands the logs of both. The worker only looks at the status; the body is for
+ * whoever debugs a failed call.
+ */
+export const ERROR_STATUS = {
+  VALIDATION_FAILED: 400,
+  UNSUPPORTED_CONTRACT_VERSION: 400,
+  UNAUTHENTICATED: 401,
+  NOT_FOUND: 404,
+  INTERNAL: 500,
+} as const;
+
+export type ErrorCode = keyof typeof ERROR_STATUS;
+
+/** A failure the caller is told about. Anything else becomes a generic INTERNAL. */
+export class AppError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+    readonly details: Record<string, unknown> = {},
+  ) {
+    super(message);
+    this.name = 'AppError';
+  }
+
+  get status(): number {
+    return ERROR_STATUS[this.code];
+  }
+}
+
+export function errorBody(
+  code: ErrorCode,
+  message: string,
+  requestId: string,
+  details: Record<string, unknown> = {},
+) {
+  return { error: { code, message, details, requestId } };
+}
