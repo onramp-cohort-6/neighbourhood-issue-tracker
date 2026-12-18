@@ -7,45 +7,60 @@ import { z } from 'zod';
  * malformed value stops the service with a message that names the variable, instead
  * of failing later in the middle of a request.
  */
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  AI_HOST: z.string().min(1).default('0.0.0.0'),
-  AI_PORT: z.coerce.number().int().min(1).max(65_535).default(8000),
-  /** Shared secret with the backend worker, which sends it as a bearer token. */
-  CIVIC_AI_TOKEN: z.string().min(16),
-  /** What answers the contract. Only the rule-based stub exists so far. */
-  AI_PROVIDER: z.enum(['stub']).default('stub'),
-  /**
-   * Where report photos may be downloaded from, comma-separated: the API's public
-   * address (the backend's PUBLIC_API_URL). Nothing else is ever fetched.
-   */
-  PHOTO_ALLOWED_ORIGINS: z
-    .string()
-    .default('http://localhost:3000')
-    .transform((list) => list.split(',').map((entry) => entry.trim()))
-    .pipe(z.array(z.url({ protocol: /^https?$/ })).min(1))
-    .transform((urls) => urls.map((url) => new URL(url).origin)),
-  /** The API accepts photos of up to 8 MB. */
-  PHOTO_MAX_BYTES: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .default(8 * 1024 * 1024),
-  /** For one photo's whole download. Well inside the worker's 20 s. */
-  PHOTO_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(5000),
-  /** Models are reached through OpenRouter. Not needed while AI_PROVIDER is the stub. */
-  OPENROUTER_API_KEY: z.string().min(20).optional(),
-  /** In OpenRouter's `vendor/model` form. Chosen by benchmark, so it has no default. */
-  OPENROUTER_MODEL: z
-    .string()
-    .regex(/^[^/\s]+\/[^\s]+$/)
-    .optional(),
-  /** The most the service may spend on models in one UTC day; then it declines. */
-  AI_DAILY_BUDGET_USD: z.coerce.number().min(0).default(2),
-  /** One request's whole time budget. Under the worker's 20 s, so we answer first. */
-  AI_REQUEST_DEADLINE_MS: z.coerce.number().int().min(1000).max(19_000).default(17_000),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    AI_HOST: z.string().min(1).default('0.0.0.0'),
+    AI_PORT: z.coerce.number().int().min(1).max(65_535).default(8000),
+    /** Shared secret with the backend worker, which sends it as a bearer token. */
+    CIVIC_AI_TOKEN: z.string().min(16),
+    /** What answers the contract: fixed keyword rules, or a model through OpenRouter. */
+    AI_PROVIDER: z.enum(['stub', 'openrouter']).default('stub'),
+    /**
+     * Where report photos may be downloaded from, comma-separated: the API's public
+     * address (the backend's PUBLIC_API_URL). Nothing else is ever fetched.
+     */
+    PHOTO_ALLOWED_ORIGINS: z
+      .string()
+      .default('http://localhost:3000')
+      .transform((list) => list.split(',').map((entry) => entry.trim()))
+      .pipe(z.array(z.url({ protocol: /^https?$/ })).min(1))
+      .transform((urls) => urls.map((url) => new URL(url).origin)),
+    /** The API accepts photos of up to 8 MB. */
+    PHOTO_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .default(8 * 1024 * 1024),
+    /** For one photo's whole download. Well inside the worker's 20 s. */
+    PHOTO_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(5000),
+    /** Models are reached through OpenRouter. Not needed while AI_PROVIDER is the stub. */
+    OPENROUTER_API_KEY: z.string().min(20).optional(),
+    /** In OpenRouter's `vendor/model` form. Chosen by benchmark, so it has no default. */
+    OPENROUTER_MODEL: z
+      .string()
+      .regex(/^[^/\s]+\/[^\s]+$/)
+      .optional(),
+    /** The most the service may spend on models in one UTC day; then it declines. */
+    AI_DAILY_BUDGET_USD: z.coerce.number().min(0).default(2),
+    /** One request's whole time budget. Under the worker's 20 s, so we answer first. */
+    AI_REQUEST_DEADLINE_MS: z.coerce.number().int().min(1000).max(19_000).default(17_000),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+  })
+  .superRefine((env, ctx) => {
+    if (env.AI_PROVIDER !== 'openrouter') return;
+    for (const name of ['OPENROUTER_API_KEY', 'OPENROUTER_MODEL'] as const) {
+      if (!env[name]) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: 'Required when AI_PROVIDER is openrouter',
+        });
+      }
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 
