@@ -21,6 +21,12 @@ const caseSchema = z
     split: z.enum(SPLITS),
     /** Path under eval/images, or null for a case that is text only. */
     image: z.string().min(1).nullable(),
+    /** Where the picture can be downloaded again, and the hash it must have. */
+    imageUrl: z.url().optional(),
+    imageSha256: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
     description: z.string().nullable(),
     locale: z.string().min(2),
     expected: z.object({
@@ -31,6 +37,9 @@ const caseSchema = z
     /** Where the case comes from, and under which terms it may be used. */
     source: z.string().min(1),
     licence: z.string().min(1),
+    author: z.string().optional(),
+    /** Who decided the label, and how sure that is. */
+    labelledBy: z.string().optional(),
   })
   .strict();
 
