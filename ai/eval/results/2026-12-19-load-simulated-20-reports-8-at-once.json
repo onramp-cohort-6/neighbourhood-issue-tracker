@@ -1,0 +1,33 @@
+{
+  "suite": "load",
+  "date": "2026-12-19",
+  "reports": 20,
+  "atOnce": 8,
+  "deadlineMs": 17000,
+  "simulatedModelSeconds": [
+    2.6,
+    2.9,
+    3.1,
+    3.1,
+    3.3,
+    3.6,
+    4.6
+  ],
+  "statuses": {
+    "200": 20
+  },
+  "answered": 20,
+  "mostOpenAtOnce": 8,
+  "latencyMs": {
+    "p50": 10907,
+    "p95": 14983,
+    "max": 15749
+  },
+  "totalMs": 15779,
+  "peakMemoryMb": 281,
+  "machine": {
+    "processors": 1,
+    "memoryMb": 1968,
+    "photoAloneMs": 345
+  }
+}
