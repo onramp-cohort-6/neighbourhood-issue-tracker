@@ -336,6 +336,14 @@ Jobs retry 3 times with exponential backoff, then stay in the failed set for rev
 - **No cross-database transactions:** moving an issue between databases is copy, verify, switch
   the index, delete.
 
+## Production — Built
+
+One `Dockerfile` builds the API and worker images (`--build-arg APP=api|worker`): compiled
+code and production dependencies only, as a non-root user. Before each release a setup step
+runs the migrations and creates the photo bucket; `docker-compose.prod.yml` runs the whole
+backend on one server. How to deploy, the settings and the health checks are in
+[deployment.md](deployment.md).
+
 ## Testing — Built
 
 | Layer      | Where                         | Needs Docker | Covers                                           |
@@ -359,7 +367,8 @@ non-default ports avoid clashing with a PostgreSQL or Redis already installed on
 
 Outside production the API creates its bucket (`S3_BUCKET`) on start, giving up after five
 seconds; if storage is down it still starts and logs a warning, and only photo uploads and
-downloads fail. In production the bucket is created with the infrastructure.
+downloads fail. In production the setup step creates it (`pnpm db:bucket`, or
+`create-bucket.js` in the images); see [deployment.md](deployment.md).
 
 The production bucket and its credentials must meet these requirements; the code assumes them:
 

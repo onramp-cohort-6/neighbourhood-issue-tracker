@@ -21,6 +21,7 @@ docs/
   architecture.md   How the backend is built and why
   backend-plan.md   What is done, what comes next, open decisions
   getting-started.md   Step-by-step setup for a new teammate
+  deployment.md   Production images, the release setup step, hosting options
   backend-conventions.md   Branches, error and validation codes, languages
 ```
 
@@ -64,6 +65,7 @@ Then open:
 | `pnpm db:generate`  | Create migrations after editing a schema in `packages/db`       |
 | `pnpm db:migrate`   | Apply migrations to the main DB and all municipality DBs        |
 | `pnpm db:seed`      | Create the demo municipality (local only)                       |
+| `pnpm db:bucket`    | Create the photo bucket if missing (production setup)           |
 | `pnpm infra:down`   | Stop the Docker services                                        |
 
 ## Working together

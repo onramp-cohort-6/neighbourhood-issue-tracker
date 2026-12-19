@@ -1,0 +1,116 @@
+# The whole backend on one server: database, Redis, photo storage, API and worker.
+# See docs/deployment.md. Run from the backend/ folder:
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# Only the API is reachable from outside, on API_PUBLISH_PORT (put HTTPS in front of it).
+# With a managed database, Redis or S3, remove those services and point the URLs at them.
+name: nit-prod
+
+x-app: &app
+  env_file: .env.production
+  restart: unless-stopped
+  depends_on:
+    setup:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    build: ./docker/postgres
+    image: nit-postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env.production}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: nit_main
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d nit_main']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env.production}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env.production}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: 'false'
+    volumes:
+      - rustfsdata:/data
+    healthcheck:
+      test: ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:9000/health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-off before every start: database migrations, then the photo bucket.
+  setup:
+    build:
+      context: .
+      args: { APP: worker }
+    image: nit-worker
+    env_file: .env.production
+    command:
+      [
+        'sh',
+        '-c',
+        'node packages/db/dist/cli/migrate.js && node packages/db/dist/cli/create-bucket.js',
+      ]
+    restart: 'no'
+    depends_on:
+      postgres: { condition: service_healthy }
+      rustfs: { condition: service_healthy }
+
+  api:
+    <<: *app
+    build:
+      context: .
+      args: { APP: api }
+    image: nit-api
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    ports:
+      - '${API_PUBLISH_PORT:-3000}:3000'
+    environment:
+      API_PORT: '3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/v1/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    <<: *app
+    image: nit-worker
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:
+  rustfsdata:

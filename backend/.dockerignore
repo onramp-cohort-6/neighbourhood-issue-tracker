@@ -1,0 +1,13 @@
+# Keep the build context small and free of local secrets and data.
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+.env
+.env.*
+!.env.example
+storage
+.githooks
+.git
+**/*.log
