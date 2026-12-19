@@ -1,0 +1,54 @@
+name: AI CI
+
+# Runs when the AI service changes, and when the contract it implements changes
+# (backend/packages/shared holds the schemas both sides validate against).
+on:
+  push:
+    branches: [main]
+    paths: ['ai/**', 'backend/packages/shared/**', '.github/workflows/ai.yml']
+  pull_request:
+    paths: ['ai/**', 'backend/packages/shared/**', '.github/workflows/ai.yml']
+
+concurrency:
+  group: ai-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ai
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ai/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ai/.nvmrc
+          cache: pnpm
+          cache-dependency-path: ai/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # Fastest checks first, so a formatting slip fails in seconds.
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  # The one check to require on main. It fails when any job above failed or was
+  # cancelled; a skipped required check would otherwise count as passing.
+  ai-ci-passed:
+    if: always()
+    needs: [checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: All AI checks succeeded
+        run: test "${{ needs.checks.result }}" = "success"

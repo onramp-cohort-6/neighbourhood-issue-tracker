@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { parseEnv } from './env.js';
+
+const TOKEN = 'test-token-0123456789abcdef';
+
+describe('parseEnv', () => {
+  it('fills the defaults when only the token is given', () => {
+    expect(parseEnv({ CIVIC_AI_TOKEN: TOKEN })).toEqual({
+      NODE_ENV: 'development',
+      AI_HOST: '0.0.0.0',
+      AI_PORT: 8000,
+      CIVIC_AI_TOKEN: TOKEN,
+      LOG_LEVEL: 'info',
+    });
+  });
+
+  it('reads the port as a number and ignores variables it does not know', () => {
+    const env = parseEnv({ CIVIC_AI_TOKEN: TOKEN, AI_PORT: '9100', PATH: '/usr/bin' });
+    expect(env.AI_PORT).toBe(9100);
+    expect(env).not.toHaveProperty('PATH');
+  });
+
+  it('treats an empty value as not set, as an empty line in .env would be', () => {
+    expect(parseEnv({ CIVIC_AI_TOKEN: TOKEN, AI_PORT: '', LOG_LEVEL: '' })).toMatchObject({
+      AI_PORT: 8000,
+      LOG_LEVEL: 'info',
+    });
+  });
+
+  it('refuses to start without the token and names the variable', () => {
+    expect(() => parseEnv({})).toThrow(/CIVIC_AI_TOKEN/);
+    expect(() => parseEnv({ CIVIC_AI_TOKEN: '' })).toThrow(/CIVIC_AI_TOKEN/);
+  });
+
+  it('refuses a token that is too short, without repeating it in the message', () => {
+    const attempt = () => parseEnv({ CIVIC_AI_TOKEN: 'short-secret' });
+    expect(attempt).toThrow(/CIVIC_AI_TOKEN/);
+    expect(attempt).not.toThrow(/short-secret/);
+  });
+
+  it.each([['abc'], ['0'], ['70000'], ['80.5']])(
+    'refuses the malformed port %s and names the variable',
+    (port) => {
+      expect(() => parseEnv({ CIVIC_AI_TOKEN: TOKEN, AI_PORT: port })).toThrow(/AI_PORT/);
+    },
+  );
+
+  it('names every bad variable at once', () => {
+    const attempt = () => parseEnv({ AI_PORT: 'abc', LOG_LEVEL: 'loud' });
+    expect(attempt).toThrow(/CIVIC_AI_TOKEN/);
+    expect(attempt).toThrow(/AI_PORT/);
+    expect(attempt).toThrow(/LOG_LEVEL/);
+  });
+});

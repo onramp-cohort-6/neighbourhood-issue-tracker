@@ -1,0 +1,77 @@
+import { randomBytes } from 'node:crypto';
+import Fastify, { LogController, type FastifyInstance, type FastifyPluginAsync } from 'fastify';
+import type { Env } from './config/env.js';
+import { AppError, errorBody } from './http/errors.js';
+import { requireContractVersion, requireToken } from './http/guards.js';
+
+export interface AppOptions {
+  /** The contract endpoints. Every route in here needs the token and the contract version. */
+  contractRoutes?: FastifyPluginAsync;
+  /** Where log lines go. Default: stdout. */
+  logStream?: { write(line: string): void };
+}
+
+/** An inbound request ID is kept only when it is safe to put in a header and a log line. */
+const SAFE_REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * The HTTP app, built without listening so tests can call it directly.
+ *
+ *   /health            open, for container health checks
+ *   contract routes    bearer token, then contract version, then the route
+ *
+ * Routes hold no logic: they parse, call a use case and answer.
+ */
+export function buildApp(env: Env, options: AppOptions = {}): FastifyInstance {
+  const app = Fastify({
+    logger: {
+      level: env.LOG_LEVEL,
+      stream: options.logStream,
+      // Headers are not logged today; this keeps the token out if that ever changes.
+      redact: ['req.headers.authorization'],
+    },
+    logController: new LogController({ requestIdLogLabel: 'requestId' }),
+    genReqId: (request) => {
+      const inbound = request.headers['x-request-id'];
+      return typeof inbound === 'string' && SAFE_REQUEST_ID.test(inbound)
+        ? inbound
+        : `req_${randomBytes(8).toString('hex')}`;
+    },
+    bodyLimit: 1_048_576,
+  });
+
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('X-Request-Id', request.id);
+  });
+
+  app.setNotFoundHandler((request, reply) =>
+    reply.status(404).send(errorBody('NOT_FOUND', 'No such route', request.id)),
+  );
+
+  app.setErrorHandler((error: unknown, request, reply) => {
+    if (error instanceof AppError) {
+      return reply
+        .status(error.status)
+        .send(errorBody(error.code, error.message, request.id, error.details));
+    }
+    const status = (error as { statusCode?: unknown }).statusCode;
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      // Fastify's own refusals: a body that is not JSON, too large, or of the wrong type.
+      const message = error instanceof Error ? error.message : 'Bad request';
+      return reply.status(status).send(errorBody('VALIDATION_FAILED', message, request.id));
+    }
+    // The cause goes to the log with the request ID; the caller gets nothing internal.
+    request.log.error({ err: error }, 'unexpected error');
+    return reply.status(500).send(errorBody('INTERNAL', 'Unexpected error', request.id));
+  });
+
+  app.get('/health', async () => ({ status: 'ok' }));
+
+  app.register(async (scope) => {
+    scope.addHook('onRequest', requireToken(env.CIVIC_AI_TOKEN));
+    scope.addHook('onRequest', requireContractVersion);
+    if (options.contractRoutes) await scope.register(options.contractRoutes);
+  });
+
+  return app;
+}
