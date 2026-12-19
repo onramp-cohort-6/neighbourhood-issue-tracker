@@ -32,7 +32,7 @@ npm install -g pnpm@10      # once
 pnpm install
 cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 
-pnpm infra:up               # PostgreSQL 17 + PostGIS + pgvector on :5433, Redis on :6380
+pnpm infra:up               # PostgreSQL 17 + PostGIS + pgvector on :5433, Redis on :6380, RustFS on :9000
 pnpm db:migrate             # main DB, then every municipality DB
 pnpm db:seed                # demo municipality with its own database
 

@@ -25,8 +25,15 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   /** Signs the time-limited photo links. */
   MEDIA_URL_SECRET: z.string().min(32),
-  /** Where uploaded photos are written. Relative to the backend folder. */
-  STORAGE_DIR: z.string().min(1).default('./storage'),
+  /**
+   * S3-compatible storage for photos (RustFS locally). Leave the endpoint empty to use
+   * AWS S3 itself.
+   */
+  S3_ENDPOINT: z.preprocess((value) => (value === '' ? undefined : value), z.url().optional()),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  S3_BUCKET: z.string().min(1),
 });
 
 export type Env = z.infer<typeof envSchema>;

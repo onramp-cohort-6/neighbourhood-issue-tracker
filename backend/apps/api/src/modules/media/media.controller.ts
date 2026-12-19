@@ -55,6 +55,11 @@ export class MediaController {
     if (!this.signer.verify(path, exp, sig)) throw notFound();
     const file = await this.storage.open(path);
     if (!file) throw notFound();
+    // The client left while storage was answering: the close event has already fired.
+    if (response.destroyed) {
+      file.stream.destroy();
+      return;
+    }
 
     const secondsLeft = Math.max(0, Number(exp) - Math.floor(Date.now() / 1000));
     response.setHeader(
@@ -64,7 +69,9 @@ export class MediaController {
     response.setHeader('Content-Length', String(file.bytes));
     response.setHeader('Cache-Control', `private, max-age=${secondsLeft}, immutable`);
     response.setHeader('X-Content-Type-Options', 'nosniff');
+    // Streamed from the bucket; a client that leaves early frees the storage connection.
     file.stream.on('error', () => response.destroy());
+    response.on('close', () => file.stream.destroy());
     file.stream.pipe(response);
   }
 }

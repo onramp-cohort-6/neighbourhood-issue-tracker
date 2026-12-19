@@ -9,7 +9,7 @@ coverage/
 .env.*
 !.env.example
 
-# uploaded media (stored on the server's disk, paths kept in the database). Anchored, so
+# photos uploaded before they moved to object storage (now in RustFS / S3). Anchored, so
 # the code folder apps/api/src/infra/storage/ is not ignored with it.
 /storage/
 

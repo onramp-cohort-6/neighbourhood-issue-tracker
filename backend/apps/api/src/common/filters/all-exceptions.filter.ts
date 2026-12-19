@@ -4,6 +4,17 @@ import type { Response } from 'express';
 import { normalizeError } from '../errors/normalize-error.js';
 import type { RequestWithId } from '../middleware/request-id.middleware.js';
 
+/** Query values that grant access (a signed photo link's `sig`) never reach the logs. */
+const SECRET_QUERY_PARAMS = ['sig'];
+
+export function redactUrl(url: string): string {
+  const queryStart = url.indexOf('?');
+  if (queryStart === -1) return url;
+  const query = new URLSearchParams(url.slice(queryStart + 1));
+  for (const name of SECRET_QUERY_PARAMS) if (query.has(name)) query.set(name, 'REDACTED');
+  return `${url.slice(0, queryStart)}?${query.toString()}`;
+}
+
 /** Stack plus the chain of causes: a failed query wraps the real database error in `cause`. */
 function describeError(error: unknown): string {
   const parts: string[] = [];
@@ -31,7 +42,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (status >= 500) {
       this.logger.error(
-        `${request.method} ${request.originalUrl} -> ${status} [${request.requestId}]`,
+        `${request.method} ${redactUrl(request.originalUrl)} -> ${status} [${request.requestId}]`,
         describeError(exception),
       );
     }
