@@ -33,6 +33,17 @@ const envSchema = z.object({
     .default(8 * 1024 * 1024),
   /** For one photo's whole download. Well inside the worker's 20 s. */
   PHOTO_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(5000),
+  /** Models are reached through OpenRouter. Not needed while AI_PROVIDER is the stub. */
+  OPENROUTER_API_KEY: z.string().min(20).optional(),
+  /** In OpenRouter's `vendor/model` form. Chosen by benchmark, so it has no default. */
+  OPENROUTER_MODEL: z
+    .string()
+    .regex(/^[^/\s]+\/[^\s]+$/)
+    .optional(),
+  /** The most the service may spend on models in one UTC day; then it declines. */
+  AI_DAILY_BUDGET_USD: z.coerce.number().min(0).default(2),
+  /** One request's whole time budget. Under the worker's 20 s, so we answer first. */
+  AI_REQUEST_DEADLINE_MS: z.coerce.number().int().min(1000).max(19_000).default(17_000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
