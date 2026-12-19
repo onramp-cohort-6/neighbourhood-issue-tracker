@@ -20,10 +20,9 @@ try {
   process.exit(1);
 }
 
-const stub = new StubEngine();
 const engine: CivicEngine =
   env.AI_PROVIDER === 'stub'
-    ? stub
+    ? new StubEngine()
     : new ModelEngine({
         llm: new OpenRouterProvider({
           // parseEnv has checked that both are set for this provider.
@@ -39,8 +38,7 @@ const engine: CivicEngine =
           timeoutMs: env.PHOTO_FETCH_TIMEOUT_MS,
         }),
         deadlineMs: env.AI_REQUEST_DEADLINE_MS,
-        // Routing and translation keep the fixed rules until they get a model.
-        fallback: stub,
+        maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
       });
 
 const app = buildApp(env, { contractRoutes: contractRoutes(engine) });

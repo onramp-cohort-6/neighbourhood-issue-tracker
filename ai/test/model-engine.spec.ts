@@ -5,14 +5,12 @@ import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ModelEngine } from '../src/adapters/model-engine.js';
 import { httpPhotoLoader } from '../src/adapters/photo-loader.js';
-import { StubEngine } from '../src/adapters/stub-engine.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
 import { PhotoError } from '../src/media/photo-error.js';
 import {
   ProviderError,
   type LlmProvider,
-  type StructuredAnswer,
   type StructuredRequest,
 } from '../src/ports/llm-provider.js';
 import {
@@ -22,26 +20,7 @@ import {
 } from '../src/prompts/analyze-report.v2.js';
 import { TRANSLATE_SYSTEM, TRANSLATE_VERSION } from '../src/prompts/translate.v1.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
-
-/** Plays the model: records what it was asked and gives the next scripted answer. */
-class FakeLlm implements LlmProvider {
-  readonly requests: StructuredRequest<unknown>[] = [];
-  constructor(private readonly answers: unknown[]) {}
-
-  async generate<T>(request: StructuredRequest<T>): Promise<StructuredAnswer<T>> {
-    this.requests.push(request as StructuredRequest<unknown>);
-    const next = this.answers.shift();
-    if (next instanceof Error) throw next;
-    return {
-      // A real provider only returns what passed the schema.
-      value: request.schema.parse(next),
-      model: 'fake/model',
-      provider: null,
-      usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
-      attempts: 1,
-    };
-  }
-}
+import { FakeLlm } from './support/fake-llm.js';
 
 const analysis: Analysis = {
   sceneDescription: 'A deep pothole in the right lane beside a yellow pharmacy sign.',
@@ -89,7 +68,7 @@ function engineWith(llm: LlmProvider) {
     llm,
     loadPhotos: httpPhotoLoader({ allowedOrigins: [origin], maxBytes: 8_000_000, timeoutMs: 3000 }),
     deadlineMs: 17_000,
-    fallback: new StubEngine(),
+    maxOutputTokens: 2000,
   });
 }
 
@@ -260,23 +239,6 @@ describe('over HTTP', () => {
       code: 'PHOTO_UNUSABLE',
       details: { reason: 'unreachable' },
     });
-  });
-
-  it('still routes by the fixed rules for now', async () => {
-    const engine = engineWith(new FakeLlm([]));
-    expect(
-      await engine.matchFieldRole({
-        issue: { category: 'pothole', title: { en: 'x' }, description: null },
-        roles: [
-          {
-            id: 'rol_1',
-            name: { en: 'Roads' },
-            description: { en: 'Roads' },
-            categories: ['pothole'],
-          },
-        ],
-      }),
-    ).toEqual({ fieldRoleId: 'rol_1' });
   });
 });
 

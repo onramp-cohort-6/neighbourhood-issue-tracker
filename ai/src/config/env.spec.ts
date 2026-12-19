@@ -16,6 +16,7 @@ describe('parseEnv', () => {
       PHOTO_FETCH_TIMEOUT_MS: 5000,
       AI_DAILY_BUDGET_USD: 2,
       AI_REQUEST_DEADLINE_MS: 17_000,
+      AI_MAX_OUTPUT_TOKENS: 2000,
       LOG_LEVEL: 'info',
     });
   });
@@ -96,6 +97,11 @@ describe('parseEnv', () => {
       /AI_REQUEST_DEADLINE_MS/,
     ],
     ['a negative budget', { AI_DAILY_BUDGET_USD: '-1' }, /AI_DAILY_BUDGET_USD/],
+    [
+      'an output limit too low to hold an answer',
+      { AI_MAX_OUTPUT_TOKENS: '50' },
+      /AI_MAX_OUTPUT_TOKENS/,
+    ],
   ])('refuses %s and names the variable', (_case, change, message) => {
     expect(() => parseEnv({ CIVIC_AI_TOKEN: TOKEN, ...change })).toThrow(message);
   });
