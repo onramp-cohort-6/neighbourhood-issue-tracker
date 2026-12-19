@@ -20,10 +20,15 @@ packages/
 docs/
   architecture.md   How the backend is built and why
   backend-plan.md   What is done, what comes next, open decisions
+  getting-started.md   Step-by-step setup for a new teammate
   backend-conventions.md   Branches, error and validation codes, languages
 ```
 
 ## Getting started
+
+New to the project? Follow the step-by-step guide in
+[docs/getting-started.md](docs/getting-started.md): cloning, setup, trying the API in Swagger as a
+resident and as staff, and fixing common problems. The short version:
 
 You need Node 22+, pnpm 10 and Docker Desktop.
 
@@ -42,7 +47,7 @@ pnpm dev                    # API + worker, with reload
 Then open:
 
 - http://localhost:3000/v1/docs — **API docs (Swagger): every endpoint, who can call it, its validation and errors**
-- http://localhost:3000/v1/health/ready — database and Redis status
+- http://localhost:3000/v1/health/ready — database, Redis and photo storage status
 - http://localhost:3000/v1/geo/resolve?lat=33.98&lng=35.63 — which municipality owns a point
 
 ## Commands

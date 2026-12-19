@@ -23,6 +23,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
     "@nit/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "lru-cache": "^11.5.4",

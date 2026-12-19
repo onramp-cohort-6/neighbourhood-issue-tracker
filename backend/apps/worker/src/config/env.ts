@@ -13,6 +13,12 @@ const envSchema = z
     PUBLIC_API_URL: z.url().default('http://localhost:3000'),
     /** Same secret as the API's: the worker signs photo links for the AI service. */
     MEDIA_URL_SECRET: z.string().min(32).optional(),
+    /** The photo bucket, same settings as the API's: the worker removes orphaned photos. */
+    S3_ENDPOINT: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
+    S3_REGION: z.string().min(1).default('us-east-1'),
+    S3_ACCESS_KEY_ID: z.string().min(1),
+    S3_SECRET_ACCESS_KEY: z.string().min(1),
+    S3_BUCKET: z.string().min(1),
   })
   .refine((env) => !env.CIVIC_AI_URL || (env.CIVIC_AI_TOKEN && env.MEDIA_URL_SECRET), {
     message: 'CIVIC_AI_URL needs CIVIC_AI_TOKEN and MEDIA_URL_SECRET',

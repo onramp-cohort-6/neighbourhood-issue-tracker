@@ -3,10 +3,11 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { TenantDbProvider, TenantNotFoundError, municipalitySchema } from '@nit/db';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { ENV, type Env } from '../src/config/env.js';
+import { PhotoStorage } from '../src/infra/storage/photo-storage.js';
 
 // Needs the docker-compose services, migrated and seeded (see README).
 describe('API (e2e)', () => {
@@ -30,10 +31,27 @@ describe('API (e2e)', () => {
     expect(response.headers['x-request-id']).toMatch(/^req_[0-9a-f]{16}$/);
   });
 
-  it('GET /v1/health/ready reaches the main database and Redis', async () => {
+  it('GET /v1/health/ready reaches the main database, Redis and the photo bucket', async () => {
     const response = await request(app.getHttpServer()).get('/v1/health/ready').expect(200);
 
-    expect(response.body).toEqual({ status: 'ok', checks: { mainDb: 'up', redis: 'up' } });
+    expect(response.body).toEqual({
+      status: 'ok',
+      checks: { mainDb: 'up', redis: 'up', storage: 'up' },
+    });
+  });
+
+  it('GET /v1/health/ready answers 503 when the photo bucket is unreachable', async () => {
+    const storage = app.get(PhotoStorage);
+    const ping = vi.spyOn(storage, 'ping').mockRejectedValueOnce(new Error('bucket down'));
+    try {
+      const response = await request(app.getHttpServer()).get('/v1/health/ready').expect(503);
+      expect(response.body).toEqual({
+        status: 'degraded',
+        checks: { mainDb: 'up', redis: 'up', storage: 'down' },
+      });
+    } finally {
+      ping.mockRestore();
+    }
   });
 
   it('GET /v1/municipalities lists the seeded municipality', async () => {

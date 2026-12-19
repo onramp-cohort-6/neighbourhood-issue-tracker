@@ -25,6 +25,7 @@ export * from './localized.js';
 export * from './media-url.js';
 export * from './migrate.js';
 export * from './password.js';
+export * from './photo-bucket.js';
 export * from './provisioning.js';
 export * from './sync/index-sync.js';
 export * from './tenant-db-provider.js';

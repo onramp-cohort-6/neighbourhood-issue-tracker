@@ -13,6 +13,7 @@ const readySchema = z.object({
   checks: z.object({
     mainDb: dependency.describe('The main PostgreSQL database.'),
     redis: dependency.describe('Redis (queues, rate limits, cache).'),
+    storage: dependency.describe('The photo bucket (uploads and photo links).'),
   }),
 });
 
@@ -41,7 +42,7 @@ export class HealthController {
   @Get('ready')
   @ApiDoc({
     summary: 'Readiness: can the API serve requests?',
-    description: 'Checks that the main database and Redis are reachable.',
+    description: 'Checks that the main database, Redis and the photo bucket are reachable.',
     whenToUse:
       'For load balancers and deployment checks, to decide whether to send traffic to this instance.',
     usedBy: ['operations'],
@@ -49,7 +50,7 @@ export class HealthController {
     response: {
       description: 'Every dependency is reachable.',
       schema: readySchema,
-      example: { status: 'ok', checks: { mainDb: 'up', redis: 'up' } },
+      example: { status: 'ok', checks: { mainDb: 'up', redis: 'up', storage: 'up' } },
     },
     errors: [
       {

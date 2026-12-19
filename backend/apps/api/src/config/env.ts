@@ -34,6 +34,14 @@ const envSchema = z.object({
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1),
+  /**
+   * The staff dashboard page where a setup link is opened; `{token}` is replaced by the
+   * setup token. Used in invite and password-reset emails.
+   */
+  STAFF_SETUP_URL: z
+    .string()
+    .refine((value) => value.includes('{token}'), 'must contain {token}')
+    .default('http://localhost:5173/setup-password?token={token}'),
 });
 
 export type Env = z.infer<typeof envSchema>;

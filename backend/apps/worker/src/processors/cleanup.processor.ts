@@ -14,22 +14,24 @@ import {
 import { QUEUES, RETENTION_DAYS } from '@nit/shared';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
+import { OrphanPhotosService } from '../media/orphan-photos.service.js';
 
 const { authSession, municipality } = mainSchema;
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
-/** Daily: deletes published outbox rows and dead sign-in sessions. */
+/** Daily: deletes published outbox rows, dead sign-in sessions and orphaned photos. */
 @Processor(QUEUES.cleanup)
 export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
   constructor(
     @Inject(MAIN_DB) private readonly mainDb: MainDb,
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
+    @Inject(OrphanPhotosService) private readonly orphanPhotos: OrphanPhotosService,
   ) {
     super(QUEUES.cleanup);
   }
 
-  protected async handle(): Promise<{ outboxRows: number; sessions: number }> {
+  protected async handle(): Promise<{ outboxRows: number; sessions: number; photos: number }> {
     const active = await this.mainDb
       .select({ id: municipality.id })
       .from(municipality)
@@ -50,6 +52,7 @@ export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
           and(isNotNull(authSession.revokedAt), lt(authSession.revokedAt, cutoff)),
         ),
       );
-    return { outboxRows, sessions: sessions.rowCount ?? 0 };
+    const photos = await this.orphanPhotos.sweep();
+    return { outboxRows, sessions: sessions.rowCount ?? 0, photos };
   }
 }

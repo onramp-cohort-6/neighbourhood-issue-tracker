@@ -5,6 +5,7 @@ import { AiModule } from './ai/ai.module.js';
 import { ENV, type Env } from './config/env.js';
 import { InfraModule } from './infra/infra.module.js';
 import { SchedulesService } from './jobs/schedules.service.js';
+import { OrphanPhotosService } from './media/orphan-photos.service.js';
 import { CleanupProcessor } from './processors/cleanup.processor.js';
 import { IndexSyncProcessor } from './processors/index-sync.processor.js';
 import { ReportProcessingProcessor } from './processors/report-processing.processor.js';
@@ -41,6 +42,7 @@ import { TranslationService } from './translation/translation.service.js';
     TranslationProcessor,
     ReportProcessingProcessor,
     IndexSyncProcessor,
+    OrphanPhotosService,
     CleanupProcessor,
     SchedulesService,
   ],
