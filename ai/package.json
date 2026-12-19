@@ -19,6 +19,7 @@
     "test": "vitest run",
     "eval": "tsx --env-file-if-exists=.env eval/runner/run.ts",
     "eval:images": "tsx eval/runner/fetch-images.ts",
+    "load": "tsx eval/runner/load.ts",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {

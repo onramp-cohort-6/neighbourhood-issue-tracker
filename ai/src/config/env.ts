@@ -55,6 +55,16 @@ const envSchema = z
     AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(16_000).default(2000),
     /** One request's whole time budget. Under the worker's 20 s, so we answer first. */
     AI_REQUEST_DEADLINE_MS: z.coerce.number().int().min(1000).max(19_000).default(17_000),
+    /**
+     * How long an answer is reused for an identical request (same instructions, text
+     * and photos), in seconds. 0 turns reuse off. Kept in memory only.
+     */
+    AI_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(3600),
+    /**
+     * How many requests may do model work at once; the rest wait their turn. One
+     * backend worker sends at most four analyses and two translations at a time.
+     */
+    AI_MAX_CONCURRENT_REQUESTS: z.coerce.number().int().min(1).max(64).default(8),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

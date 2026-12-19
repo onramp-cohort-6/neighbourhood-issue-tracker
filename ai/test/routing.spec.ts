@@ -1,5 +1,6 @@
 import { AI_ENDPOINTS, type IssueCategory, type MatchFieldRoleRequest } from '@nit/shared';
 import { describe, expect, it } from 'vitest';
+import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import { ModelEngine } from '../src/adapters/model-engine.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
@@ -39,6 +40,7 @@ function engineWith(llm: LlmProvider) {
     loadPhotos: async () => [],
     deadlineMs: 17_000,
     maxOutputTokens: 2000,
+    limit: new ConcurrencyLimit(8),
   });
 }
 

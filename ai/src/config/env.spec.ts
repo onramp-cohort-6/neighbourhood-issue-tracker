@@ -17,6 +17,8 @@ describe('parseEnv', () => {
       AI_DAILY_BUDGET_USD: 2,
       AI_REQUEST_DEADLINE_MS: 17_000,
       AI_MAX_OUTPUT_TOKENS: 2000,
+      AI_CACHE_TTL_SECONDS: 3600,
+      AI_MAX_CONCURRENT_REQUESTS: 8,
       LOG_LEVEL: 'info',
     });
   });
@@ -97,6 +99,11 @@ describe('parseEnv', () => {
       /AI_REQUEST_DEADLINE_MS/,
     ],
     ['a negative budget', { AI_DAILY_BUDGET_USD: '-1' }, /AI_DAILY_BUDGET_USD/],
+    [
+      'no request allowed at all',
+      { AI_MAX_CONCURRENT_REQUESTS: '0' },
+      /AI_MAX_CONCURRENT_REQUESTS/,
+    ],
     [
       'an output limit too low to hold an answer',
       { AI_MAX_OUTPUT_TOKENS: '50' },

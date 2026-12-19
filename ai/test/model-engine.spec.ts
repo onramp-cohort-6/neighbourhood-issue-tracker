@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { AI_ENDPOINTS, analyzeReportResponseSchema } from '@nit/shared';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import { ModelEngine } from '../src/adapters/model-engine.js';
 import { httpPhotoLoader } from '../src/adapters/photo-loader.js';
 import { buildApp } from '../src/app.js';
@@ -69,6 +70,7 @@ function engineWith(llm: LlmProvider) {
     loadPhotos: httpPhotoLoader({ allowedOrigins: [origin], maxBytes: 8_000_000, timeoutMs: 3000 }),
     deadlineMs: 17_000,
     maxOutputTokens: 2000,
+    limit: new ConcurrencyLimit(8),
   });
 }
 

@@ -18,6 +18,8 @@ export const ERROR_STATUS = {
   /** Today's spending limit on models is reached. */
   BUDGET_REACHED: 429,
   PROVIDER_UNAVAILABLE: 503,
+  /** More requests at once than the service takes, and no turn came in time to answer. */
+  BUSY: 503,
   PROVIDER_TIMEOUT: 504,
 } as const;
 

@@ -3,6 +3,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { ConcurrencyLimit } from '../../src/adapters/concurrency-limit.js';
 import { DailyBudget } from '../../src/adapters/daily-budget.js';
 import { ModelEngine } from '../../src/adapters/model-engine.js';
 import { OpenRouterProvider } from '../../src/adapters/openrouter-provider.js';
@@ -108,6 +109,8 @@ const TARGETS: Record<string, (suite: Suite) => Target> = {
         loadPhotos: evalPhotoLoader,
         deadlineMs: env.AI_REQUEST_DEADLINE_MS,
         maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
+        // Cases are sent one at a time, so nothing ever waits.
+        limit: new ConcurrencyLimit(1),
       }),
       usage: () => usage,
       modelCalls: () => calls,

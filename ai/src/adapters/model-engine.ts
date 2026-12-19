@@ -34,6 +34,7 @@ import {
   translateUserText,
   translationSchema,
 } from '../prompts/translate.v1.js';
+import type { ConcurrencyLimit } from './concurrency-limit.js';
 import type { PhotoLoader } from './photo-loader.js';
 
 export interface ModelEngineOptions {
@@ -46,9 +47,17 @@ export interface ModelEngineOptions {
    * answers are cut off, which makes them useless; too high and a runaway answer costs.
    */
   maxOutputTokens: number;
+  /** How much model work may run at once; the rest waits its turn. */
+  limit: ConcurrencyLimit;
 }
 
 const TITLE_MAX_LENGTH = 200;
+/**
+ * Work that has not started this long before its deadline is refused instead: the
+ * fastest answers measured take two to three seconds, so starting later only spends
+ * time and money on a call that will time out.
+ */
+const MIN_TIME_TO_ANSWER_MS = 3000;
 /** More teams than any municipality has; it bounds the prompt whatever is sent. */
 const MAX_TEAMS_OFFERED = 30;
 
@@ -65,22 +74,26 @@ export class ModelEngine implements CivicEngine {
   constructor(private readonly options: ModelEngineOptions) {}
 
   async analyzeReport(request: AnalyzeReportRequest): Promise<AnalyzeReportResponse> {
+    // The clock starts when the request arrives: time spent waiting for a turn counts.
     const deadline = Date.now() + this.options.deadlineMs;
-    const photos = await this.options.loadPhotos(request.photoUrls);
     const text = (request.description ?? '').trim().slice(0, LOCALIZED_TEXT_MAX_LENGTH);
 
-    const { value } = await this.options.llm.generate({
-      task: 'analyze-report',
-      promptVersion: ANALYZE_REPORT_VERSION,
-      system: ANALYZE_REPORT_SYSTEM,
-      userText: analyzeReportUserText(text, photos.length),
-      images: photos,
-      schemaName: 'report_analysis',
-      schema: analysisSchema,
-      maxOutputTokens: this.options.maxOutputTokens,
-      deadline,
+    // The photos are downloaded inside the turn: they are what takes the memory.
+    return this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, async () => {
+      const photos = await this.options.loadPhotos(request.photoUrls);
+      const { value } = await this.options.llm.generate({
+        task: 'analyze-report',
+        promptVersion: ANALYZE_REPORT_VERSION,
+        system: ANALYZE_REPORT_SYSTEM,
+        userText: analyzeReportUserText(text, photos.length),
+        images: photos,
+        schemaName: 'report_analysis',
+        schema: analysisSchema,
+        maxOutputTokens: this.options.maxOutputTokens,
+        deadline,
+      });
+      return toContract(value, text, request.locale);
     });
-    return toContract(value, text, request.locale);
   }
 
   /**
@@ -98,17 +111,20 @@ export class ModelEngine implements CivicEngine {
     // Several teams claim the category: the choice is between them. None does: any
     // team may fit by its description, or none.
     const offered = (first ? listing : roles).slice(0, MAX_TEAMS_OFFERED);
+    const deadline = Date.now() + this.options.deadlineMs;
     try {
-      const { value } = await this.options.llm.generate({
-        task: 'match-field-role',
-        promptVersion: MATCH_FIELD_ROLE_VERSION,
-        system: MATCH_FIELD_ROLE_SYSTEM,
-        userText: matchFieldRoleUserText(issue, offered),
-        schemaName: 'team_choice',
-        schema: teamChoiceSchema(offered.length),
-        maxOutputTokens: this.options.maxOutputTokens,
-        deadline: Date.now() + this.options.deadlineMs,
-      });
+      const { value } = await this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, () =>
+        this.options.llm.generate({
+          task: 'match-field-role',
+          promptVersion: MATCH_FIELD_ROLE_VERSION,
+          system: MATCH_FIELD_ROLE_SYSTEM,
+          userText: matchFieldRoleUserText(issue, offered),
+          schemaName: 'team_choice',
+          schema: teamChoiceSchema(offered.length),
+          maxOutputTokens: this.options.maxOutputTokens,
+          deadline,
+        }),
+      );
       // A label that was not offered, or "none", finds nothing here.
       const chosen = offered[teamLabels(offered.length).indexOf(value.team)];
       return { fieldRoleId: chosen?.id ?? null };
@@ -125,16 +141,19 @@ export class ModelEngine implements CivicEngine {
     const text = request.text.trim().slice(0, LOCALIZED_TEXT_MAX_LENGTH);
     if (into.length === 0 || text === '') return { translations: {} };
 
-    const { value } = await this.options.llm.generate({
-      task: 'translate',
-      promptVersion: TRANSLATE_VERSION,
-      system: TRANSLATE_SYSTEM,
-      userText: translateUserText(text, request.from, into),
-      schemaName: 'translation',
-      schema: translationSchema,
-      maxOutputTokens: this.options.maxOutputTokens,
-      deadline: Date.now() + this.options.deadlineMs,
-    });
+    const deadline = Date.now() + this.options.deadlineMs;
+    const { value } = await this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, () =>
+      this.options.llm.generate({
+        task: 'translate',
+        promptVersion: TRANSLATE_VERSION,
+        system: TRANSLATE_SYSTEM,
+        userText: translateUserText(text, request.from, into),
+        schemaName: 'translation',
+        schema: translationSchema,
+        maxOutputTokens: this.options.maxOutputTokens,
+        deadline,
+      }),
+    );
 
     // Only what was asked for, never empty, and never the source handed back as a
     // translation: the backend would store that as if the text existed in that language.
