@@ -30,6 +30,8 @@ export interface CaseResult {
   predicted: Verdict | null;
   /** `error`: the engine threw. `schema`: it answered outside the contract. */
   failure: 'error' | 'schema' | null;
+  /** Why the engine threw, e.g. `timeout` or `bad_output: the answer was cut off`. */
+  failureDetail?: string;
   latencyMs: number;
 }
 
@@ -50,6 +52,7 @@ export async function runClassification(
     const started = performance.now();
     let predicted: Verdict | null = null;
     let failure: CaseResult['failure'] = null;
+    let failureDetail: string | undefined;
     try {
       const answer = analyzeReportResponseSchema.safeParse(
         await engine.analyzeReport({
@@ -67,14 +70,17 @@ export async function runClassification(
       } else {
         failure = 'schema';
       }
-    } catch {
+    } catch (error) {
       failure = 'error';
+      // Engine errors carry a reason code and never the content of a report.
+      failureDetail = error instanceof Error ? error.message.slice(0, 120) : 'unknown';
     }
     results.push({
       id: item.id,
       expected: item.expected,
       predicted,
       failure,
+      ...(failureDetail ? { failureDetail } : {}),
       latencyMs: Math.round(performance.now() - started),
     });
   }
