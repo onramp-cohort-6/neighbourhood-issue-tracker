@@ -85,9 +85,10 @@ jobs:
       - name: It does not run as root
         run: test "$(docker exec nit-ai id -u)" != "0"
 
-      - name: It carries no environment file and no tests
+      # Our own files only: packages in node_modules ship tests of their own.
+      - name: It carries no environment file and none of our tests
         run: |
-          if docker exec nit-ai sh -c 'find /repo -name ".env*" -o -name "*.spec.*" | grep .'; then
+          if docker exec nit-ai sh -c 'find /repo -name node_modules -prune -o \( -name ".env*" -o -name "*.spec.*" \) -print | grep .'; then
             echo "found files that must not be in the image"
             exit 1
           fi
