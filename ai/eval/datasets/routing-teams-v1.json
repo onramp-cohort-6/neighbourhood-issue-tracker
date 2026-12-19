@@ -1,0 +1,220 @@
+{
+  "town": [
+    {
+      "id": "town_roads",
+      "name": {
+        "en": "Roads and Public Works",
+        "ar": "الأشغال والطرق"
+      },
+      "description": {
+        "en": "Repairs the road surface, potholes, sidewalks, road signs and markings, speed bumps."
+      },
+      "categories": [
+        "pothole",
+        "road_damage",
+        "sidewalk",
+        "traffic_sign"
+      ]
+    },
+    {
+      "id": "town_lighting",
+      "name": {
+        "en": "Electricity and Street Lighting",
+        "ar": "الكهرباء والإنارة"
+      },
+      "description": {
+        "en": "Street lights, municipal electrical installations, exposed or hanging cables on public poles."
+      },
+      "categories": [
+        "streetlight"
+      ]
+    },
+    {
+      "id": "town_cleaning",
+      "name": {
+        "en": "Waste Collection and Cleaning",
+        "ar": "النظافة وجمع النفايات"
+      },
+      "description": {
+        "en": "Empties bins, sweeps streets, removes dumped waste, posters and graffiti."
+      },
+      "categories": [
+        "garbage",
+        "graffiti"
+      ]
+    },
+    {
+      "id": "town_water",
+      "name": {
+        "en": "Water and Sewage",
+        "ar": "المياه والصرف الصحي"
+      },
+      "description": {
+        "en": "Leaks in the water network, blocked drains, overflowing sewers and manholes."
+      },
+      "categories": [
+        "water_leak",
+        "sewage"
+      ]
+    },
+    {
+      "id": "town_parks",
+      "name": {
+        "en": "Parks and Green Spaces",
+        "ar": "الحدائق والمساحات الخضراء"
+      },
+      "description": {
+        "en": "Trees, pruning, public gardens, benches and playground equipment."
+      },
+      "categories": [
+        "fallen_tree"
+      ]
+    },
+    {
+      "id": "town_police",
+      "name": {
+        "en": "Municipal Police",
+        "ar": "الشرطة البلدية"
+      },
+      "description": {
+        "en": "Stray animals, abandoned vehicles, obstruction of roads and sidewalks, public safety."
+      },
+      "categories": [
+        "stray_animals"
+      ]
+    }
+  ],
+  "overlap": [
+    {
+      "id": "ov_roads",
+      "name": {
+        "en": "Road Maintenance",
+        "ar": "صيانة الطرق"
+      },
+      "description": {
+        "en": "Scheduled repairs of asphalt, potholes and sidewalks during working hours."
+      },
+      "categories": [
+        "pothole",
+        "road_damage",
+        "sidewalk"
+      ]
+    },
+    {
+      "id": "ov_emergency",
+      "name": {
+        "en": "Emergency Response Crew",
+        "ar": "فريق الطوارئ"
+      },
+      "description": {
+        "en": "On call day and night for dangers to life: collapses, deep open holes, flooding, trees or cables blocking a road."
+      },
+      "categories": [
+        "pothole",
+        "road_damage",
+        "fallen_tree",
+        "water_leak",
+        "sewage"
+      ]
+    },
+    {
+      "id": "ov_water",
+      "name": {
+        "en": "Drinking Water Network"
+      },
+      "description": {
+        "en": "Pipes, valves and meters of the drinking water network; leaks of clean water."
+      },
+      "categories": [
+        "water_leak"
+      ]
+    },
+    {
+      "id": "ov_sewer",
+      "name": {
+        "en": "Sewers and Storm Drains"
+      },
+      "description": {
+        "en": "Sewer lines, manholes and storm drains; foul water and blocked drains."
+      },
+      "categories": [
+        "sewage"
+      ]
+    },
+    {
+      "id": "ov_environment",
+      "name": {
+        "en": "Environment and Cleaning",
+        "ar": "البيئة والنظافة"
+      },
+      "description": {
+        "en": "Waste collection, street cleaning, graffiti removal, pruning and removal of fallen branches from parks and sidewalks, stray animals."
+      },
+      "categories": [
+        "garbage",
+        "graffiti",
+        "fallen_tree",
+        "stray_animals"
+      ]
+    },
+    {
+      "id": "ov_lighting",
+      "name": {
+        "en": "Public Lighting and Signals"
+      },
+      "description": {
+        "en": "Street lights and the electrical side of traffic lights."
+      },
+      "categories": [
+        "streetlight",
+        "traffic_sign"
+      ]
+    },
+    {
+      "id": "ov_signs",
+      "name": {
+        "en": "Traffic Signs and Markings"
+      },
+      "description": {
+        "en": "Road signs, sign posts, painted markings, mirrors and barriers."
+      },
+      "categories": [
+        "traffic_sign"
+      ]
+    }
+  ],
+  "small": [
+    {
+      "id": "sm_maintenance",
+      "name": {
+        "en": "General Maintenance",
+        "ar": "الصيانة العامة"
+      },
+      "description": {
+        "en": "Roads, sidewalks, street lights, water and sewage, and clearing obstacles such as fallen trees from roads."
+      },
+      "categories": [
+        "pothole",
+        "road_damage",
+        "sidewalk",
+        "streetlight",
+        "water_leak",
+        "sewage",
+        "traffic_sign"
+      ]
+    },
+    {
+      "id": "sm_cleaning",
+      "name": {
+        "en": "Cleaning",
+        "ar": "النظافة"
+      },
+      "description": {
+        "en": "Waste collection, street sweeping, removing posters and paint from walls."
+      },
+      "categories": [
+        "garbage"
+      ]
+    }
+  ]
+}

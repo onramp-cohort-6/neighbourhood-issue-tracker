@@ -1,0 +1,153 @@
+{
+  "suite": "routing",
+  "date": "2026-12-19",
+  "split": "tune",
+  "includesTestSplit": false,
+  "target": {
+    "name": "openrouter-google-gemini-3.8-flash-effort-low",
+    "model": "google/gemini-3.8-flash",
+    "promptVersion": "match-field-role.v1"
+  },
+  "dataset": {
+    "file": "eval/datasets/routing-v1.jsonl",
+    "sha256": "91d808899663d606aa0c48867e877aab7e348af76200dbabaf154ebc5dd2d971"
+  },
+  "scores": {
+    "cases": 13,
+    "right": 13,
+    "accuracy": 1,
+    "outcomes": {
+      "right": 13,
+      "wrong_team": 0,
+      "missed": 0,
+      "invented": 0,
+      "not_offered": 0,
+      "no_answer": 0
+    },
+    "decidedByRule": {
+      "cases": 1,
+      "right": 1
+    },
+    "needingJudgement": {
+      "cases": 12,
+      "right": 12,
+      "accuracy": 1
+    },
+    "latencyMs": {
+      "p50": 2349,
+      "p95": 3968
+    }
+  },
+  "usage": {
+    "inputTokens": 6223,
+    "outputTokens": 1136,
+    "costUsd": 0.008927250000000001
+  },
+  "modelCalls": 12,
+  "cases": [
+    {
+      "id": "r01",
+      "decidedByRule": true,
+      "expected": "town_cleaning",
+      "outcome": "right",
+      "predicted": "town_cleaning",
+      "latencyMs": 3
+    },
+    {
+      "id": "r03",
+      "decidedByRule": false,
+      "expected": "town_parks",
+      "outcome": "right",
+      "predicted": "town_parks",
+      "latencyMs": 3151
+    },
+    {
+      "id": "r04",
+      "decidedByRule": false,
+      "expected": "town_police",
+      "outcome": "right",
+      "predicted": "town_police",
+      "latencyMs": 1723
+    },
+    {
+      "id": "r07",
+      "decidedByRule": false,
+      "expected": null,
+      "outcome": "right",
+      "predicted": null,
+      "latencyMs": 2195
+    },
+    {
+      "id": "r09",
+      "decidedByRule": false,
+      "expected": "town_cleaning",
+      "outcome": "right",
+      "predicted": "town_cleaning",
+      "latencyMs": 3968
+    },
+    {
+      "id": "r11",
+      "decidedByRule": false,
+      "expected": "ov_roads",
+      "outcome": "right",
+      "predicted": "ov_roads",
+      "latencyMs": 2349
+    },
+    {
+      "id": "r12",
+      "decidedByRule": false,
+      "expected": "ov_emergency",
+      "outcome": "right",
+      "predicted": "ov_emergency",
+      "latencyMs": 1182
+    },
+    {
+      "id": "r15",
+      "decidedByRule": false,
+      "expected": "ov_emergency",
+      "outcome": "right",
+      "predicted": "ov_emergency",
+      "latencyMs": 2554
+    },
+    {
+      "id": "r17",
+      "decidedByRule": false,
+      "expected": "ov_water",
+      "outcome": "right",
+      "predicted": "ov_water",
+      "latencyMs": 2455
+    },
+    {
+      "id": "r19",
+      "decidedByRule": false,
+      "expected": "ov_signs",
+      "outcome": "right",
+      "predicted": "ov_signs",
+      "latencyMs": 1985
+    },
+    {
+      "id": "r21",
+      "decidedByRule": false,
+      "expected": "ov_sewer",
+      "outcome": "right",
+      "predicted": "ov_sewer",
+      "latencyMs": 2766
+    },
+    {
+      "id": "r23",
+      "decidedByRule": false,
+      "expected": "sm_cleaning",
+      "outcome": "right",
+      "predicted": "sm_cleaning",
+      "latencyMs": 2793
+    },
+    {
+      "id": "r25",
+      "decidedByRule": false,
+      "expected": "sm_maintenance",
+      "outcome": "right",
+      "predicted": "sm_maintenance",
+      "latencyMs": 2105
+    }
+  ]
+}

@@ -59,3 +59,36 @@ What this set is not:
   different in Lebanon, so photos from the pilot municipalities are still needed.
 - **No resident text.** Every case is a photo alone, to measure how the photos are read.
   The seed set covers text.
+
+## `routing-v1.jsonl` and `routing-teams-v1.json`
+
+The routing suite (`pnpm eval --suite routing`): which team gets an issue. The teams file
+holds three made-up municipalities; each case names one of them, an issue, and the team that
+should receive it.
+
+| Field            | Meaning                                                    |
+| ---------------- | ---------------------------------------------------------- |
+| `teams`          | The name of a team set in `routing-teams-v1.json`          |
+| `issue`          | Category, title and description, as the backend sends them |
+| `expected`       | The ID of the right team, or `null` when no team fits      |
+| `alsoAcceptable` | Other teams that would be a reasonable destination too     |
+| `note`           | Why this is the label                                      |
+
+The three sets are chosen to cover the three situations the service meets:
+
+- `town`: six teams, every category has exactly one owner. Only `other` needs a judgement.
+- `overlap`: seven teams that share categories (a routine crew and an emergency crew both
+  list potholes). The descriptions have to decide.
+- `small`: two teams, and categories nobody lists.
+
+26 cases, 13 in each split, in English, Arabic and French. Three are settled by the category
+lists alone, which the service answers without a model; one carries an instruction inside the
+resident's text; four expect no team.
+
+What this set is not:
+
+- **Not real.** The teams and the issues were written for this dataset, not taken from a
+  municipality. Real team descriptions will be shorter and vaguer.
+- **Not labelled by a person.** Claude wrote the cases and chose the labels, and wrote the
+  prompt too, so the score flatters the prompt. A person should review the labels.
+- **Small.** One case is 8% of a split.
