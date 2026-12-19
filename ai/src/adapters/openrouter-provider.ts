@@ -32,6 +32,8 @@ export interface OpenRouterOptions {
   log: (entry: CallLog) => void;
   /** A second attempt is made only when at least this much time is left. */
   minRetryBudgetMs?: number;
+  /** OpenRouter's `reasoning.effort`. Unset: the model's own default. */
+  reasoningEffort?: string;
 }
 
 /** One call, then at most one more: after a temporary failure or an unusable answer. */
@@ -162,6 +164,9 @@ export class OpenRouterProvider implements LlmProvider {
       // Only providers that honour the schema, and none that keep or train on the data.
       provider: { require_parameters: true, data_collection: 'deny' },
       max_tokens: request.maxOutputTokens,
+      ...(this.options.reasoningEffort
+        ? { reasoning: { effort: this.options.reasoningEffort } }
+        : {}),
     };
   }
 

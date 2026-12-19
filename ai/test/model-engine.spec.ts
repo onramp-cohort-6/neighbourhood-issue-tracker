@@ -19,7 +19,7 @@ import {
   ANALYZE_REPORT_SYSTEM,
   ANALYZE_REPORT_VERSION,
   type Analysis,
-} from '../src/prompts/analyze-report.v1.js';
+} from '../src/prompts/analyze-report.v2.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
 
 /** Plays the model: records what it was asked and gives the next scripted answer. */
@@ -53,7 +53,6 @@ const analysis: Analysis = {
     ar: 'حفرة كبيرة قرب صيدلية',
     fr: 'Grand nid-de-poule',
   },
-  description: { en: 'Big pothole in front of the school', ar: 'ignored', fr: 'Grand trou' },
   detectedLanguage: 'ar',
   confidence: 0.92,
 };
@@ -149,12 +148,8 @@ describe('what the backend receives', () => {
       title: analysis.title,
       confidence: 0.92,
     });
-    // Under the app's language: the original, not the model's rewrite of it.
-    expect(answer.description).toEqual({
-      ar: RESIDENT_TEXT,
-      en: 'Big pothole in front of the school',
-      fr: 'Grand trou',
-    });
+    // Under the app's language, untouched. The other languages are the translation job's.
+    expect(answer.description).toEqual({ ar: RESIDENT_TEXT });
   });
 
   it('has no description when the resident wrote none, whatever the model returns', async () => {
@@ -168,7 +163,6 @@ describe('what the backend receives', () => {
     const partial = {
       ...analysis,
       title: { en: 'Pothole', ar: '  ', fr: '' },
-      description: { en: '', ar: '', fr: '' },
     };
     const answer = await engineWith(new FakeLlm([partial])).analyzeReport(report());
     expect(answer.title).toEqual({ en: 'Pothole' });

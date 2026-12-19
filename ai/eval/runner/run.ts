@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -10,7 +10,7 @@ import type { PhotoLoader } from '../../src/adapters/photo-loader.js';
 import { StubEngine } from '../../src/adapters/stub-engine.js';
 import { parseEnv } from '../../src/config/env.js';
 import { normalisePhoto } from '../../src/media/normalise-photo.js';
-import { ANALYZE_REPORT_VERSION } from '../../src/prompts/analyze-report.v1.js';
+import { ANALYZE_REPORT_VERSION } from '../../src/prompts/analyze-report.v2.js';
 import type { CivicEngine } from '../../src/ports/civic-engine.js';
 import { NO_PHOTO, runClassification, scoreClassification } from './classification.js';
 import { SPLITS, casesOf, loadDataset, type Split } from './dataset.js';
@@ -56,6 +56,7 @@ const TARGETS: Record<string, () => Target> = {
     const llm = new OpenRouterProvider({
       apiKey,
       model,
+      reasoningEffort: env.OPENROUTER_REASONING_EFFORT,
       budget: new DailyBudget(env.AI_DAILY_BUDGET_USD),
       log: (call) => {
         usage.inputTokens += call.inputTokens;
@@ -64,7 +65,11 @@ const TARGETS: Record<string, () => Target> = {
       },
     });
     return {
-      name: `openrouter-${model.replace(/[^a-z0-9.]+/gi, '-')}`,
+      name: [
+        'openrouter',
+        model.replace(/[^a-z0-9.]+/gi, '-'),
+        ...(env.OPENROUTER_REASONING_EFFORT ? [`effort-${env.OPENROUTER_REASONING_EFFORT}`] : []),
+      ].join('-'),
       model,
       promptVersion: ANALYZE_REPORT_VERSION,
       live: true,
@@ -123,6 +128,9 @@ const dataset = await loadDataset(join(AI_ROOT, values.dataset));
 const cases = casesOf(dataset, split);
 if (cases.length === 0) fail(`No cases in the ${split} split of ${values.dataset}`);
 
+// e.g. classification-photos-v1: part of the result's file name, so two datasets never collide.
+const datasetName = basename(values.dataset, '.jsonl');
+
 const estimate = target.estimateCostUsd(cases.length);
 console.log(`${cases.length} calls to ${target.name}; estimated cost $${estimate.toFixed(2)}`);
 if (target.live && !values.yes) {
@@ -149,7 +157,7 @@ const base = join(
   AI_ROOT,
   'eval',
   'results',
-  `${result.date}-${target.name}-${target.promptVersion}-${result.suite}-${split}`,
+  `${result.date}-${target.name}-${target.promptVersion}-${datasetName}-${split}`,
 );
 await mkdir(dirname(base), { recursive: true });
 await writeFile(`${base}.json`, `${JSON.stringify(result, null, 2)}\n`);

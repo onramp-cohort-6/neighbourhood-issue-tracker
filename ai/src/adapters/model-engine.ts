@@ -19,7 +19,7 @@ import {
   analysisSchema,
   analyzeReportUserText,
   type Analysis,
-} from '../prompts/analyze-report.v1.js';
+} from '../prompts/analyze-report.v2.js';
 import type { PhotoLoader } from './photo-loader.js';
 
 export interface ModelEngineOptions {
@@ -87,12 +87,11 @@ function toContract(analysis: Analysis, residentText: string, appLocale: string)
   const title = written(analysis.title, TITLE_MAX_LENGTH);
   if (Object.keys(title).length === 0) throw new ProviderError('bad_output', 'no title');
 
-  // The backend treats the text under the app's language as the resident's own words
-  // and the other languages as machine-written, so the original goes there untouched.
+  // The backend treats the text under the app's language as the resident's own words,
+  // so the original goes there untouched. The other languages are left to its
+  // translation job (/translate), which is not bound by the 20 s limit of this call.
   const ownLocale = isSupportedLocale(appLocale) ? appLocale : DEFAULT_LOCALE;
-  const description = residentText
-    ? { ...written(analysis.description, LOCALIZED_TEXT_MAX_LENGTH), [ownLocale]: residentText }
-    : null;
+  const description = residentText ? { [ownLocale]: residentText } : null;
 
   return {
     valid: analysis.valid,
