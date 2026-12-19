@@ -1,0 +1,94 @@
+import type { CaseResult, ClassificationScores } from './classification.js';
+import type { Split } from './dataset.js';
+
+export interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
+/** Everything needed to interpret a number later: what ran, on which data, when. */
+export interface EvalResult {
+  suite: 'classification';
+  date: string;
+  split: Split | 'all';
+  /** True when the test split was scored. Such a run must never guide prompt changes. */
+  includesTestSplit: boolean;
+  target: { name: string; model: string | null; promptVersion: string };
+  dataset: { file: string; sha256: string };
+  scores: ClassificationScores;
+  usage: Usage;
+  cases: CaseResult[];
+}
+
+const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+const ofTotal = (part: number, whole: number) =>
+  whole === 0 ? 'none' : `${part} of ${whole} (${percent(part / whole)})`;
+
+/** The readable summary written next to the JSON result. */
+export function toMarkdown(result: EvalResult): string {
+  const { scores, target, dataset, usage } = result;
+  const lines = [
+    `# Classification: ${target.name}, ${result.split} split, ${result.date}`,
+    '',
+    result.includesTestSplit
+      ? '**This run scored the test split.** Do not use it to change prompts or thresholds.'
+      : 'Tuning split: free to use while changing prompts.',
+    '',
+    `- Engine: ${target.name}; model: ${target.model ?? 'none'}; prompt: ${target.promptVersion}`,
+    `- Dataset: ${dataset.file} (sha256 ${dataset.sha256.slice(0, 12)})`,
+    `- Cases: ${scores.cases}; answered: ${scores.answered}; errors: ${scores.errors}; answers outside the contract: ${scores.schemaFailures}`,
+    '',
+    '## Quality',
+    '',
+    '| Measure | Result |',
+    '| ------- | ------ |',
+    `| Category macro-F1 | ${scores.category.macroF1.toFixed(3)} |`,
+    `| Category accuracy | ${percent(scores.category.accuracy)} |`,
+    `| Real issues kept as valid | ${ofTotal(scores.validity.keptAsValid, scores.validity.realIssues)} |`,
+    `| Non-issues caught | ${ofTotal(scores.validity.caughtAsInvalid, scores.validity.nonIssues)} |`,
+    `| Severity exact | ${ofTotal(scores.severity.exact, scores.severity.compared)} |`,
+    `| Severity within one level | ${ofTotal(scores.severity.withinOneLevel, scores.severity.compared)} |`,
+    `| Critical issues recognised | ${ofTotal(scores.severity.criticalCaught, scores.severity.criticalExpected)} |`,
+    '',
+    '## Per category',
+    '',
+    '| Category | Labelled | Predicted | Precision | Recall | F1 |',
+    '| -------- | -------- | --------- | --------- | ------ | -- |',
+    ...scores.category.perClass
+      .filter((score) => score.support > 0 || score.predicted > 0)
+      .map(
+        (score) =>
+          `| ${score.label} | ${score.support} | ${score.predicted} | ${score.precision.toFixed(2)} | ${score.recall.toFixed(2)} | ${score.f1.toFixed(2)} |`,
+      ),
+    '',
+    '## Confusions',
+    '',
+    ...confusions(scores),
+    '',
+    '## Speed and cost',
+    '',
+    `- Latency: P50 ${scores.latencyMs.p50 ?? '-'} ms, P95 ${scores.latencyMs.p95 ?? '-'} ms`,
+    `- Tokens: ${usage.inputTokens} in, ${usage.outputTokens} out`,
+    `- Cost: $${usage.costUsd.toFixed(4)} in total, $${(scores.cases === 0 ? 0 : usage.costUsd / scores.cases).toFixed(5)} per case`,
+    '',
+  ];
+  return lines.join('\n');
+}
+
+/** Only the wrong cells of the confusion matrix, largest first. */
+function confusions(scores: ClassificationScores): string[] {
+  const wrong: { expected: string; predicted: string; count: number }[] = [];
+  for (const [expected, row] of Object.entries(scores.category.confusion)) {
+    for (const [predicted, count] of Object.entries(row)) {
+      if (count > 0 && predicted !== expected) wrong.push({ expected, predicted, count });
+    }
+  }
+  if (wrong.length === 0) return ['None.'];
+  return wrong
+    .sort((a, b) => b.count - a.count)
+    .map(
+      ({ expected, predicted, count }) =>
+        `- ${expected} answered as ${predicted === 'none' ? 'nothing (no usable answer)' : predicted}: ${count}`,
+    );
+}
