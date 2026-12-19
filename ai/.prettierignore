@@ -5,3 +5,5 @@ pnpm-lock.yaml
 CLAUDE.md
 docs
 eval/results
+# data files: reformatting one would change the hash recorded with every result
+eval/datasets/*.json

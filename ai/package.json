@@ -12,13 +12,16 @@
     "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/main.js",
-    "lint": "oxlint src test eval",
+    "lint": "oxlint src test eval scripts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "eval": "tsx --env-file-if-exists=.env eval/runner/run.ts",
     "eval:images": "tsx eval/runner/fetch-images.ts",
+    "eval:injection": "tsx --env-file-if-exists=.env eval/runner/injection.ts",
+    "load": "tsx eval/runner/load.ts",
+    "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {

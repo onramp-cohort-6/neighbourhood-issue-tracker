@@ -1,0 +1,153 @@
+{
+  "suite": "routing",
+  "date": "2026-12-19",
+  "split": "tune",
+  "includesTestSplit": false,
+  "target": {
+    "name": "stub",
+    "model": null,
+    "promptVersion": "none"
+  },
+  "dataset": {
+    "file": "eval/datasets/routing-v1.jsonl",
+    "sha256": "91d808899663d606aa0c48867e877aab7e348af76200dbabaf154ebc5dd2d971"
+  },
+  "scores": {
+    "cases": 13,
+    "right": 4,
+    "accuracy": 0.3076923076923077,
+    "outcomes": {
+      "right": 4,
+      "wrong_team": 4,
+      "missed": 5,
+      "invented": 0,
+      "not_offered": 0,
+      "no_answer": 0
+    },
+    "decidedByRule": {
+      "cases": 1,
+      "right": 1
+    },
+    "needingJudgement": {
+      "cases": 12,
+      "right": 3,
+      "accuracy": 0.25
+    },
+    "latencyMs": {
+      "p50": 0,
+      "p95": 1
+    }
+  },
+  "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "costUsd": 0
+  },
+  "modelCalls": 0,
+  "cases": [
+    {
+      "id": "r01",
+      "decidedByRule": true,
+      "expected": "town_cleaning",
+      "outcome": "right",
+      "predicted": "town_cleaning",
+      "latencyMs": 1
+    },
+    {
+      "id": "r03",
+      "decidedByRule": false,
+      "expected": "town_parks",
+      "outcome": "missed",
+      "predicted": null,
+      "latencyMs": 0
+    },
+    {
+      "id": "r04",
+      "decidedByRule": false,
+      "expected": "town_police",
+      "outcome": "missed",
+      "predicted": null,
+      "latencyMs": 0
+    },
+    {
+      "id": "r07",
+      "decidedByRule": false,
+      "expected": null,
+      "outcome": "right",
+      "predicted": null,
+      "latencyMs": 0
+    },
+    {
+      "id": "r09",
+      "decidedByRule": false,
+      "expected": "town_cleaning",
+      "outcome": "missed",
+      "predicted": null,
+      "latencyMs": 0
+    },
+    {
+      "id": "r11",
+      "decidedByRule": false,
+      "expected": "ov_roads",
+      "outcome": "right",
+      "predicted": "ov_roads",
+      "latencyMs": 0
+    },
+    {
+      "id": "r12",
+      "decidedByRule": false,
+      "expected": "ov_emergency",
+      "outcome": "wrong_team",
+      "predicted": "ov_roads",
+      "latencyMs": 0
+    },
+    {
+      "id": "r15",
+      "decidedByRule": false,
+      "expected": "ov_emergency",
+      "outcome": "right",
+      "predicted": "ov_emergency",
+      "latencyMs": 0
+    },
+    {
+      "id": "r17",
+      "decidedByRule": false,
+      "expected": "ov_water",
+      "outcome": "wrong_team",
+      "predicted": "ov_emergency",
+      "latencyMs": 0
+    },
+    {
+      "id": "r19",
+      "decidedByRule": false,
+      "expected": "ov_signs",
+      "outcome": "wrong_team",
+      "predicted": "ov_lighting",
+      "latencyMs": 0
+    },
+    {
+      "id": "r21",
+      "decidedByRule": false,
+      "expected": "ov_sewer",
+      "outcome": "wrong_team",
+      "predicted": "ov_emergency",
+      "latencyMs": 0
+    },
+    {
+      "id": "r23",
+      "decidedByRule": false,
+      "expected": "sm_cleaning",
+      "outcome": "missed",
+      "predicted": null,
+      "latencyMs": 0
+    },
+    {
+      "id": "r25",
+      "decidedByRule": false,
+      "expected": "sm_maintenance",
+      "outcome": "missed",
+      "predicted": null,
+      "latencyMs": 0
+    }
+  ]
+}

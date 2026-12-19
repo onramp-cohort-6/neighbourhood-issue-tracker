@@ -1,3 +1,6 @@
+import { CachingLlm } from './adapters/caching-llm.js';
+import { CircuitBreakerLlm } from './adapters/circuit-breaker-llm.js';
+import { ConcurrencyLimit } from './adapters/concurrency-limit.js';
 import { DailyBudget } from './adapters/daily-budget.js';
 import { ModelEngine } from './adapters/model-engine.js';
 import { OpenRouterProvider } from './adapters/openrouter-provider.js';
@@ -6,10 +9,14 @@ import { StubEngine } from './adapters/stub-engine.js';
 import { buildApp } from './app.js';
 import { parseEnv, type Env } from './config/env.js';
 import type { CivicEngine } from './ports/civic-engine.js';
+import type { LlmProvider } from './ports/llm-provider.js';
 import { contractRoutes } from './routes/contract-routes.js';
 
 /** Open requests get this long to finish after a stop signal. */
 const SHUTDOWN_GRACE_MS = 10_000;
+/** Five failures in a row and the provider is left alone for half a minute. */
+const CIRCUIT_FAILURES_TO_OPEN = 5;
+const CIRCUIT_COOLDOWN_MS = 30_000;
 
 let env: Env;
 try {
@@ -20,27 +27,45 @@ try {
   process.exit(1);
 }
 
-const stub = new StubEngine();
+/**
+ * The model, wrapped from the inside out: the provider itself; a circuit breaker that
+ * stops calling it while it is down; and, outermost, the reuse of answers already
+ * given, which therefore still works during an outage.
+ */
+function modelProvider(): LlmProvider {
+  const provider = new OpenRouterProvider({
+    // parseEnv has checked that both are set for this provider.
+    apiKey: env.OPENROUTER_API_KEY as string,
+    model: env.OPENROUTER_MODEL as string,
+    reasoningEffort: env.OPENROUTER_REASONING_EFFORT,
+    budget: new DailyBudget(env.AI_DAILY_BUDGET_USD),
+    log: (call) => app.log.info(call, 'model call'),
+  });
+  const guarded = new CircuitBreakerLlm(provider, {
+    failuresToOpen: CIRCUIT_FAILURES_TO_OPEN,
+    cooldownMs: CIRCUIT_COOLDOWN_MS,
+    onChange: (state) => app.log.warn({ state }, 'model provider circuit'),
+  });
+  if (env.AI_CACHE_TTL_SECONDS === 0) return guarded;
+  return new CachingLlm(guarded, {
+    ttlMs: env.AI_CACHE_TTL_SECONDS * 1000,
+    onReuse: (entry) => app.log.info(entry, 'model answer reused'),
+  });
+}
+
 const engine: CivicEngine =
   env.AI_PROVIDER === 'stub'
-    ? stub
+    ? new StubEngine()
     : new ModelEngine({
-        llm: new OpenRouterProvider({
-          // parseEnv has checked that both are set for this provider.
-          apiKey: env.OPENROUTER_API_KEY as string,
-          model: env.OPENROUTER_MODEL as string,
-          reasoningEffort: env.OPENROUTER_REASONING_EFFORT,
-          budget: new DailyBudget(env.AI_DAILY_BUDGET_USD),
-          log: (call) => app.log.info(call, 'model call'),
-        }),
+        llm: modelProvider(),
         loadPhotos: httpPhotoLoader({
           allowedOrigins: env.PHOTO_ALLOWED_ORIGINS,
           maxBytes: env.PHOTO_MAX_BYTES,
           timeoutMs: env.PHOTO_FETCH_TIMEOUT_MS,
         }),
         deadlineMs: env.AI_REQUEST_DEADLINE_MS,
-        // Routing and translation keep the fixed rules until they get a model.
-        fallback: stub,
+        maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
+        limit: new ConcurrencyLimit(env.AI_MAX_CONCURRENT_REQUESTS),
       });
 
 const app = buildApp(env, { contractRoutes: contractRoutes(engine) });

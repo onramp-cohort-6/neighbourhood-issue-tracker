@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import Fastify, { LogController, type FastifyInstance, type FastifyPluginAsync } from 'fastify';
+import { BusyError } from './adapters/concurrency-limit.js';
 import type { Env } from './config/env.js';
 import { AppError, ERROR_STATUS, errorBody, type ErrorCode } from './http/errors.js';
 import { requireContractVersion, requireToken } from './http/guards.js';
@@ -83,6 +84,13 @@ export function buildApp(env: Env, options: AppOptions = {}): FastifyInstance {
       return reply
         .status(ERROR_STATUS[code])
         .send(errorBody(code, 'The model gave no usable answer', request.id, { kind: error.kind }));
+    }
+    if (error instanceof BusyError) {
+      request.log.warn('refused: too many requests at once');
+      return reply
+        .status(ERROR_STATUS.BUSY)
+        .header('Retry-After', '1')
+        .send(errorBody('BUSY', 'Too many requests at once', request.id));
     }
     const status = (error as { statusCode?: unknown }).statusCode;
     if (typeof status === 'number' && status >= 400 && status < 500) {

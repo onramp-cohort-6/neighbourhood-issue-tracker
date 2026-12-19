@@ -1,0 +1,48 @@
+# The AI service in a container, next to the backend's own infrastructure
+# (backend/docker-compose.yml runs PostgreSQL, Redis and the photo storage).
+#
+#   cp ai/.env.example ai/.env                        # once, then fill it in
+#   docker compose -f ai/docker-compose.yml up --build -d
+#   CIVIC_AI_TOKEN=<the token in ai/.env> node ai/scripts/smoke.mjs
+#
+# Then point the backend at it, in backend/.env:
+#   CIVIC_AI_URL=http://localhost:8000
+#   CIVIC_AI_TOKEN=<the same token>
+#
+# HOW THE CONTAINER REACHES THE API FOR PHOTOS
+# The worker sends photo links that start with the backend's PUBLIC_API_URL. In
+# development that is http://localhost:3000, and inside an ordinary container
+# "localhost" is the container itself, so the download would fail. This file therefore
+# uses the host's network: the service sees the same localhost as the API does.
+#   - Linux: works as is.
+#   - Docker Desktop (macOS, Windows): turn on "Enable host networking" in
+#     Settings > Resources > Network, or run the service without a container
+#     (`pnpm dev` in ai/), which needs no setting at all.
+# In production the API has a real address, PHOTO_ALLOWED_ORIGINS names it, and the
+# container runs on an ordinary network with port 8000 published instead.
+name: nit-ai
+
+services:
+  ai:
+    build:
+      context: ..
+      dockerfile: ai/Dockerfile
+    image: nit-ai:local
+    env_file: .env
+    environment:
+      NODE_ENV: production
+    network_mode: host
+    # The service writes nothing to disk; image libraries may use /tmp for large photos.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Twenty reports at once peaked at 281 MB in the load check (eval/results).
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 256
+    restart: unless-stopped
+    # The image's own HEALTHCHECK asks /health; `docker compose ps` shows the result.

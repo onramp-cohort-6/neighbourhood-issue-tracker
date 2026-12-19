@@ -21,12 +21,20 @@ import {
   type Analysis,
 } from '../prompts/analyze-report.v2.js';
 import {
+  MATCH_FIELD_ROLE_SYSTEM,
+  MATCH_FIELD_ROLE_VERSION,
+  matchFieldRoleUserText,
+  teamChoiceSchema,
+  teamLabels,
+} from '../prompts/match-field-role.v1.js';
+import {
   TRANSLATABLE,
   TRANSLATE_SYSTEM,
   TRANSLATE_VERSION,
   translateUserText,
   translationSchema,
 } from '../prompts/translate.v1.js';
+import type { ConcurrencyLimit } from './concurrency-limit.js';
 import type { PhotoLoader } from './photo-loader.js';
 
 export interface ModelEngineOptions {
@@ -34,46 +42,98 @@ export interface ModelEngineOptions {
   loadPhotos: PhotoLoader;
   /** One request's whole time budget, photo download included. */
   deadlineMs: number;
-  /** Answers the endpoints that do not have a model behind them yet. */
-  fallback: CivicEngine;
+  /**
+   * The most a model may write in one answer, its reasoning included. Too low and
+   * answers are cut off, which makes them useless; too high and a runaway answer costs.
+   */
+  maxOutputTokens: number;
+  /** How much model work may run at once; the rest waits its turn. */
+  limit: ConcurrencyLimit;
 }
 
-/** Room for the model's reasoning as well as the answer: a cut-off answer is useless. */
-const MAX_OUTPUT_TOKENS = 2000;
 const TITLE_MAX_LENGTH = 200;
+/**
+ * Work that has not started this long before its deadline is refused instead: the
+ * fastest answers measured take two to three seconds, so starting later only spends
+ * time and money on a call that will time out.
+ */
+const MIN_TIME_TO_ANSWER_MS = 3000;
+/** More teams than any municipality has; it bounds the prompt whatever is sent. */
+const MAX_TEAMS_OFFERED = 30;
 
 /**
  * Answers the contract with a vision model.
  *
- * The model decides what the photos show. Everything a model must not decide is
- * done here: which language the resident's own words are stored under, that those
- * words are kept exactly as written, the bounds of the confidence, and that a title
- * exists at all.
+ * The model decides what the photos show, how a text reads in another language and
+ * which of several teams fits. Everything a model must not decide is done here:
+ * which language the resident's own words are stored under, that those words are
+ * kept exactly as written, the bounds of the confidence, that a title exists at all,
+ * and that a team is one of those the municipality sent.
  */
 export class ModelEngine implements CivicEngine {
   constructor(private readonly options: ModelEngineOptions) {}
 
   async analyzeReport(request: AnalyzeReportRequest): Promise<AnalyzeReportResponse> {
+    // The clock starts when the request arrives: time spent waiting for a turn counts.
     const deadline = Date.now() + this.options.deadlineMs;
-    const photos = await this.options.loadPhotos(request.photoUrls);
     const text = (request.description ?? '').trim().slice(0, LOCALIZED_TEXT_MAX_LENGTH);
 
-    const { value } = await this.options.llm.generate({
-      task: 'analyze-report',
-      promptVersion: ANALYZE_REPORT_VERSION,
-      system: ANALYZE_REPORT_SYSTEM,
-      userText: analyzeReportUserText(text, photos.length),
-      images: photos,
-      schemaName: 'report_analysis',
-      schema: analysisSchema,
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
-      deadline,
+    // The photos are downloaded inside the turn: they are what takes the memory.
+    return this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, async () => {
+      const photos = await this.options.loadPhotos(request.photoUrls);
+      const { value } = await this.options.llm.generate({
+        task: 'analyze-report',
+        promptVersion: ANALYZE_REPORT_VERSION,
+        system: ANALYZE_REPORT_SYSTEM,
+        userText: analyzeReportUserText(text, photos.length),
+        images: photos,
+        schemaName: 'report_analysis',
+        schema: analysisSchema,
+        maxOutputTokens: this.options.maxOutputTokens,
+        deadline,
+      });
+      return toContract(value, text, request.locale);
     });
-    return toContract(value, text, request.locale);
   }
 
-  matchFieldRole(request: MatchFieldRoleRequest): Promise<MatchFieldRoleResponse> {
-    return this.options.fallback.matchFieldRole(request);
+  /**
+   * The municipality's own configuration decides first: when exactly one team lists
+   * the category, that is the answer and no model is asked. The model only chooses
+   * when several teams list it, or none does. Whatever it says, the answer is one of
+   * the teams that were sent, or no team.
+   */
+  async matchFieldRole({ issue, roles }: MatchFieldRoleRequest): Promise<MatchFieldRoleResponse> {
+    const listing = roles.filter((role) => role.categories.includes(issue.category));
+    const [first, second] = listing;
+    if (first && !second) return { fieldRoleId: first.id };
+    if (roles.length === 0) return { fieldRoleId: null };
+
+    // Several teams claim the category: the choice is between them. None does: any
+    // team may fit by its description, or none.
+    const offered = (first ? listing : roles).slice(0, MAX_TEAMS_OFFERED);
+    const deadline = Date.now() + this.options.deadlineMs;
+    try {
+      const { value } = await this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, () =>
+        this.options.llm.generate({
+          task: 'match-field-role',
+          promptVersion: MATCH_FIELD_ROLE_VERSION,
+          system: MATCH_FIELD_ROLE_SYSTEM,
+          userText: matchFieldRoleUserText(issue, offered),
+          schemaName: 'team_choice',
+          schema: teamChoiceSchema(offered.length),
+          maxOutputTokens: this.options.maxOutputTokens,
+          deadline,
+        }),
+      );
+      // A label that was not offered, or "none", finds nothing here.
+      const chosen = offered[teamLabels(offered.length).indexOf(value.team)];
+      return { fieldRoleId: chosen?.id ?? null };
+    } catch (error) {
+      // Without the model, a team that lists the category is still a correct
+      // destination by the municipality's own rules: the backend's stand-in does the same.
+      if (error instanceof ProviderError && first) return { fieldRoleId: first.id };
+      throw error;
+    }
   }
 
   async translate(request: TranslateRequest): Promise<TranslateResponse> {
@@ -81,16 +141,19 @@ export class ModelEngine implements CivicEngine {
     const text = request.text.trim().slice(0, LOCALIZED_TEXT_MAX_LENGTH);
     if (into.length === 0 || text === '') return { translations: {} };
 
-    const { value } = await this.options.llm.generate({
-      task: 'translate',
-      promptVersion: TRANSLATE_VERSION,
-      system: TRANSLATE_SYSTEM,
-      userText: translateUserText(text, request.from, into),
-      schemaName: 'translation',
-      schema: translationSchema,
-      maxOutputTokens: MAX_OUTPUT_TOKENS,
-      deadline: Date.now() + this.options.deadlineMs,
-    });
+    const deadline = Date.now() + this.options.deadlineMs;
+    const { value } = await this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, () =>
+      this.options.llm.generate({
+        task: 'translate',
+        promptVersion: TRANSLATE_VERSION,
+        system: TRANSLATE_SYSTEM,
+        userText: translateUserText(text, request.from, into),
+        schemaName: 'translation',
+        schema: translationSchema,
+        maxOutputTokens: this.options.maxOutputTokens,
+        deadline,
+      }),
+    );
 
     // Only what was asked for, never empty, and never the source handed back as a
     // translation: the backend would store that as if the text existed in that language.

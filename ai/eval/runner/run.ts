@@ -3,6 +3,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { ConcurrencyLimit } from '../../src/adapters/concurrency-limit.js';
 import { DailyBudget } from '../../src/adapters/daily-budget.js';
 import { ModelEngine } from '../../src/adapters/model-engine.js';
 import { OpenRouterProvider } from '../../src/adapters/openrouter-provider.js';
@@ -11,21 +12,48 @@ import { StubEngine } from '../../src/adapters/stub-engine.js';
 import { parseEnv } from '../../src/config/env.js';
 import { normalisePhoto } from '../../src/media/normalise-photo.js';
 import { ANALYZE_REPORT_VERSION } from '../../src/prompts/analyze-report.v2.js';
+import { MATCH_FIELD_ROLE_VERSION } from '../../src/prompts/match-field-role.v1.js';
 import type { CivicEngine } from '../../src/ports/civic-engine.js';
 import { NO_PHOTO, runClassification, scoreClassification } from './classification.js';
 import { SPLITS, casesOf, loadDataset, type Split } from './dataset.js';
 import { toMarkdown, type EvalResult, type Usage } from './report.js';
+import {
+  parseRoutingDataset,
+  routingMarkdown,
+  runRouting,
+  scoreRouting,
+  type RoutingResult,
+} from './routing.js';
 
 /**
  * RUNS AN EVALUATION SUITE
  *
- *   pnpm eval                              stub engine, tuning split, seed dataset
+ *   pnpm eval                              classification, stub engine, tuning split
+ *   pnpm eval --suite routing              which team gets an issue
+ *   pnpm eval --target openrouter          a live model (asks before spending)
  *   pnpm eval --split test                 the held-out split: final numbers only
  *   pnpm eval --dataset eval/datasets/x.jsonl
  *
  * Writes a JSON result and a readable summary to eval/results/. A run against a
  * live model costs money, so it prints an estimate and waits for "yes" (or --yes).
  */
+
+/** What differs between suites: the prompt being measured, the data, the cost of a call. */
+const SUITES = {
+  classification: {
+    promptVersion: ANALYZE_REPORT_VERSION,
+    dataset: join('eval', 'datasets', 'classification-seed.jsonl'),
+    // A report with photos cost about a third of a cent in the first live calls.
+    costPerCallUsd: 0.004,
+  },
+  routing: {
+    promptVersion: MATCH_FIELD_ROLE_VERSION,
+    dataset: join('eval', 'datasets', 'routing-v1.jsonl'),
+    // Text only, and a one-word answer.
+    costPerCallUsd: 0.001,
+  },
+} as const;
+type Suite = keyof typeof SUITES;
 
 interface Target {
   name: string;
@@ -34,31 +62,34 @@ interface Target {
   /** Calls a paid model over the network. */
   live: boolean;
   engine: CivicEngine;
-  estimateCostUsd(calls: number): number;
   usage(): Usage;
+  /** How many times a model was asked so far. */
+  modelCalls(): number;
 }
 
-const TARGETS: Record<string, () => Target> = {
+const TARGETS: Record<string, (suite: Suite) => Target> = {
   stub: () => ({
     name: 'stub',
     model: null,
     promptVersion: 'none',
     live: false,
     engine: new StubEngine(),
-    estimateCostUsd: () => 0,
     usage: () => ({ inputTokens: 0, outputTokens: 0, costUsd: 0 }),
+    modelCalls: () => 0,
   }),
-  openrouter: () => {
+  openrouter: (suite) => {
     const env = parseEnv();
     const { OPENROUTER_API_KEY: apiKey, OPENROUTER_MODEL: model } = env;
     if (!apiKey || !model) fail('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in ai/.env');
     const usage: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+    let calls = 0;
     const llm = new OpenRouterProvider({
       apiKey,
       model,
       reasoningEffort: env.OPENROUTER_REASONING_EFFORT,
       budget: new DailyBudget(env.AI_DAILY_BUDGET_USD),
       log: (call) => {
+        calls += 1;
         usage.inputTokens += call.inputTokens;
         usage.outputTokens += call.outputTokens;
         usage.costUsd += call.costUsd ?? 0;
@@ -71,17 +102,18 @@ const TARGETS: Record<string, () => Target> = {
         ...(env.OPENROUTER_REASONING_EFFORT ? [`effort-${env.OPENROUTER_REASONING_EFFORT}`] : []),
       ].join('-'),
       model,
-      promptVersion: ANALYZE_REPORT_VERSION,
+      promptVersion: SUITES[suite].promptVersion,
       live: true,
       engine: new ModelEngine({
         llm,
         loadPhotos: evalPhotoLoader,
         deadlineMs: env.AI_REQUEST_DEADLINE_MS,
-        fallback: new StubEngine(),
+        maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
+        // Cases are sent one at a time, so nothing ever waits.
+        limit: new ConcurrencyLimit(1),
       }),
-      // A report with photos cost about a tenth of a cent in the first live calls.
-      estimateCostUsd: (calls) => calls * 0.004,
       usage: () => usage,
+      modelCalls: () => calls,
     };
   },
 };
@@ -104,7 +136,10 @@ const { values } = parseArgs({
     suite: { type: 'string', default: 'classification' },
     target: { type: 'string', default: 'stub' },
     split: { type: 'string', default: 'tune' },
-    dataset: { type: 'string', default: join('eval', 'datasets', 'classification-seed.jsonl') },
+    /** Default: the suite's own dataset. */
+    dataset: { type: 'string' },
+    /** The routing suite's teams. */
+    teams: { type: 'string', default: join('eval', 'datasets', 'routing-teams-v1.json') },
     yes: { type: 'boolean', default: false },
   },
 });
@@ -114,8 +149,9 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-if (values.suite !== 'classification')
-  fail(`Unknown suite "${values.suite}". Known: classification`);
+if (!Object.hasOwn(SUITES, values.suite))
+  fail(`Unknown suite "${values.suite}". Known: ${Object.keys(SUITES).join(', ')}`);
+const suite = values.suite as Suite;
 const makeTarget = TARGETS[values.target];
 if (!makeTarget)
   fail(`Unknown target "${values.target}". Known: ${Object.keys(TARGETS).join(', ')}`);
@@ -123,54 +159,100 @@ const split = values.split as Split | 'all';
 if (split !== 'all' && !SPLITS.includes(split))
   fail(`Unknown split "${values.split}". Known: tune, test, all`);
 
-const target = makeTarget();
-const dataset = await loadDataset(join(AI_ROOT, values.dataset));
-const cases = casesOf(dataset, split);
-if (cases.length === 0) fail(`No cases in the ${split} split of ${values.dataset}`);
+const target = makeTarget(suite);
+const datasetFile = values.dataset ?? SUITES[suite].dataset;
+const date = new Date().toISOString().slice(0, 10);
+// The dataset's name (e.g. classification-photos-v1) is part of the result's file
+// name, so two datasets never overwrite each other.
+const base = join(
+  AI_ROOT,
+  'eval',
+  'results',
+  `${date}-${target.name}-${target.promptVersion}-${basename(datasetFile, '.jsonl')}-${split}`,
+);
+const described = {
+  date,
+  split,
+  includesTestSplit: split !== 'tune',
+  target: { name: target.name, model: target.model, promptVersion: target.promptVersion },
+};
 
-// e.g. classification-photos-v1: part of the result's file name, so two datasets never collide.
-const datasetName = basename(values.dataset, '.jsonl');
-
-const estimate = target.estimateCostUsd(cases.length);
-console.log(`${cases.length} calls to ${target.name}; estimated cost $${estimate.toFixed(2)}`);
-if (target.live && !values.yes) {
+/** Says what a run will cost at most and, for a live model, waits for a "yes". */
+async function confirm(calls: number): Promise<void> {
+  const estimate = target.live ? calls * SUITES[suite].costPerCallUsd : 0;
+  console.log(
+    `up to ${calls} calls to ${target.name}; estimated cost $${estimate.toFixed(2)} at most`,
+  );
+  if (!target.live || values.yes) return;
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   const answer = await prompt.question('This calls a paid model. Type "yes" to run: ');
   prompt.close();
   if (answer.trim().toLowerCase() !== 'yes') fail('Not run.');
 }
 
-const results = await runClassification(cases, target.engine);
-const result: EvalResult = {
-  suite: 'classification',
-  date: new Date().toISOString().slice(0, 10),
-  split,
-  includesTestSplit: split !== 'tune',
-  target: { name: target.name, model: target.model, promptVersion: target.promptVersion },
-  dataset: { file: values.dataset, sha256: dataset.sha256 },
-  scores: scoreClassification(results),
-  usage: target.usage(),
-  cases: results,
-};
+async function write(result: EvalResult | RoutingResult, markdown: string): Promise<void> {
+  await mkdir(dirname(base), { recursive: true });
+  await writeFile(`${base}.json`, `${JSON.stringify(result, null, 2)}\n`);
+  await writeFile(`${base}.md`, markdown);
+  console.log(`written: ${relative(AI_ROOT, base)}.json and .md`);
+}
 
-const base = join(
-  AI_ROOT,
-  'eval',
-  'results',
-  `${result.date}-${target.name}-${target.promptVersion}-${datasetName}-${split}`,
-);
-await mkdir(dirname(base), { recursive: true });
-await writeFile(`${base}.json`, `${JSON.stringify(result, null, 2)}\n`);
-await writeFile(`${base}.md`, toMarkdown(result));
+if (suite === 'routing') {
+  const dataset = parseRoutingDataset(
+    await readFile(join(AI_ROOT, datasetFile), 'utf8'),
+    await readFile(join(AI_ROOT, values.teams), 'utf8'),
+    datasetFile,
+  );
+  const cases = dataset.cases.filter((item) => split === 'all' || item.split === split);
+  if (cases.length === 0) fail(`No cases in the ${split} split of ${datasetFile}`);
+  // The other cases are settled by the teams' category lists and cost nothing.
+  await confirm(cases.filter((item) => !item.decidedByRule).length);
 
-const { scores } = result;
-console.log(
-  [
-    `category macro-F1 ${scores.category.macroF1.toFixed(3)}`,
-    `accuracy ${(scores.category.accuracy * 100).toFixed(1)}%`,
-    `real issues kept ${scores.validity.keptAsValid}/${scores.validity.realIssues}`,
-    `errors ${scores.errors}`,
-    `outside contract ${scores.schemaFailures}`,
-  ].join(' | '),
-);
-console.log(`written: ${relative(AI_ROOT, base)}.json and .md`);
+  const results = await runRouting(cases, target.engine);
+  const result: RoutingResult = {
+    suite,
+    ...described,
+    dataset: { file: datasetFile, sha256: dataset.sha256 },
+    scores: scoreRouting(results),
+    usage: target.usage(),
+    modelCalls: target.modelCalls(),
+    cases: results,
+  };
+  const { scores } = result;
+  console.log(
+    [
+      `right team ${scores.right}/${scores.cases}`,
+      `needing a judgement ${scores.needingJudgement.right}/${scores.needingJudgement.cases}`,
+      `wrong team ${scores.outcomes.wrong_team}`,
+      `no answer ${scores.outcomes.no_answer}`,
+      `model calls ${result.modelCalls}`,
+    ].join(' | '),
+  );
+  await write(result, routingMarkdown(result));
+} else {
+  const dataset = await loadDataset(join(AI_ROOT, datasetFile));
+  const cases = casesOf(dataset, split);
+  if (cases.length === 0) fail(`No cases in the ${split} split of ${datasetFile}`);
+  await confirm(cases.length);
+
+  const results = await runClassification(cases, target.engine);
+  const result: EvalResult = {
+    suite,
+    ...described,
+    dataset: { file: datasetFile, sha256: dataset.sha256 },
+    scores: scoreClassification(results),
+    usage: target.usage(),
+    cases: results,
+  };
+  const { scores } = result;
+  console.log(
+    [
+      `category macro-F1 ${scores.category.macroF1.toFixed(3)}`,
+      `accuracy ${(scores.category.accuracy * 100).toFixed(1)}%`,
+      `real issues kept ${scores.validity.keptAsValid}/${scores.validity.realIssues}`,
+      `errors ${scores.errors}`,
+      `outside contract ${scores.schemaFailures}`,
+    ].join(' | '),
+  );
+  await write(result, toMarkdown(result));
+}
