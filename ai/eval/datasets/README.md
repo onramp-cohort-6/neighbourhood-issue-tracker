@@ -16,6 +16,8 @@ incident in both splits.
 | `source`      | Where the case comes from                                                     |
 | `licence`     | The terms it may be used under                                                |
 
+How to choose or review a label: [LABELLING.md](LABELLING.md).
+
 ## Rules
 
 - An incident belongs to one split. Otherwise the test split contains places the prompts
