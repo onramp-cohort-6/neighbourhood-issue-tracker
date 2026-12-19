@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { ENV, type Env } from '../../src/config/env.js';
+import { PhotoStorage } from '../../src/infra/storage/photo-storage.js';
 
 /** The whole API with the production HTTP pipeline, on the docker-compose services. */
 export async function startApp(): Promise<INestApplication> {
@@ -41,4 +42,12 @@ export async function signIn(app: INestApplication, email: string) {
     refreshToken: string;
     staff: { id: string; role: string; municipalityId: string | null };
   };
+}
+
+/** Deletes, from the bucket, the photos behind signed links the API returned. */
+export async function removePhotos(app: INestApplication, urls: readonly string[]): Promise<void> {
+  const paths = urls.map((url) =>
+    new URL(url, 'http://api').pathname.replace(/^\/v1\/media\//, ''),
+  );
+  await app.get(PhotoStorage).remove(paths);
 }

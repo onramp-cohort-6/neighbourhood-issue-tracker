@@ -11,7 +11,7 @@ December 8 decisions win, and the code follows them:
 | Topic      | December 2 deck                          | December 8 decision (what we build)                                  |
 | ---------- | ---------------------------------------- | -------------------------------------------------------------------- |
 | Roles      | 5 roles incl. registered resident        | 4 roles: resident, field officer, municipality manager, master admin |
-| Photos     | S3-compatible storage, presigned uploads | Folders on the server, paths in the database                         |
+| Photos     | S3-compatible storage, presigned uploads | Folders on the server, paths in the database (since moved to S3)     |
 | Staff auth | Session cookies + 2FA                    | JWT (details to agree with Abdelhafiz)                               |
 | Limits     | 3 to 20 a day by trust score, 7 signals  | 10 reports a day per resident                                        |
 | Duplicates | Possible duplicates shown to staff       | Duplicate adds an upvote to the existing ticket                      |
@@ -119,6 +119,15 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
   A failing or slow AI never blocks a report.
 - Translation job: fills the languages nobody entered for issues and team names, marks them as
   machine-written, never overwrites a person's text, and retries missing languages hourly.
+
+## Done — `backend/s3-storage`
+
+- Photos moved from the server's disk to S3-compatible object storage: RustFS in
+  `docker-compose.yml` locally, any S3 provider in production (`S3_*` settings). Only object
+  keys are stored; photos are still served through the same signed `/v1/media` links, so the
+  API contract and the AI service's downloads are unchanged.
+- Uploads still go through the API (no presigned uploads), so photos are checked by content
+  before they are stored.
 
 ## Next, in order
 

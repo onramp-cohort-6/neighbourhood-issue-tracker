@@ -1,15 +1,15 @@
 import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
-import { eq, inArray, mainSchema, workspaceRoot, type MainDb } from '@nit/db';
+import { eq, inArray, mainSchema, type MainDb } from '@nit/db';
 import { QUEUES, REF_CODE_PATTERN, REPORT_PHOTO_MAX_BYTES } from '@nit/shared';
 import type { Queue } from 'bullmq';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { deviceKey } from '../src/common/auth/device-id.js';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
 import { MediaUrlSigner } from '../src/infra/storage/media-url-signer.js';
+import { PhotoStorage } from '../src/infra/storage/photo-storage.js';
+import { ReportsRepository } from '../src/modules/reports/reports.repository.js';
 import { startApp } from './support/app.js';
 
 const { report } = mainSchema;
@@ -36,11 +36,12 @@ describe('Report intake (e2e)', () => {
     // Nothing left behind for a worker to pick up later.
     const keys = devices.map(deviceKey);
     const created = await mainDb
-      .select({ id: report.id })
+      .select({ id: report.id, photos: report.photos })
       .from(report)
       .where(inArray(report.deviceKey, keys));
     const queue = app.get<Queue>(getQueueToken(QUEUES.reportProcessing));
     await Promise.all(created.map(({ id }) => queue.remove(id)));
+    await app.get(PhotoStorage).remove(created.flatMap(({ photos }) => photos.map((p) => p.path)));
     await mainDb.delete(report).where(inArray(report.deviceKey, keys));
     await app.close();
   });
@@ -84,8 +85,12 @@ describe('Report intake (e2e)', () => {
       status: 'received',
     });
     expect(stored?.photos.map((photo) => photo.contentType)).toEqual(['image/jpeg', 'image/png']);
+    // In the bucket, under the key kept in the database.
+    const storage = app.get(PhotoStorage);
     for (const photo of stored?.photos ?? []) {
-      expect(existsSync(join(workspaceRoot() as string, 'storage', photo.path))).toBe(true);
+      const object = await storage.open(photo.path);
+      expect(object?.bytes).toBe(photo.bytes);
+      object?.stream.destroy();
     }
 
     const queue = app.get<Queue>(getQueueToken(QUEUES.reportProcessing));
@@ -97,6 +102,24 @@ describe('Report intake (e2e)', () => {
       .set('X-Device-Id', deviceId)
       .expect(200);
     expect(quota.body.used).toBe(1);
+  });
+
+  it('removes the stored photos when the report cannot be saved', async () => {
+    const storage = app.get(PhotoStorage);
+    const save = vi.spyOn(storage, 'save');
+    const insert = vi
+      .spyOn(app.get(ReportsRepository), 'insert')
+      .mockRejectedValueOnce(new Error('database down'));
+    try {
+      await send(await newDevice(), INSIDE, [JPEG, PNG]).expect(500);
+
+      const saved = await Promise.all(save.mock.results.map((result) => result.value));
+      expect(saved).toHaveLength(2);
+      for (const photo of saved) expect(await storage.open(photo.path)).toBeNull();
+    } finally {
+      save.mockRestore();
+      insert.mockRestore();
+    }
   });
 
   it('puts a report outside every municipality straight into the unassigned pool', async () => {
@@ -212,5 +235,9 @@ describe('Report intake (e2e)', () => {
     const expired = signer.url(path, Date.now() - 2 * 3600_000);
     await request(http).get(expired).expect(404);
     await request(http).get(signer.url('reports/../../.env')).expect(404);
+    // Signed, but no such object in the bucket.
+    await request(http)
+      .get(signer.url(`reports/2026/01/med_${'0'.repeat(26)}.jpg`))
+      .expect(404);
   });
 });

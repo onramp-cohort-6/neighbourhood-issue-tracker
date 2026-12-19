@@ -59,7 +59,7 @@ visible to staff:** the device behind a report.
 | `staff`        | `account_id` from the main DB, role (`field_officer` or `municipality_manager`), field role                             |
 | `issue`        | Status, category, severity (codes, CHECKed), multilingual title and description, location, `version`                    |
 | `issue_report` | Every report behind an issue. `report_id` is the key, so one report can never count twice                               |
-| `issue_media`  | Photos: the resident's (`report`) and the proof of the fix (`resolution`); files on disk, paths here                    |
+| `issue_media`  | Photos: the resident's (`report`) and the proof of the fix (`resolution`); objects in the S3 bucket, keys here          |
 | `issue_event`  | Append-only history; it is also the audit trail. Never updated or deleted                                               |
 | `outbox`       | Changes waiting to be copied to the main DB. Pending rows have a partial index; published ones are deleted after 7 days |
 
