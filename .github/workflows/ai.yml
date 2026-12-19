@@ -5,9 +5,9 @@ name: AI CI
 on:
   push:
     branches: [main]
-    paths: ['ai/**', 'backend/packages/shared/**', '.github/workflows/ai.yml']
+    paths: ["ai/**", "backend/packages/shared/**", ".github/workflows/ai.yml"]
   pull_request:
-    paths: ['ai/**', 'backend/packages/shared/**', '.github/workflows/ai.yml']
+    paths: ["ai/**", "backend/packages/shared/**", ".github/workflows/ai.yml"]
 
 concurrency:
   group: ai-ci-${{ github.ref }}
@@ -52,13 +52,64 @@ jobs:
       - run: pnpm test
       - run: pnpm build
 
+  # Builds the image as a deployment would and checks that it runs: the Dockerfile is
+  # code too, and nothing else in CI would notice if it stopped building.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Not a secret: a throwaway value for a container that lives for this job only.
+      CIVIC_AI_TOKEN: ci-smoke-token-0123456789abcdef
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -f ai/Dockerfile -t nit-ai:ci .
+
+      # The stub provider: no key, no network, no cost. Started with the same
+      # restrictions as ai/docker-compose.yml.
+      - name: Start the container
+        run: >
+          docker run -d --name nit-ai -p 8000:8000
+          --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true
+          -e CIVIC_AI_TOKEN -e AI_PROVIDER=stub
+          nit-ai:ci
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ai/.nvmrc
+
+      - name: Smoke test
+        run: node ai/scripts/smoke.mjs
+
+      - name: It does not run as root
+        run: test "$(docker exec nit-ai id -u)" != "0"
+
+      - name: It carries no environment file and no tests
+        run: |
+          if docker exec nit-ai sh -c 'find /repo -name ".env*" -o -name "*.spec.*" | grep .'; then
+            echo "found files that must not be in the image"
+            exit 1
+          fi
+
+      - name: It stops cleanly when asked
+        run: |
+          docker stop --time 15 nit-ai
+          test "$(docker inspect -f '{{.State.ExitCode}}' nit-ai)" = "0"
+
+      - name: Container log
+        if: always()
+        run: docker logs nit-ai || true
+
   # The one check to require on main. It fails when any job above failed or was
   # cancelled; a skipped required check would otherwise count as passing.
   ai-ci-passed:
     if: always()
-    needs: [checks]
+    needs: [checks, container]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: All AI checks succeeded
-        run: test "${{ needs.checks.result }}" = "success"
+        run: |
+          test "${{ needs.checks.result }}" = "success"
+          test "${{ needs.container.result }}" = "success"

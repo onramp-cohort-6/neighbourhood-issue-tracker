@@ -1,0 +1,24 @@
+# What may enter the build of ai/Dockerfile. The build runs from the repository root,
+# so everything is refused first and only what the image is made from is let back in.
+# Nothing else can end up in a layer: no .env, no .git, no node_modules, no logs.
+*
+
+!ai/package.json
+!ai/pnpm-lock.yaml
+!ai/tsconfig.json
+!ai/tsconfig.build.json
+!ai/src
+
+!backend/package.json
+!backend/pnpm-lock.yaml
+!backend/pnpm-workspace.yaml
+!backend/tsconfig.base.json
+!backend/packages/shared
+
+# Inside what was let back in: installed and built files come from the build itself,
+# and tests are not part of the service.
+**/node_modules
+**/dist
+**/*.spec.ts
+**/.env*
+**/*.log
