@@ -3,6 +3,7 @@ import Fastify, { LogController, type FastifyInstance, type FastifyPluginAsync }
 import type { Env } from './config/env.js';
 import { AppError, errorBody } from './http/errors.js';
 import { requireContractVersion, requireToken } from './http/guards.js';
+import { PhotoError } from './media/photo-error.js';
 
 export interface AppOptions {
   /** The contract endpoints. Every route in here needs the token and the contract version. */
@@ -53,6 +54,15 @@ export function buildApp(env: Env, options: AppOptions = {}): FastifyInstance {
       return reply
         .status(error.status)
         .send(errorBody(error.code, error.message, request.id, error.details));
+    }
+    if (error instanceof PhotoError) {
+      // The reason is a code; the detail may name an internal address and stays in the log.
+      request.log.warn({ reason: error.reason }, 'photo unusable');
+      return reply.status(422).send(
+        errorBody('PHOTO_UNUSABLE', 'A photo could not be used', request.id, {
+          reason: error.reason,
+        }),
+      );
     }
     const status = (error as { statusCode?: unknown }).statusCode;
     if (typeof status === 'number' && status >= 400 && status < 500) {

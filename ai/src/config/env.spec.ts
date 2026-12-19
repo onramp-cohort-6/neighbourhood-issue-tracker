@@ -11,9 +11,29 @@ describe('parseEnv', () => {
       AI_PORT: 8000,
       CIVIC_AI_TOKEN: TOKEN,
       AI_PROVIDER: 'stub',
+      PHOTO_ALLOWED_ORIGINS: ['http://localhost:3000'],
+      PHOTO_MAX_BYTES: 8 * 1024 * 1024,
+      PHOTO_FETCH_TIMEOUT_MS: 5000,
       LOG_LEVEL: 'info',
     });
   });
+
+  it('reduces the allowed photo addresses to their origins', () => {
+    const env = parseEnv({
+      CIVIC_AI_TOKEN: TOKEN,
+      PHOTO_ALLOWED_ORIGINS: 'https://api.example.org/v1/media/, http://localhost:3000',
+    });
+    expect(env.PHOTO_ALLOWED_ORIGINS).toEqual(['https://api.example.org', 'http://localhost:3000']);
+  });
+
+  it.each([['api.example.org'], ['file:///etc'], ['https://ok.example, nonsense']])(
+    'refuses the photo address list %s and names the variable',
+    (list) => {
+      expect(() => parseEnv({ CIVIC_AI_TOKEN: TOKEN, PHOTO_ALLOWED_ORIGINS: list })).toThrow(
+        /PHOTO_ALLOWED_ORIGINS/,
+      );
+    },
+  );
 
   it('refuses a provider that does not exist and names the variable', () => {
     expect(() => parseEnv({ CIVIC_AI_TOKEN: TOKEN, AI_PROVIDER: 'magic' })).toThrow(/AI_PROVIDER/);
