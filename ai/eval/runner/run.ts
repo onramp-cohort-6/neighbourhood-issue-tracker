@@ -1,11 +1,18 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { DailyBudget } from '../../src/adapters/daily-budget.js';
+import { ModelEngine } from '../../src/adapters/model-engine.js';
+import { OpenRouterProvider } from '../../src/adapters/openrouter-provider.js';
+import type { PhotoLoader } from '../../src/adapters/photo-loader.js';
 import { StubEngine } from '../../src/adapters/stub-engine.js';
+import { parseEnv } from '../../src/config/env.js';
+import { normalisePhoto } from '../../src/media/normalise-photo.js';
+import { ANALYZE_REPORT_VERSION } from '../../src/prompts/analyze-report.v1.js';
 import type { CivicEngine } from '../../src/ports/civic-engine.js';
-import { runClassification, scoreClassification } from './classification.js';
+import { NO_PHOTO, runClassification, scoreClassification } from './classification.js';
 import { SPLITS, casesOf, loadDataset, type Split } from './dataset.js';
 import { toMarkdown, type EvalResult, type Usage } from './report.js';
 
@@ -41,6 +48,48 @@ const TARGETS: Record<string, () => Target> = {
     estimateCostUsd: () => 0,
     usage: () => ({ inputTokens: 0, outputTokens: 0, costUsd: 0 }),
   }),
+  openrouter: () => {
+    const env = parseEnv();
+    const { OPENROUTER_API_KEY: apiKey, OPENROUTER_MODEL: model } = env;
+    if (!apiKey || !model) fail('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in ai/.env');
+    const usage: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+    const llm = new OpenRouterProvider({
+      apiKey,
+      model,
+      budget: new DailyBudget(env.AI_DAILY_BUDGET_USD),
+      log: (call) => {
+        usage.inputTokens += call.inputTokens;
+        usage.outputTokens += call.outputTokens;
+        usage.costUsd += call.costUsd ?? 0;
+      },
+    });
+    return {
+      name: `openrouter-${model.replace(/[^a-z0-9.]+/gi, '-')}`,
+      model,
+      promptVersion: ANALYZE_REPORT_VERSION,
+      live: true,
+      engine: new ModelEngine({
+        llm,
+        loadPhotos: evalPhotoLoader,
+        deadlineMs: env.AI_REQUEST_DEADLINE_MS,
+        fallback: new StubEngine(),
+      }),
+      // A report with photos cost about a tenth of a cent in the first live calls.
+      estimateCostUsd: (calls) => calls * 0.004,
+      usage: () => usage,
+    };
+  },
+};
+
+/** Reads a case's picture from eval/images. A text-only case has none. */
+const evalPhotoLoader: PhotoLoader = async (paths) => {
+  const pictures = paths.filter((path) => path !== NO_PHOTO);
+  return Promise.all(
+    pictures.map(
+      async (path) =>
+        (await normalisePhoto(await readFile(join(AI_ROOT, 'eval', 'images', path)))).jpeg,
+    ),
+  );
 };
 
 const AI_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

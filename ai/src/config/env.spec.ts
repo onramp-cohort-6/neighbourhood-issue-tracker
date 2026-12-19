@@ -37,6 +37,22 @@ describe('parseEnv', () => {
     },
   );
 
+  it('refuses to start on the model without a key and a model name, and names both', () => {
+    const attempt = () => parseEnv({ CIVIC_AI_TOKEN: TOKEN, AI_PROVIDER: 'openrouter' });
+    expect(attempt).toThrow(/OPENROUTER_API_KEY/);
+    expect(attempt).toThrow(/OPENROUTER_MODEL/);
+  });
+
+  it('starts on the model once both are set', () => {
+    const env = parseEnv({
+      CIVIC_AI_TOKEN: TOKEN,
+      AI_PROVIDER: 'openrouter',
+      OPENROUTER_API_KEY: 'sk-or-0123456789abcdef0123',
+      OPENROUTER_MODEL: 'vendor/model-x',
+    });
+    expect(env.AI_PROVIDER).toBe('openrouter');
+  });
+
   it('refuses a provider that does not exist and names the variable', () => {
     expect(() => parseEnv({ CIVIC_AI_TOKEN: TOKEN, AI_PROVIDER: 'magic' })).toThrow(/AI_PROVIDER/);
   });

@@ -34,7 +34,7 @@ export interface CaseResult {
 }
 
 /** Text-only cases still need a photo link to satisfy the contract. Nothing fetches it yet. */
-const NO_PHOTO = 'eval://no-photo';
+export const NO_PHOTO = 'eval://no-photo';
 
 /**
  * Sends each case to the engine, one at a time, and keeps what it answered. An
