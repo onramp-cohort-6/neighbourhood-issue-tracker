@@ -31,7 +31,17 @@ jobs:
         with:
           node-version-file: ai/.nvmrc
           cache: pnpm
-          cache-dependency-path: ai/pnpm-lock.yaml
+          cache-dependency-path: |
+            ai/pnpm-lock.yaml
+            backend/pnpm-lock.yaml
+
+      # The service validates with the backend's own contract schemas: it links to
+      # backend/packages/shared, which has to be built before anything can import it.
+      - name: Build the contract package
+        working-directory: backend
+        run: |
+          pnpm install --frozen-lockfile --filter @nit/shared
+          pnpm --filter @nit/shared build
 
       - run: pnpm install --frozen-lockfile
 

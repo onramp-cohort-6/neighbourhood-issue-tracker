@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@nit/shared':
+        specifier: link:../backend/packages/shared
+        version: link:../backend/packages/shared
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
