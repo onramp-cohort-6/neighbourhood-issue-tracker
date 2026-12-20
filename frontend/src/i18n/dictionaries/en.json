@@ -1,0 +1,535 @@
+{
+  "meta": {
+    "title": "Baladi — Better neighborhoods, together",
+    "description": "Report neighborhood issues, support your neighbors, and follow municipal progress. A community-first issue tracker for Lebanon."
+  },
+  "common": {
+    "closeDialog": "Close dialog",
+    "dismissNotification": "Dismiss notification",
+    "language": "Language",
+    "openingWorkspace": "Opening your workspace...",
+    "back": "Back",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "optional": "(optional)"
+  },
+  "brand": {
+    "name": "baladi",
+    "tagline": "OUR NEIGHBORHOOD. BETTER."
+  },
+  "login": {
+    "eyebrow": "BETTER, TOGETHER",
+    "title": "Local action.\nShared progress.",
+    "text": "One place for neighbors, municipal teams, and the people helping every municipality move forward.",
+    "promise": "From one street to every municipality.",
+    "heading": "Sign in",
+    "staffIntro": "For municipal teams and platform administrators. Your municipality and role come from your account.",
+    "email": "Work email",
+    "password": "Password",
+    "showPassword": "Show",
+    "hidePassword": "Hide",
+    "submit": "Sign in",
+    "signingIn": "Signing in…",
+    "invalid": "Incorrect email or password. Please try again.",
+    "storageError": "Browser session storage is unavailable. Enable it to sign in.",
+    "demoTitle": "Demo accounts",
+    "demoHint": "Password for all demo accounts: {password}. Choose one to fill the form.",
+    "demoAccount": "{role} · {city}",
+    "demoMaster": "{role} · all municipalities",
+    "or": "or",
+    "residentTitle": "Residents don’t need an account",
+    "residentText": "Report an issue anonymously or follow progress in your neighborhood.",
+    "municipality": "Your municipality",
+    "continueResident": "Continue as a resident",
+    "disclaimer": "Demo only. Accounts and passwords are simulated in this browser; real authentication is not connected."
+  },
+  "role": {
+    "resident": "Resident",
+    "admin": "Municipal administrator",
+    "officer": "Field officer",
+    "viewer": "Viewer",
+    "master": "Master administrator"
+  },
+  "category": {
+    "roads": "Roads & sidewalks",
+    "waste": "Waste & cleanliness",
+    "lighting": "Street lighting",
+    "water": "Water & drainage",
+    "spaces": "Public spaces",
+    "violations": "Violations"
+  },
+  "status": {
+    "reported": "Reported",
+    "inProgress": "In progress",
+    "resolved": "Resolved"
+  },
+  "priority": {
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "municipality": {
+    "beirut": "Beirut",
+    "byblos": "Byblos",
+    "jounieh": "Jounieh",
+    "tripoli": "Tripoli",
+    "sidon": "Sidon"
+  },
+  "team": {
+    "unassigned": "Unassigned",
+    "roadMaintenance": "Road maintenance",
+    "sanitation": "Sanitation services",
+    "electrical": "Electrical services",
+    "water": "Water services",
+    "publicWorks": "Public works",
+    "inspection": "Municipal inspection"
+  },
+  "nav": {
+    "overview": "Overview",
+    "explore": "Explore issues",
+    "map": "Neighborhood map",
+    "mine": "My reports",
+    "supported": "Supported issues",
+    "municipal": "Municipal workspace",
+    "master": "Master dashboard"
+  },
+  "sidebar": {
+    "oversightScope": "OVERSIGHT SCOPE",
+    "assignedMunicipality": "ASSIGNED MUNICIPALITY",
+    "allMunicipalities": "All municipalities",
+    "municipalityCount": "{count} municipalities across Lebanon",
+    "teamWorkspace": "Municipal team workspace",
+    "yourMunicipality": "YOUR MUNICIPALITY",
+    "yourMunicipalityLabel": "Your municipality",
+    "sectionOversight": "MUNICIPAL OVERSIGHT",
+    "sectionOperations": "MUNICIPAL OPERATIONS",
+    "sectionNeighborhood": "YOUR NEIGHBORHOOD",
+    "mainNavigation": "Main navigation",
+    "togetherTitle": "Small actions.\nBetter neighborhoods.",
+    "togetherText": "Your report can make a real difference for everyone.",
+    "howItWorks": "How Baladi works",
+    "help": "Help & information",
+    "logout": "Log out",
+    "sessionAnonymous": "Anonymous resident"
+  },
+  "topbar": {
+    "oversight": "Municipal oversight",
+    "staffRoot": "{city}",
+    "residentRoot": "My neighborhood",
+    "inspection": "{city} inspection",
+    "openNavigation": "Open navigation",
+    "openUpdates": "Open updates and email preferences",
+    "preview": "Interactive preview",
+    "lebanon": "Lebanon"
+  },
+  "shell": {
+    "closeNavigation": "Close navigation",
+    "backToMaster": "Back to master dashboard",
+    "readOnlyInspection": "{city} · Read-only inspection",
+    "storageWarning": "Browser storage is full or unavailable. Changes will last only for this session."
+  },
+  "heading": {
+    "location": "{city}, LEBANON",
+    "report": "Report an issue",
+    "overview": {
+      "title": "Good neighborhoods start with us.",
+      "text": "Spot an issue. Share it. Help make your neighborhood a better place."
+    },
+    "explore": {
+      "title": "A little attention. A big difference.",
+      "text": "Discover what needs attention and what’s getting better around you."
+    },
+    "map": {
+      "title": "Your neighborhood, in perspective.",
+      "text": "Discover what needs attention and what’s getting better around you."
+    },
+    "mine": {
+      "title": "Your voice is making a difference.",
+      "text": "Follow the issues you’ve reported, from first photo to a lasting fix."
+    },
+    "supported": {
+      "title": "The changes you’re rooting for.",
+      "text": "Discover what needs attention and what’s getting better around you."
+    }
+  },
+  "overview": {
+    "bannerEyebrow": "A PHOTO TODAY. A BETTER TOMORROW.",
+    "bannerTitle": "You know your neighborhood.\nHelp us take care of it.",
+    "bannerText": "From a broken streetlight to a cleaner street,\nevery report is a step in the right direction.",
+    "seeHow": "See how it works",
+    "bannerTag": "No account. Just community.",
+    "statsLabel": "Neighborhood statistics",
+    "stats": {
+      "reported": {
+        "label": "Issues reported",
+        "caption": "Every report starts a change"
+      },
+      "inProgress": {
+        "label": "In progress",
+        "caption": "Getting the attention they need"
+      },
+      "resolved": {
+        "label": "Issues resolved",
+        "caption": "Making our streets a little better"
+      },
+      "support": {
+        "label": "Community support",
+        "caption": "Neighbors standing together"
+      }
+    },
+    "mapTitle": "Around your neighborhood",
+    "mapSubtitle": "Local issues. A shared picture.",
+    "exploreMap": "Explore map",
+    "activityTitle": "Little wins. Real progress.",
+    "activitySubtitle": "What’s happening in {city}",
+    "activity": {
+      "resolved": "One more issue, resolved.",
+      "inProgress": "A fix is on the way.",
+      "reported": "A neighbor spoke up."
+    },
+    "demoUpdate": "Demo update",
+    "activityEmpty": "No updates here yet. Start with a report.",
+    "communityFooter": "A better {city},\n{strong}",
+    "communityStrong": "built by all of us."
+  },
+  "browser": {
+    "overview": "On your neighbors’ radar",
+    "explore": "Explore your neighborhood",
+    "map": "Explore your neighborhood",
+    "mine": "Your reports",
+    "supported": "Your supported issues",
+    "overviewSubtitle": "See what matters to the people around you.",
+    "viewAll": "View all issues",
+    "cardView": "Card view",
+    "listView": "List view",
+    "mapDisclaimer": "Pins show where reporters marked each issue. Municipal boundaries are not shown."
+  },
+  "filters": {
+    "searchLabel": "Search issues",
+    "searchPlaceholder": "Search your neighborhood…",
+    "clearSearch": "Clear search",
+    "byCategory": "Filter by category",
+    "allCategories": "All categories",
+    "byStatus": "Filter by status",
+    "allStatuses": "All statuses",
+    "sortBy": "Sort by:",
+    "sortLabel": "Sort issues",
+    "sort": {
+      "recent": "Most recent",
+      "supported": "Most supported",
+      "priority": "Priority"
+    }
+  },
+  "empty": {
+    "noMatch": "No issues match these filters",
+    "mineTitle": "Your first report could change something",
+    "supportedTitle": "Show a little neighborhood support",
+    "freshStart": "A fresh start for {city}",
+    "mineText": "Reports you create in this browser will appear here. No account needed.",
+    "defaultText": "Try another municipality or filter, or report something that needs attention.",
+    "clearFilters": "Clear filters"
+  },
+  "issue": {
+    "view": "View {title}",
+    "removeSupport": "Remove support for {title}",
+    "supportAction": "Support {title}",
+    "supported": "Supported",
+    "support": "Support"
+  },
+  "table": {
+    "issue": "Issue",
+    "category": "Category",
+    "status": "Status",
+    "support": "Support",
+    "reported": "Reported",
+    "emptyTitle": "No reports in this queue",
+    "emptyText": "Try a different filter or municipality."
+  },
+  "map": {
+    "label": "Map of {city}"
+  },
+  "artwork": {
+    "alt": "Illustration of {category}",
+    "sample": "Sample illustration",
+    "noPhoto": "No photo added"
+  },
+  "photo": {
+    "error": {
+      "type": "Please choose a JPG, PNG, or WebP photo.",
+      "size": "Please choose a photo smaller than 8 MB.",
+      "read": "This photo could not be read. Please try another.",
+      "preview": "Photo preview is unavailable in this browser.",
+      "decode": "This image is damaged or unsupported."
+    }
+  },
+  "report": {
+    "title": "A better neighborhood starts with you",
+    "steps": {
+      "photo": "Photo (optional)",
+      "details": "Issue details",
+      "review": "Review & report",
+      "location": "Location"
+    },
+    "anonymous": "Anonymous by default",
+    "preparingPhoto": "Preparing photo…",
+    "reviewReport": "Review report",
+    "submit": "Submit report",
+    "photo": {
+      "intro": "A photo helps your municipality find and fix the issue faster, but it’s optional. You can add one now or continue without it.",
+      "alt": "Your issue photo",
+      "drop": "Drop your photo here",
+      "choose": "or click to choose a photo",
+      "limits": "JPG, PNG or WebP · Up to 8 MB",
+      "inputLabel": "Upload an issue photo",
+      "added": "Photo added. Click the preview to replace it.",
+      "privacyTitle": "Your voice matters. Your identity stays private.",
+      "privacyText": "No account needed. Avoid faces, license plates, or personal information in your photo.",
+      "continueWithout": "Continue without a photo",
+      "remove": "Remove photo"
+    },
+    "details": {
+      "title": "What needs attention?",
+      "titlePlaceholder": "e.g. Broken sidewalk near the bakery",
+      "category": "Category",
+      "more": "A little more detail",
+      "morePlaceholder": "Tell the municipal team what you noticed…"
+    },
+    "review": {
+      "photoAlt": "Photo to be included in your report",
+      "yourReport": "YOUR REPORT",
+      "similarTitle": "Already on your neighbors’ radar?",
+      "similarText": "These open reports share your category and municipality. This is a simple demo match, not AI duplicate detection.",
+      "supporters": "Supporters: {count}",
+      "supportInstead": "Support instead",
+      "differentIssue": "My report is about a different issue.",
+      "destination": "Selected municipality: {city}. Your report will be saved locally for this preview. It will not be sent to a municipal team.",
+      "pinned": "Marked on the map"
+    },
+    "errorTitle": "Please enter a title.",
+    "errorLocation": "Please enter a street or nearby landmark.",
+    "location": {
+      "intro": "Tell us where the issue is, not where you are. You can also mark the spot on the map.",
+      "municipality": "Municipality",
+      "street": "Street or nearest landmark",
+      "streetPlaceholder": "Street, neighborhood, or a nearby landmark",
+      "mapLabel": "Map. Select a spot or drag the pin to mark where the issue is.",
+      "mapHint": "Optional: tap the map or drag the pin to mark the spot. Zoom in for precision.",
+      "clearPin": "Remove pin",
+      "gps": {
+        "use": "Use my current location",
+        "locating": "Locating…",
+        "found": "We placed a draft pin at your device’s position ({coords}). That is where you are now, which may differ from where the issue is. Confirm it only if the issue is here, or move the pin.",
+        "confirm": "This is where the issue is",
+        "dismiss": "Dismiss",
+        "denied": "Location access was denied. You can enter the street and municipality yourself.",
+        "unavailable": "Your location is not available right now. You can enter the street and municipality yourself."
+      },
+      "pinCenter": "Place pin at the map center",
+      "pinLabel": "Issue location pin"
+    },
+    "errorConfirmPin": "Confirm your device location, or move the pin to where the issue is."
+  },
+  "detail": {
+    "title": "Report {id}",
+    "priority": "{priority} priority",
+    "supportThis": "Support this issue",
+    "getUpdates": "Get updates",
+    "timeline": "Every step toward better",
+    "resolutionTitle": "A change you can see",
+    "afterAlt": "After-photo supplied by municipal staff",
+    "demoResolution": "Illustrative demo resolution. No verified after-photo was supplied.",
+    "afterUploaded": "After-photo uploaded in this demo. AI verification is not connected.",
+    "afterPending": "Resolution evidence will appear here when uploaded by the municipal team.",
+    "privacy": "Reported anonymously · Local demo data",
+    "noDescription": "No further details were provided."
+  },
+  "review": {
+    "title": "Municipal review",
+    "status": "Status",
+    "priority": "Priority",
+    "team": "Assigned team",
+    "route": "Route to municipality",
+    "note": "Public progress update",
+    "notePlaceholder": "Let residents know what’s happening…",
+    "afterPhoto": "Resolution after-photo",
+    "afterPreview": "Resolution photo preview",
+    "errorAfterPhoto": "Add an after-photo before marking this issue resolved.",
+    "save": "Save report changes",
+    "saved": "Changes saved"
+  },
+  "merge": {
+    "title": "Duplicate review",
+    "text": "Compare reports before merging. The current report will be removed and its support added to the selected report.",
+    "keep": "Keep this report",
+    "select": "Select an existing report",
+    "confirm": "I reviewed both reports and they describe the same issue.",
+    "action": "Merge duplicate"
+  },
+  "update": {
+    "received": "Report received.",
+    "receivedForReview": "Report received and sent for municipal review.",
+    "awaitingReview": "Report received. Awaiting municipal review.",
+    "reviewed": "Report received and reviewed.",
+    "roadTeamScheduled": "Road maintenance team assigned. Repair work is being scheduled.",
+    "electricalChecking": "Electrical services are checking the affected lights.",
+    "cleanupDone": "Public works completed the cleanup and bench repair. Demo resolution record.",
+    "savedInBrowser": "Report saved in this browser. Municipal review will be available when the service is connected.",
+    "boardMove": "Status changed from {from} to {to} on the operations board.",
+    "reviewSaved": "Status: {status}. Assigned to {team}. Municipality: {municipality}.",
+    "reviewSavedUnassigned": "Status: {status}. Not yet assigned to a team. Municipality: {municipality}.",
+    "merged": "{id} merged after manual duplicate review."
+  },
+  "work": {
+    "openReport": "open report",
+    "awaitingTeam": "Awaiting team assignment",
+    "moveTo": "Move to",
+    "statusFor": "Status for {id}",
+    "updateWork": "Update work & add photos",
+    "viewReport": "View report",
+    "workspaceLabel": "{role} workspace",
+    "admin": {
+      "eyebrow": "{city} / OPERATIONS CENTER",
+      "title": "Every issue. A step forward.",
+      "text": "Triage reports, coordinate departments, and track every fix.",
+      "boardTitle": "Issue board",
+      "boardText": "Drag cards between columns or use Move to on any device. Resolving a report requires an after-photo."
+    },
+    "officer": {
+      "eyebrow": "{city} / FIELD WORK",
+      "title": "Your team’s work, in focus.",
+      "text": "Find your department’s jobs, share updates, and document completed repairs.",
+      "boardTitle": "Department task list",
+      "boardText": "Jobs are grouped by status, with high-priority reports first."
+    },
+    "viewer": {
+      "eyebrow": "{city} / PROGRESS MONITOR",
+      "title": "A clear view of local progress.",
+      "text": "Follow municipal activity and outcomes in a read-only workspace.",
+      "boardTitle": "Department overview",
+      "boardText": "Choose a department or open a report to read its progress history."
+    },
+    "metrics": {
+      "reported": "Ready for review",
+      "inProgress": "Work underway",
+      "resolved": "Closed reports",
+      "highPriority": "High priority",
+      "highPriorityCaption": "Open issues needing attention"
+    },
+    "department": "Department",
+    "allDepartments": "All departments",
+    "find": "Find a report",
+    "findPlaceholder": "Search title, location or ID",
+    "priority": "Priority",
+    "allPriorities": "All priorities",
+    "reportCount": "Reports: {count}",
+    "columnLabel": "{status} issues",
+    "emptyColumn": "No issues in “{status}”.\nReports in this stage will appear here.",
+    "emptyJobs": "No jobs in this stage.",
+    "emptyMatching": "No matching reports.",
+    "demoNote": "Demo workspace. Changes are saved in this browser; staff authentication and live municipal routing are not connected."
+  },
+  "master": {
+    "eyebrow": "MASTER ADMINISTRATOR / ALL MUNICIPALITIES",
+    "title": "A wider view. Better local outcomes.",
+    "text": "Compare municipal workloads and see where attention is needed.",
+    "scope": "{count} municipalities",
+    "metrics": {
+      "total": {
+        "label": "Total reports",
+        "caption": "Across all municipalities"
+      },
+      "open": {
+        "label": "Open workload",
+        "caption": "Reported and in progress"
+      },
+      "resolved": {
+        "label": "Resolved",
+        "caption": "Completed reports"
+      },
+      "rate": {
+        "label": "Resolution rate",
+        "caption": "Resolved / total reports"
+      }
+    },
+    "performanceTitle": "Municipality performance",
+    "performanceText": "All-time snapshot of reports currently assigned to each municipality. No reports means no rate, rather than 0% performance.",
+    "find": "Find a municipality",
+    "findPlaceholder": "Search municipalities",
+    "sortBy": "Sort by",
+    "sort": {
+      "workload": "Open workload",
+      "rate": "Resolution rate",
+      "name": "Municipality"
+    },
+    "tableCaption": "All-time municipality performance comparison",
+    "columns": {
+      "municipality": "Municipality",
+      "total": "Total",
+      "reported": "Reported",
+      "inProgress": "In progress",
+      "resolved": "Resolved",
+      "urgent": "High priority open",
+      "rate": "Resolution rate",
+      "details": "Details"
+    },
+    "noReports": "No reports",
+    "rateLabel": "{city} resolution rate",
+    "inspectLabel": "Inspect {city}",
+    "inspect": "Inspect",
+    "noMatch": "No municipalities match your search.",
+    "attentionTitle": "Needs attention",
+    "attentionText": "Open high-priority reports. Select a report to read its history and evidence.",
+    "municipality": "Municipality",
+    "urgentCount": "Urgent reports: {count}",
+    "noUrgent": "No open high-priority reports in this scope.",
+    "note": "Demo oversight uses reports saved in this browser. Resolution rates describe the current workload; response times and historical trends require timestamped production data."
+  },
+  "help": {
+    "title": "A better neighborhood, together",
+    "intro": "Baladi gives every resident a simple way to make their neighborhood heard.",
+    "steps": {
+      "snap": {
+        "title": "Spot it. Snap it.",
+        "text": "Add a clear photo and confirm the category, street, and municipality. No resident account is needed."
+      },
+      "voice": {
+        "title": "Find a shared voice.",
+        "text": "Check similar reports before submitting. Support an existing issue to show your municipality what matters."
+      },
+      "progress": {
+        "title": "Follow the progress.",
+        "text": "Track a report from review to repair, and see the after-photo when staff mark it resolved."
+      }
+    },
+    "previewTitle": "About this preview",
+    "previewText": "Reports, photos, votes, and email preferences are stored only in this browser. Clearing browser data removes them. No IP tracking, AI processing, email delivery, or municipal submission is active. The daily limit is a local demonstration, not an abuse-control system.",
+    "emergency": "This is not an emergency service. Use the appropriate local emergency service for immediate danger."
+  },
+  "updates": {
+    "title": "Stay in the neighborhood loop",
+    "heading": "A little progress in your inbox.",
+    "intro": "Choose a weekly digest for the reports you create and support. Your email won’t be shown on public reports.",
+    "email": "Email address",
+    "consent": "I’d like a weekly update on my reports and supported issues.",
+    "saved": "Preference saved",
+    "save": "Save weekly update preference",
+    "remove": "Remove my preference",
+    "notice": "This saves a preference in your browser. Email delivery is not connected yet."
+  },
+  "toast": {
+    "dailyLimit": "You have reached the demo limit of 10 reports today. You can still support existing reports.",
+    "reportSaved": "Report saved. Thank you for looking out for your neighborhood.",
+    "needAfterPhoto": "Open Municipal review, select Resolved, and add an after-photo to complete this issue.",
+    "moved": "{id} moved to {status}.",
+    "supportAdded": "Your support has been added to this report.",
+    "merged": "Duplicate merged into the selected report.",
+    "emailSaved": "Email preference saved locally. Demo mode does not send emails.",
+    "emailRemoved": "Weekly update preference removed."
+  },
+  "footer": {
+    "tagline": "Better, together.",
+    "made": "Made for our neighborhoods",
+    "lebanon": "Lebanon",
+    "privacy": "Privacy & how it works"
+  }
+}
