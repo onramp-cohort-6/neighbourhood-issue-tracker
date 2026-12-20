@@ -1,4 +1,5 @@
-# The whole backend on one server: database, Redis, photo storage, API and worker.
+# The whole backend on one server: database, Redis, photo storage, API, worker and the
+# AI service (ai/, built from the repository root).
 # See docs/deployment.md. Run from the backend/ folder:
 #
 #   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
@@ -109,6 +110,46 @@ services:
     depends_on:
       setup: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+      # Started first, but the worker never waits for it: when the AI service is down,
+      # reports are still routed and marked for review.
+      ai: { condition: service_started }
+    environment:
+      CIVIC_AI_URL: http://ai:8000
+      # The AI service downloads photos from the API inside this network, not through
+      # the public address. Must match PHOTO_ALLOWED_ORIGINS of the ai service.
+      CIVIC_AI_PHOTO_BASE_URL: http://api:3000
+    # A job may be waiting on the AI service (up to 20 s) when the worker is stopped.
+    stop_grace_period: 30s
+
+  # The AI service (ai/, owned by the AI team). Reachable only from this network.
+  # AI_PROVIDER=stub answers with fixed rules; openrouter uses a model (needs the key).
+  ai:
+    build:
+      context: ..
+      dockerfile: ai/Dockerfile
+    image: nit-ai
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      CIVIC_AI_TOKEN: ${CIVIC_AI_TOKEN:?set CIVIC_AI_TOKEN in .env.production}
+      AI_PROVIDER: ${AI_PROVIDER:-stub}
+      PHOTO_ALLOWED_ORIGINS: http://api:3000
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      OPENROUTER_REASONING_EFFORT: ${OPENROUTER_REASONING_EFFORT:-}
+      AI_DAILY_BUDGET_USD: ${AI_DAILY_BUDGET_USD:-2}
+      LOG_LEVEL: ${AI_LOG_LEVEL:-info}
+    # Same limits as ai/docker-compose.yml: the service writes nothing to disk.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 256
 
 volumes:
   pgdata:

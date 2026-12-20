@@ -91,6 +91,22 @@ describe('HttpCivicAI against a stand-in AI service', () => {
     });
   });
 
+  it('builds photo links on CIVIC_AI_PHOTO_BASE_URL when the AI service reaches the API inside the network', async () => {
+    const { port } = server.address() as AddressInfo;
+    const internal = new HttpCivicAI({
+      CIVIC_AI_URL: `http://127.0.0.1:${port}/v1`,
+      CIVIC_AI_TOKEN: 'ai-test-token',
+      MEDIA_URL_SECRET: SECRET,
+      PUBLIC_API_URL: 'https://api.example.test',
+      CIVIC_AI_PHOTO_BASE_URL: 'http://api:3000',
+    } as Env);
+    answer = { status: 500, body: {} };
+    await internal.analyzeReport(report);
+    const url = new URL(last?.body.photoUrls[0]);
+    expect(url.origin).toBe('http://api:3000');
+    expect(url.pathname).toBe('/v1/media/reports/2026/12/a.jpg');
+  });
+
   it('treats an error status or an answer outside the contract as a failure, never throws', async () => {
     answer = { status: 503, body: { error: 'busy' } };
     expect(await ai.analyzeReport(report)).toEqual({ ok: false, reason: 'status 503' });

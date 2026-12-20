@@ -115,10 +115,15 @@ Response: `{ "translations": { "ar": "حفرة كبيرة", "fr": "Grand nid-de-
 
 ## Testing your service against the backend
 
-1. Run the service, e.g. on `http://localhost:8000`.
-2. In `backend/.env` set `CIVIC_AI_URL=http://localhost:8000`, `CIVIC_AI_TOKEN` to any
-   value your service checks, and `PUBLIC_API_URL=http://localhost:3000`.
+1. Run the service from `ai/` (see `ai/.env.example`): `pnpm dev`, which listens on
+   `http://localhost:8000`. `AI_PROVIDER=stub` needs no model key.
+2. In `backend/.env` set `CIVIC_AI_URL=http://localhost:8000`, `CIVIC_AI_TOKEN` to the
+   same value as in `ai/.env` (16 characters or more), and
+   `PUBLIC_API_URL=http://localhost:3000`, which must be in the service's
+   `PHOTO_ALLOWED_ORIGINS`.
 3. Run `pnpm dev` in `backend/` and send a report from Swagger
    (`POST /v1/reports`). The worker log shows each call and any answer it rejected.
+
+In production both run from `docker-compose.prod.yml`; see `docs/deployment.md`.
 
 The contract version goes up only when a change would break an existing service.

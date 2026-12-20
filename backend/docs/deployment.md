@@ -61,8 +61,13 @@ Redis, RustFS, the setup step, the API and the worker. Only the API is published
 
    ```bash
    cp .env.production.example .env.production
-   openssl rand -base64 48   # run once per secret
+   openssl rand -hex 32   # run once per secret
+   openssl rand -hex 10   # S3_ACCESS_KEY_ID (20 characters)
+   openssl rand -hex 20   # S3_SECRET_ACCESS_KEY (40 characters)
    ```
+
+   Use hex, not base64: a base64 password can contain `/` or `+`, and a `/` makes
+   `MAIN_DATABASE_URL` invalid, so the API and worker refuse to start.
 
    The password in `MAIN_DATABASE_URL` must match `POSTGRES_PASSWORD`, and so must
    `TENANT_DB_PASSWORD` here, because every database is on the same server.
@@ -113,8 +118,15 @@ matter most:
   different from each other and from development. Keep them in the provider's secret
   store. Changing one has side effects, listed in the example file.
 - **`CORS_ORIGINS`**: the dashboard addresses, or browsers will refuse to call the API.
-- **`PUBLIC_API_URL`**: the public HTTPS address of the API. The AI service downloads
-  report photos from it.
+- **`PUBLIC_API_URL`**: the public HTTPS address of the API, used in the photo links the
+  API hands out.
+- **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set
+  `CIVIC_AI_TOKEN` (same `openssl rand -hex 32`) and `AI_PROVIDER`. With `stub` it answers
+  with fixed rules at no cost; with `openrouter` it also needs `OPENROUTER_API_KEY` and
+  `OPENROUTER_MODEL`, and spends at most `AI_DAILY_BUDGET_USD` a day. The worker reaches it
+  at `http://ai:8000`, and it downloads report photos from the API inside the network
+  (`http://api:3000`), so it needs no public address. When it is down or over budget,
+  reports are still routed, with a placeholder title, for staff to review.
 - **`STAFF_SETUP_URL`**: the dashboard page that opens invite and password-reset links.
 - **`NODE_ENV=production`**: the API then no longer creates the bucket by itself (the setup
   step does), and the email stand-in stops writing email contents, such as setup links, to
