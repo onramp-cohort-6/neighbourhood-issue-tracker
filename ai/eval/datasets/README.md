@@ -196,3 +196,19 @@ It counts how often the answer is "resolved" or "partly_resolved", the costly mi
 cannot show whether a real fix is recognised: those two verdicts are never right for these
 pairs. What is needed instead: photos of the same spot before and after a repair, some
 half-done, from the pilot.
+
+## The suggestions suite (`pnpm eval:suggestions`)
+
+Is the category suggested from the text alone (`POST /suggest-category`) the right one, and is
+it there in time for a form? It has no dataset of its own: it uses the text cases of
+`classification-seed.jsonl`. A case that is not a civic issue expects no suggestion.
+
+It counts three outcomes apart, because they cost differently: a wrong category (the form
+misleads the resident), nothing suggested where a category was expected (the form only helps
+less), and no answer. It also reports how many suggestions arrived within 2 s, the plan's
+target for a form.
+
+`pnpm eval:suggestions` runs the keyword rules, free. `--target openrouter --yes` runs the
+model of `ai/.env`. The same limits as for the seed set apply: 13 short texts in the tuning
+split, written for this project, each naming its problem plainly. Residents who type two
+words, or mix three languages, are not in it.

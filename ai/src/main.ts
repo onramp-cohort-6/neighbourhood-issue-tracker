@@ -2,6 +2,10 @@ import { CachingLlm } from './adapters/caching-llm.js';
 import { CircuitBreakerLlm } from './adapters/circuit-breaker-llm.js';
 import { ConcurrencyLimit } from './adapters/concurrency-limit.js';
 import { DailyBudget } from './adapters/daily-budget.js';
+import {
+  KeywordCategorySuggester,
+  ModelCategorySuggester,
+} from './adapters/category-suggesters.js';
 import { ModelDigestWriter } from './adapters/model-digest-writer.js';
 import { ModelDuplicateMatcher } from './adapters/model-duplicate-matcher.js';
 import {
@@ -126,6 +130,9 @@ const features: Features = {
     resolutions: model
       ? new ModelResolutionVerifier({ ...model, loadPhotos })
       : new NoModelResolutionVerifier(),
+  }),
+  ...(env.FEATURE_SUGGEST_CATEGORY && {
+    suggestions: model ? new ModelCategorySuggester(model) : new KeywordCategorySuggester(),
   }),
 };
 

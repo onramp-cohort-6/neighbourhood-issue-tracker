@@ -23,6 +23,7 @@ describe('parseEnv', () => {
       FEATURE_SUMMARIZE_DIGEST: false,
       FEATURE_MATCH_DUPLICATE: false,
       FEATURE_VERIFY_RESOLUTION: false,
+      FEATURE_SUGGEST_CATEGORY: false,
       LOG_LEVEL: 'info',
     });
   });
@@ -53,6 +54,7 @@ describe('parseEnv', () => {
       'FEATURE_SUMMARIZE_DIGEST',
       'FEATURE_MATCH_DUPLICATE',
       'FEATURE_VERIFY_RESOLUTION',
+      'FEATURE_SUGGEST_CATEGORY',
     ] as const;
     for (const on of switches) {
       const env = parseEnv({ CIVIC_AI_TOKEN: TOKEN, [on]: 'true' });

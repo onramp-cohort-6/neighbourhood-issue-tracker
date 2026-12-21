@@ -8,9 +8,14 @@ import {
   summarizeDigestResponseSchema,
 } from '../contract/summarize-digest.js';
 import {
+  suggestCategoryRequestSchema,
+  suggestCategoryResponseSchema,
+} from '../contract/suggest-category.js';
+import {
   verifyResolutionRequestSchema,
   verifyResolutionResponseSchema,
 } from '../contract/verify-resolution.js';
+import type { CategorySuggester } from '../ports/category-suggester.js';
 import type { DigestWriter } from '../ports/digest-writer.js';
 import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
 import type { ResolutionVerifier } from '../ports/resolution-verifier.js';
@@ -29,6 +34,7 @@ export const FEATURE_ENDPOINTS = {
   summarizeDigest: '/summarize-digest',
   matchDuplicate: '/match-duplicate',
   verifyResolution: '/verify-resolution',
+  suggestCategory: '/suggest-category',
 } as const;
 
 /** What is switched on. A feature that is missing here has no route. */
@@ -36,11 +42,12 @@ export interface Features {
   digest?: DigestWriter;
   duplicates?: DuplicateMatcher;
   resolutions?: ResolutionVerifier;
+  suggestions?: CategorySuggester;
 }
 
 export function featureRoutes(features: Features): FastifyPluginAsync {
   return async (scope) => {
-    const { digest, duplicates, resolutions } = features;
+    const { digest, duplicates, resolutions, suggestions } = features;
     if (digest) {
       contractRoute(
         scope,
@@ -66,6 +73,15 @@ export function featureRoutes(features: Features): FastifyPluginAsync {
         verifyResolutionRequestSchema,
         verifyResolutionResponseSchema,
         (request) => resolutions.verifyResolution(request),
+      );
+    }
+    if (suggestions) {
+      contractRoute(
+        scope,
+        FEATURE_ENDPOINTS.suggestCategory,
+        suggestCategoryRequestSchema,
+        suggestCategoryResponseSchema,
+        (request) => suggestions.suggestCategory(request),
       );
     }
   };
