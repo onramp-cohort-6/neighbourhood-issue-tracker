@@ -5,6 +5,7 @@ import { DailyBudget } from './adapters/daily-budget.js';
 import { ModelDigestWriter } from './adapters/model-digest-writer.js';
 import { ModelEngine } from './adapters/model-engine.js';
 import type { ModelWork } from './adapters/model-work.js';
+import { OpenRouterEmbedder } from './adapters/openrouter-embedder.js';
 import { OpenRouterProvider } from './adapters/openrouter-provider.js';
 import { httpPhotoLoader } from './adapters/photo-loader.js';
 import { StubEngine } from './adapters/stub-engine.js';
@@ -31,6 +32,9 @@ try {
   process.exit(1);
 }
 
+/** One spending limit for the day, whatever kind of model the money goes to. */
+const budget = new DailyBudget(env.AI_DAILY_BUDGET_USD);
+
 /**
  * The model, wrapped from the inside out: the provider itself; a circuit breaker that
  * stops calling it while it is down; and, outermost, the reuse of answers already
@@ -42,7 +46,7 @@ function modelProvider(): LlmProvider {
     apiKey: env.OPENROUTER_API_KEY as string,
     model: env.OPENROUTER_MODEL as string,
     reasoningEffort: env.OPENROUTER_REASONING_EFFORT,
-    budget: new DailyBudget(env.AI_DAILY_BUDGET_USD),
+    budget,
     log: (call) => app.log.info(call, 'model call'),
   });
   const guarded = new CircuitBreakerLlm(provider, {
@@ -75,6 +79,17 @@ const engine: CivicEngine = model
         allowedOrigins: env.PHOTO_ALLOWED_ORIGINS,
         maxBytes: env.PHOTO_MAX_BYTES,
         timeoutMs: env.PHOTO_FETCH_TIMEOUT_MS,
+      }),
+      ...(env.OPENROUTER_EMBEDDING_MODEL && {
+        embedder: new OpenRouterEmbedder({
+          apiKey: env.OPENROUTER_API_KEY as string,
+          model: env.OPENROUTER_EMBEDDING_MODEL,
+          dimensions: env.EMBEDDING_DIMENSIONS,
+          budget,
+          log: (call) => app.log.info(call, 'embedding call'),
+        }),
+        onEmbeddingSkipped: (reason) =>
+          app.log.warn({ reason }, 'analysis answered without a vector'),
       }),
     })
   : new StubEngine();

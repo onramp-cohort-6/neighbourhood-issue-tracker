@@ -14,6 +14,7 @@ describe('parseEnv', () => {
       PHOTO_ALLOWED_ORIGINS: ['http://localhost:3000'],
       PHOTO_MAX_BYTES: 8 * 1024 * 1024,
       PHOTO_FETCH_TIMEOUT_MS: 5000,
+      EMBEDDING_DIMENSIONS: 1024,
       AI_DAILY_BUDGET_USD: 2,
       AI_REQUEST_DEADLINE_MS: 17_000,
       AI_MAX_OUTPUT_TOKENS: 2000,
@@ -22,6 +23,15 @@ describe('parseEnv', () => {
       FEATURE_SUMMARIZE_DIGEST: false,
       LOG_LEVEL: 'info',
     });
+  });
+
+  it('takes an embedding model in the vendor/model form, and none by default', () => {
+    const model = (value?: string) =>
+      parseEnv({ CIVIC_AI_TOKEN: TOKEN, OPENROUTER_EMBEDDING_MODEL: value })
+        .OPENROUTER_EMBEDDING_MODEL;
+    expect(model()).toBeUndefined();
+    expect(model('baai/bge-m3')).toBe('baai/bge-m3');
+    expect(() => model('bge-m3')).toThrow(/OPENROUTER_EMBEDDING_MODEL/);
   });
 
   it('switches an endpoint beyond contract v1 on only for the word "true"', () => {
