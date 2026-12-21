@@ -25,6 +25,7 @@
     "eval:duplicate-photos": "tsx --env-file-if-exists=.env eval/runner/duplicate-photos.ts",
     "eval:resolution-photos": "tsx --env-file-if-exists=.env eval/runner/resolution-photos.ts",
     "eval:suggestions": "tsx --env-file-if-exists=.env eval/runner/suggestions-run.ts",
+    "eval:summary": "tsx eval/runner/summary-run.ts",
     "eval:injection": "tsx --env-file-if-exists=.env eval/runner/injection.ts",
     "load": "tsx eval/runner/load.ts",
     "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs",
