@@ -1,13 +1,11 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
-import { TenantDbProvider, eq, mainSchema, type MainDb } from '@nit/db';
+import { TenantDbProvider } from '@nit/db';
 import { QUEUES, indexSyncDeduplication, translationJobId, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
-import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
+import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
 import { TranslationService } from '../translation/translation.service.js';
-
-const { municipality } = mainSchema;
 
 /**
  * Fills missing languages (see TranslationService). One job per record; the hourly
@@ -17,7 +15,7 @@ const { municipality } = mainSchema;
 @Processor(QUEUES.translation, { concurrency: 2 })
 export class TranslationProcessor extends JobProcessor<typeof QUEUES.translation> {
   constructor(
-    @Inject(MAIN_DB) private readonly mainDb: MainDb,
+    @Inject(MunicipalitiesRepository) private readonly municipalities: MunicipalitiesRepository,
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(TranslationService) private readonly translation: TranslationService,
     @InjectQueue(QUEUES.translation) private readonly queue: Queue,
@@ -28,17 +26,10 @@ export class TranslationProcessor extends JobProcessor<typeof QUEUES.translation
 
   protected async handle(
     payload: JobPayload<typeof QUEUES.translation>,
-  ): Promise<{ translated: boolean } | { queued: number }> {
+  ): Promise<{ translated: boolean } | { queued: number; failedMunicipalities: string[] }> {
     if ('sweep' in payload) {
-      const active = await this.mainDb
-        .select({ id: municipality.id })
-        .from(municipality)
-        .where(eq(municipality.status, 'active'));
-      let queued = 0;
-      for (const { id: municipalityId } of active) {
-        const records = await this.translation.missing(
-          await this.tenants.forMunicipality(municipalityId),
-        );
+      const sweep = await this.municipalities.forEachActive(async (db, municipalityId) => {
+        const records = await this.translation.missing(db);
         await this.queue.addBulk(
           records.map((record) => ({
             name: 'translate',
@@ -46,9 +37,10 @@ export class TranslationProcessor extends JobProcessor<typeof QUEUES.translation
             opts: { deduplication: { id: translationJobId(municipalityId, record.id) } },
           })),
         );
-        queued += records.length;
-      }
-      return { queued };
+        return records.length;
+      });
+      const queued = sweep.results.reduce((sum, { value }) => sum + value, 0);
+      return { queued, failedMunicipalities: sweep.failed };
     }
 
     const db = await this.tenants.forMunicipality(payload.municipalityId, ['active', 'onboarding']);

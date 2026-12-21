@@ -184,8 +184,19 @@ export class IssuesRepository {
     );
   }
 
-  /** Counts for the dashboard, in one pass over the scoped issues. */
+  /**
+   * Counts for the dashboard. The four queries share one connection and one snapshot:
+   * run in parallel they took four of the municipality's five connections, so two
+   * dashboards opening at once filled the pool.
+   */
   async summary(db: MunicipalityDb, scope: IssueScope) {
+    return db.transaction((tx) => this.summaryIn(tx, scope), {
+      isolationLevel: 'repeatable read',
+      accessMode: 'read only',
+    });
+  }
+
+  private async summaryIn(db: MunicipalityDb, scope: IssueScope) {
     const where = scopeCondition(scope);
     const open = inArray(issue.status, OPEN_STATUSES);
     const [byStatus, byCategory, bySeverity, totals] = await Promise.all([

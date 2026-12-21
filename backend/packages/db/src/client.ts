@@ -17,8 +17,18 @@ export interface MainDbHandle {
   db: MainDb;
 }
 
+/**
+ * An idle connection can be closed from the server side (a restart, a dropped database,
+ * a network cut). pg then emits `error` on the pool, and with no listener that ends the
+ * process. The broken connection is already removed; the next query opens a new one.
+ */
+function survivesDroppedConnections(pool: Pool): Pool {
+  pool.on('error', () => undefined);
+  return pool;
+}
+
 export function createMainDb(connectionString: string, max = 10): MainDbHandle {
-  const pool = new Pool({ connectionString, max });
+  const pool = survivesDroppedConnections(new Pool({ connectionString, max }));
   return { pool, db: drizzle(pool, { schema: mainSchema }) };
 }
 
@@ -43,14 +53,16 @@ export function createMunicipalityDb(
   if (password === undefined) {
     throw new Error(`Secret "${ref.passwordSecret}" for database "${ref.database}" is not set`);
   }
-  const pool = new Pool({
-    host: ref.host,
-    port: ref.port,
-    database: ref.database,
-    user: ref.user,
-    password,
-    max: options.max ?? 5,
-    idleTimeoutMillis: options.idleTimeoutMillis ?? 30_000,
-  });
+  const pool = survivesDroppedConnections(
+    new Pool({
+      host: ref.host,
+      port: ref.port,
+      database: ref.database,
+      user: ref.user,
+      password,
+      max: options.max ?? 5,
+      idleTimeoutMillis: options.idleTimeoutMillis ?? 30_000,
+    }),
+  );
   return { pool, db: drizzle(pool, { schema: municipalitySchema }) };
 }

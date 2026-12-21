@@ -1,19 +1,11 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
-import {
-  TenantDbProvider,
-  eq,
-  mainSchema,
-  syncIssueIndex,
-  type MainDb,
-  type SyncResult,
-} from '@nit/db';
+import { TenantDbProvider, syncIssueIndex, type MainDb, type SyncResult } from '@nit/db';
 import { QUEUES, indexSyncDeduplication, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
-
-const { municipality } = mainSchema;
+import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
 
 /**
  * Copies issue changes from each municipality's outbox into the main DB's issue index
@@ -29,6 +21,7 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
   constructor(
     @Inject(MAIN_DB) private readonly mainDb: MainDb,
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
+    @Inject(MunicipalitiesRepository) private readonly municipalities: MunicipalitiesRepository,
     @InjectQueue(QUEUES.indexSync) private readonly queue: Queue,
   ) {
     super(QUEUES.indexSync);
@@ -38,12 +31,9 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
     payload: JobPayload<typeof QUEUES.indexSync>,
   ): Promise<SyncResult | { municipalities: number }> {
     if ('sweep' in payload) {
-      const active = await this.mainDb
-        .select({ id: municipality.id })
-        .from(municipality)
-        .where(eq(municipality.status, 'active'));
+      const active = await this.municipalities.activeIds();
       await this.queue.addBulk(
-        active.map(({ id }) => ({
+        active.map((id) => ({
           name: 'sync',
           data: { municipalityId: id },
           opts: { deduplication: indexSyncDeduplication(id) },

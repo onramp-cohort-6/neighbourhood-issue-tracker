@@ -1,22 +1,13 @@
 import { Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
-import {
-  TenantDbProvider,
-  and,
-  deletePublishedOutbox,
-  eq,
-  lt,
-  mainSchema,
-  or,
-  isNotNull,
-  type MainDb,
-} from '@nit/db';
+import { and, deletePublishedOutbox, isNotNull, lt, mainSchema, or, type MainDb } from '@nit/db';
 import { QUEUES, RETENTION_DAYS } from '@nit/shared';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { OrphanPhotosService } from '../media/orphan-photos.service.js';
+import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
 
-const { authSession, municipality } = mainSchema;
+const { authSession } = mainSchema;
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
@@ -25,23 +16,22 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
   constructor(
     @Inject(MAIN_DB) private readonly mainDb: MainDb,
-    @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
+    @Inject(MunicipalitiesRepository) private readonly municipalities: MunicipalitiesRepository,
     @Inject(OrphanPhotosService) private readonly orphanPhotos: OrphanPhotosService,
   ) {
     super(QUEUES.cleanup);
   }
 
-  protected async handle(): Promise<{ outboxRows: number; sessions: number; photos: number }> {
-    const active = await this.mainDb
-      .select({ id: municipality.id })
-      .from(municipality)
-      .where(eq(municipality.status, 'active'));
-
-    let outboxRows = 0;
-    for (const { id } of active) {
-      const tenantDb = await this.tenants.forMunicipality(id);
-      outboxRows += await deletePublishedOutbox(tenantDb, daysAgo(RETENTION_DAYS.outbox));
-    }
+  protected async handle(): Promise<{
+    outboxRows: number;
+    sessions: number;
+    photos: number;
+    failedMunicipalities: string[];
+  }> {
+    const outbox = await this.municipalities.forEachActive((db) =>
+      deletePublishedOutbox(db, daysAgo(RETENTION_DAYS.outbox)),
+    );
+    const outboxRows = outbox.results.reduce((sum, { value }) => sum + value, 0);
 
     const cutoff = daysAgo(RETENTION_DAYS.sessions);
     const sessions = await this.mainDb
@@ -53,6 +43,11 @@ export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
         ),
       );
     const photos = await this.orphanPhotos.sweep();
-    return { outboxRows, sessions: sessions.rowCount ?? 0, photos };
+    return {
+      outboxRows,
+      sessions: sessions.rowCount ?? 0,
+      photos,
+      failedMunicipalities: outbox.failed,
+    };
   }
 }

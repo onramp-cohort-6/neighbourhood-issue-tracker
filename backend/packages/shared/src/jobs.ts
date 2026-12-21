@@ -60,8 +60,9 @@ export const DEFAULT_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: 'exponential', delay: 5_000 },
   removeOnComplete: { age: 24 * 3600, count: 1_000 },
-  // Failed jobs stay for review: this is the dead-letter queue.
-  removeOnFail: false,
+  // Failed jobs stay for review (the dead-letter queue), but not forever: while a
+  // municipality's database is down, the 30 s sweep fails a job every time.
+  removeOnFail: { age: 14 * 24 * 3600, count: 5_000 },
 } as const;
 
 /** A report is given up on (left for a person to look at) after this many attempts. */
