@@ -123,3 +123,39 @@ What this set is not:
   French. The checks say the digest is safe to show, not that it is good.
 - **Small.** Five periods in a split show whether the checks work, not how often a model
   invents a number.
+
+## `duplicate-pairs-v1.jsonl`
+
+The duplicates suite (`pnpm eval:duplicates`): do two reports of one issue land close
+together when each is turned into a vector? Each case is a pair of reports as the service
+knows them after analysis.
+
+| Field  | Meaning                                                                          |
+| ------ | -------------------------------------------------------------------------------- |
+| `same` | `true`: both reports are about one physical issue. `false`: two different ones   |
+| `a`    | One report: `category`, `sceneDescription` (what the photos show), `description` |
+| `b`    | The other report, same fields                                                    |
+| `note` | What makes the pair easy or hard                                                 |
+
+Both sides are embedded exactly as the service embeds an issue. The suite reports the cosine
+similarity of each kind of pair, the area under the curve, the lowest threshold that is right
+at least 95% of the time, and the highest threshold that keeps every "same" pair.
+
+40 pairs, 20 in each split, half "same" and half "different" in each. The "same" pairs differ
+in wording, angle and language (Arabic, Arabizi, French, English), and in four of them the
+two analyses chose different categories. Most "different" pairs share a category, and a few
+share a landmark, so that shared words alone do not settle them: the baseline without a model
+scores 0.68 on the tuning split, where 0.5 is chance.
+
+What this set is not:
+
+- **Not made from photos.** The plan asked for 40 pairs of photos taken near each other. No
+  such pairs exist yet, so the scene descriptions were written by hand in the style the
+  vision model writes them. Real descriptions of two photos of one place will differ in ways
+  these do not.
+- **Not real.** Every report was written by an AI assistant for this suite, and so were the
+  labels.
+- **Small.** Ten "same" pairs in a split: one pair moves recall by ten points. It can show
+  that a model is useless, not which of two good models is better.
+- **Not about place or time.** Two reports of the same kind of problem on two streets can
+  read alike. Distance and age are what the duplicate check adds on top (AI-13).

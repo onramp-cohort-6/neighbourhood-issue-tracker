@@ -20,6 +20,7 @@
     "eval": "tsx --env-file-if-exists=.env eval/runner/run.ts",
     "eval:images": "tsx eval/runner/fetch-images.ts",
     "eval:calibration": "tsx eval/runner/calibration.ts",
+    "eval:duplicates": "tsx --env-file-if-exists=.env eval/runner/duplicates-run.ts",
     "eval:injection": "tsx --env-file-if-exists=.env eval/runner/injection.ts",
     "load": "tsx eval/runner/load.ts",
     "smoke": "node --env-file-if-exists=.env scripts/smoke.mjs",
