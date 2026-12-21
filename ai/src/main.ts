@@ -2,15 +2,19 @@ import { CachingLlm } from './adapters/caching-llm.js';
 import { CircuitBreakerLlm } from './adapters/circuit-breaker-llm.js';
 import { ConcurrencyLimit } from './adapters/concurrency-limit.js';
 import { DailyBudget } from './adapters/daily-budget.js';
+import { ModelDigestWriter } from './adapters/model-digest-writer.js';
 import { ModelEngine } from './adapters/model-engine.js';
+import type { ModelWork } from './adapters/model-work.js';
 import { OpenRouterProvider } from './adapters/openrouter-provider.js';
 import { httpPhotoLoader } from './adapters/photo-loader.js';
 import { StubEngine } from './adapters/stub-engine.js';
+import { TemplateDigestWriter } from './adapters/template-digest-writer.js';
 import { buildApp } from './app.js';
 import { parseEnv, type Env } from './config/env.js';
 import type { CivicEngine } from './ports/civic-engine.js';
 import type { LlmProvider } from './ports/llm-provider.js';
 import { contractRoutes } from './routes/contract-routes.js';
+import { featureRoutes, type Features } from './routes/feature-routes.js';
 
 /** Open requests get this long to finish after a stop signal. */
 const SHUTDOWN_GRACE_MS = 10_000;
@@ -53,22 +57,45 @@ function modelProvider(): LlmProvider {
   });
 }
 
-const engine: CivicEngine =
+/** One model, one budget and one limit on work at once, shared by everything that asks a model. */
+const model: ModelWork | null =
   env.AI_PROVIDER === 'stub'
-    ? new StubEngine()
-    : new ModelEngine({
+    ? null
+    : {
         llm: modelProvider(),
-        loadPhotos: httpPhotoLoader({
-          allowedOrigins: env.PHOTO_ALLOWED_ORIGINS,
-          maxBytes: env.PHOTO_MAX_BYTES,
-          timeoutMs: env.PHOTO_FETCH_TIMEOUT_MS,
-        }),
         deadlineMs: env.AI_REQUEST_DEADLINE_MS,
         maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
         limit: new ConcurrencyLimit(env.AI_MAX_CONCURRENT_REQUESTS),
-      });
+      };
 
-const app = buildApp(env, { contractRoutes: contractRoutes(engine) });
+const engine: CivicEngine = model
+  ? new ModelEngine({
+      ...model,
+      loadPhotos: httpPhotoLoader({
+        allowedOrigins: env.PHOTO_ALLOWED_ORIGINS,
+        maxBytes: env.PHOTO_MAX_BYTES,
+        timeoutMs: env.PHOTO_FETCH_TIMEOUT_MS,
+      }),
+    })
+  : new StubEngine();
+
+/** The endpoints beyond contract v1 that are switched on. */
+const features: Features = {
+  ...(env.FEATURE_SUMMARIZE_DIGEST && {
+    digest: model
+      ? new ModelDigestWriter({
+          ...model,
+          onUngrounded: (count) =>
+            app.log.warn({ count }, 'digest refused: it contains numbers that were not supplied'),
+        })
+      : new TemplateDigestWriter(),
+  }),
+};
+
+const app = buildApp(env, {
+  contractRoutes: contractRoutes(engine),
+  featureRoutes: featureRoutes(features),
+});
 
 async function shutdown(signal: string): Promise<void> {
   app.log.info({ signal }, 'stopping: no new requests, finishing the open ones');

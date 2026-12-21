@@ -10,6 +10,8 @@ import { ProviderError, type ProviderErrorKind } from './ports/llm-provider.js';
 export interface AppOptions {
   /** The contract endpoints. Every route in here needs the token and the contract version. */
   contractRoutes?: FastifyPluginAsync;
+  /** Endpoints beyond contract v1, each behind its own switch. Same token and version checks. */
+  featureRoutes?: FastifyPluginAsync;
   /** Where log lines go. Default: stdout. */
   logStream?: { write(line: string): void };
 }
@@ -109,6 +111,7 @@ export function buildApp(env: Env, options: AppOptions = {}): FastifyInstance {
     scope.addHook('onRequest', requireToken(env.CIVIC_AI_TOKEN));
     scope.addHook('onRequest', requireContractVersion);
     if (options.contractRoutes) await scope.register(options.contractRoutes);
+    if (options.featureRoutes) await scope.register(options.featureRoutes);
   });
 
   return app;

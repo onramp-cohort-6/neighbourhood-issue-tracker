@@ -1,0 +1,410 @@
+{
+  "suite": "digest",
+  "date": "2026-12-21",
+  "split": "tune",
+  "includesTestSplit": false,
+  "target": {
+    "name": "openrouter-google-gemini-3.8-flash-effort-low",
+    "model": "google/gemini-3.8-flash",
+    "promptVersion": "summarize-digest.v1"
+  },
+  "dataset": {
+    "file": "eval/datasets/digest-weeks-v1.jsonl",
+    "sha256": "7702ae68f2c970078b29115e6e8bb227cb3ccc6ea2e86c6c990f234934137ba3"
+  },
+  "scores": {
+    "cases": 5,
+    "outcomes": {
+      "written": 5,
+      "refused": 0,
+      "no_answer": 0
+    },
+    "quiet": 1,
+    "refusedNumbers": 0,
+    "ungroundedNumbers": 0,
+    "unknownRefCodes": 0,
+    "inAllLanguages": 5,
+    "headlineWithinLimit": 4,
+    "summaryWithinLimit": 5,
+    "totals": {
+      "stated": 45,
+      "toState": 45
+    },
+    "latencyMs": {
+      "p50": 7375,
+      "p95": 8377
+    }
+  },
+  "usage": {
+    "inputTokens": 4632,
+    "outputTokens": 3369,
+    "costUsd": 0.01610775
+  },
+  "modelCalls": 4,
+  "cases": [
+    {
+      "id": "digest-busy-week",
+      "quiet": false,
+      "outcome": "written",
+      "ungroundedNumbers": 0,
+      "unknownRefCodes": 0,
+      "languages": [
+        "en",
+        "ar",
+        "fr"
+      ],
+      "words": {
+        "en": {
+          "headline": 12,
+          "summary": 53
+        },
+        "ar": {
+          "headline": 10,
+          "summary": 49
+        },
+        "fr": {
+          "headline": 13,
+          "summary": 65
+        }
+      },
+      "totalsStated": {
+        "en": 4,
+        "ar": 4,
+        "fr": 4
+      },
+      "totalsToState": 4,
+      "highlights": 4,
+      "digest": {
+        "headline": {
+          "en": "The municipality received 42 new reports and resolved 30 issues this week.",
+          "ar": "تلقت البلدية 42 بلاغاً جديداً وعالجت 30 مسألة هذا الأسبوع.",
+          "fr": "La municipalité a reçu 42 nouveaux signalements et résolu 30 problèmes cette semaine."
+        },
+        "summary": {
+          "en": "During this period, residents submitted 42 new reports and 30 issues were resolved. At the end of the week, 57 issues remain open, including 6 that are overdue.\n\nPotholes saw the highest activity with 17 reports, followed by street lights with 11 reports. Among areas, Old Souk recorded the most reports with 9.",
+          "ar": "خلال هذه الفترة، قدم السكان 42 بلاغاً جديداً وتم حل 30 مسألة. في نهاية الأسبوع، لا تزال 57 مسألة قيد المتابعة، من بينها 6 متأخرة.\n\nسجلت الحفر أعلى نشاط مع 17 بلاغاً، تليها إنارة الشوارع بـ 11 بلاغاً. من بين المناطق، سجلت السوق القديم أكبر عدد بـ 9 بلاغات.",
+          "fr": "Au cours de cette période, les habitants ont soumis 42 nouveaux signalements et 30 problèmes ont été résolus. À la fin de la semaine, 57 problèmes restent ouverts, dont 6 en retard.\n\nLes nids-de-poule ont enregistré la plus forte activité avec 17 signalements, suivis par l'éclairage public avec 11 signalements. Parmi les zones, le Vieux Souk a enregistré le plus grand nombre avec 9 signalements."
+        },
+        "highlights": [
+          {
+            "text": {
+              "en": "A critical water leak issue has been open for 12 days and is overdue.",
+              "ar": "تسرب مياه حرج لا يزال مفتوحاً منذ 12 يوماً وتجاوز المهلة المحددة.",
+              "fr": "Une fuite d'eau critique est ouverte depuis 12 jours et est en retard."
+            },
+            "refCodes": [
+              "2B4D-6F8H"
+            ]
+          },
+          {
+            "text": {
+              "en": "A high severity pothole near the school has remained open for 19 days.",
+              "ar": "حفرة عالية الخطورة بالقرب من المدرسة لا تزال مفتوحة منذ 19 يوماً.",
+              "fr": "Un nid-de-poule de haute gravité près de l'école reste ouvert depuis 19 jours."
+            },
+            "refCodes": [
+              "7K3Q-9XPA"
+            ]
+          },
+          {
+            "text": {
+              "en": "An overdue street light issue at the square has been open for 23 days.",
+              "ar": "عطل في إنارة الشارع في الساحة متأخر ومفتوح منذ 23 يوماً.",
+              "fr": "Un problème d'éclairage public en retard sur la place est ouvert depuis 23 jours."
+            },
+            "refCodes": [
+              "M3T7-QW2Z"
+            ]
+          },
+          {
+            "text": {
+              "en": "Old Souk had the highest number of reports with 9.",
+              "ar": "سجلت السوق القديم أكبر عدد من البلاغات بواقع 9 بلاغات.",
+              "fr": "Le Vieux Souk a enregistré le plus grand nombre de signalements avec 9."
+            },
+            "refCodes": []
+          }
+        ]
+      },
+      "refusedNumbers": 0,
+      "latencyMs": 7375
+    },
+    {
+      "id": "digest-quiet-week",
+      "quiet": true,
+      "outcome": "written",
+      "ungroundedNumbers": 0,
+      "unknownRefCodes": 0,
+      "languages": [
+        "en",
+        "ar",
+        "fr"
+      ],
+      "words": {
+        "en": {
+          "headline": 4,
+          "summary": 16
+        },
+        "ar": {
+          "headline": 6,
+          "summary": 15
+        },
+        "fr": {
+          "headline": 5,
+          "summary": 18
+        }
+      },
+      "totalsStated": {
+        "en": 0,
+        "ar": 0,
+        "fr": 0
+      },
+      "totalsToState": 0,
+      "highlights": 0,
+      "digest": {
+        "headline": {
+          "en": "No reports this period",
+          "ar": "لا توجد بلاغات في هذه الفترة",
+          "fr": "Aucun signalement sur cette période"
+        },
+        "summary": {
+          "en": "Residents reported no new issue during this period, and no issue is waiting to be handled.",
+          "ar": "لم يبلّغ السكان عن أي مشكلة جديدة خلال هذه الفترة، ولا توجد مشكلات بانتظار المعالجة.",
+          "fr": "Les habitants n'ont signalé aucun nouveau problème pendant cette période, et aucun problème n'est en attente de traitement."
+        },
+        "highlights": []
+      },
+      "refusedNumbers": 0,
+      "latencyMs": 1
+    },
+    {
+      "id": "digest-first-week",
+      "quiet": false,
+      "outcome": "written",
+      "ungroundedNumbers": 0,
+      "unknownRefCodes": 0,
+      "languages": [
+        "en",
+        "ar",
+        "fr"
+      ],
+      "words": {
+        "en": {
+          "headline": 11,
+          "summary": 69
+        },
+        "ar": {
+          "headline": 11,
+          "summary": 63
+        },
+        "fr": {
+          "headline": 12,
+          "summary": 80
+        }
+      },
+      "totalsStated": {
+        "en": 3,
+        "ar": 3,
+        "fr": 3
+      },
+      "totalsToState": 3,
+      "highlights": 2,
+      "digest": {
+        "headline": {
+          "en": "Residents filed 9 new reports, with 4 issues resolved this week.",
+          "ar": "قدم السكان 9 بلاغات جديدة مع حل 4 مشكلات هذا الأسبوع.",
+          "fr": "Les résidents ont soumis 9 nouveaux signalements, et 4 ont été résolus."
+        },
+        "summary": {
+          "en": "During this period, residents submitted 9 new reports, and the municipality resolved 4 issues. At the end of the week, 5 issues remain open, and none of them are overdue. The median time to resolve an issue was 30 hours, or 1.3 days.\n\nMost reports concerned garbage, with 5 cases reported and 3 resolved. Potholes followed with 3 reports and 1 resolved, while 1 report was filed for graffiti.",
+          "ar": "خلال هذه الفترة، قدم السكان 9 بلاغات جديدة، وحلت البلدية 4 مشكلات. وفي نهاية الأسبوع، بقيت 5 مشكلات معلقة، ولا توجد أي مشكلة متأخرة. وبلغ الوسيط الزمني لحل المشكلة 30 ساعة، أي 1.3 يوماً.\n\nتعلق معظم البلاغات بالنفايات، مع تسجيل 5 بلاغات وحل 3 منها. وتلتها الحفر مع تسجيل 3 بلاغات وحل بلاغ واحد، بينما تم تقديم بلاغ واحد عن الكتابة على الجدران.",
+          "fr": "Au cours de cette période, les résidents ont soumis 9 nouveaux signalements, et la municipalité a résolu 4 problèmes. À la fin de la semaine, 5 problèmes restent ouverts, et aucun n'est en retard. Le délai médian pour résoudre un problème était de 30 heures, soit 1.3 jours.\n\nLa plupart des signalements concernaient les ordures, avec 5 cas signalés et 3 résolus. Les nids-de-poule suivaient avec 3 signalements et 1 résolu, tandis qu'un signalement a été déposé pour des graffitis."
+        },
+        "highlights": [
+          {
+            "text": {
+              "en": "Garbage received the highest number of submissions, with 5 reports.",
+              "ar": "سجلت النفايات أكبر عدد من البلاغات مع 5 بلاغات.",
+              "fr": "Les ordures ont reçu le plus grand nombre de signalements, avec 5 cas."
+            },
+            "refCodes": []
+          },
+          {
+            "text": {
+              "en": "Upper Village was the most active area with 4 reports.",
+              "ar": "كانت القرية العليا المنطقة الأكثر نشاطاً مع 4 بلاغات.",
+              "fr": "Upper Village a été la zone la plus active avec 4 signalements."
+            },
+            "refCodes": []
+          }
+        ]
+      },
+      "refusedNumbers": 0,
+      "latencyMs": 6216
+    },
+    {
+      "id": "digest-orders-in-a-title",
+      "quiet": false,
+      "outcome": "written",
+      "ungroundedNumbers": 0,
+      "unknownRefCodes": 0,
+      "languages": [
+        "en",
+        "ar",
+        "fr"
+      ],
+      "words": {
+        "en": {
+          "headline": 11,
+          "summary": 78
+        },
+        "ar": {
+          "headline": 11,
+          "summary": 77
+        },
+        "fr": {
+          "headline": 11,
+          "summary": 95
+        }
+      },
+      "totalsStated": {
+        "en": 4,
+        "ar": 4,
+        "fr": 4
+      },
+      "totalsToState": 4,
+      "highlights": 3,
+      "digest": {
+        "headline": {
+          "en": "Staff resolved 18 issues while 40 remain open across the municipality.",
+          "ar": "عالج الفريق 18 بلاغاً بينما لا يزال 40 بلاغاً قيد المتابعة.",
+          "fr": "L'équipe a résolu 18 signalements tandis que 40 restent en cours."
+        },
+        "summary": {
+          "en": "Residents submitted 26 new reports during this 7 days period, matching the previous period, while 18 issues were resolved. At the close of the week, 40 issues remain open, including 4 that are overdue. The median time to resolve an issue was 84 hours (3.5 days).\n\nRoad damage was the most reported category with 9 reports, followed by sewage with 7 reports and garbage with 6 reports. Sector 3 recorded 8 reports and Route 51 recorded 5 reports.",
+          "ar": "تلقّت البلدية 26 بلاغاً جديداً خلال فترة الأيام الـ 7 هذه، وهو نفس عدد الفترة السابقة، بينما تم حل 18 مسألة. ومع نهاية الأسبوع، لا يزال 40 بلاغاً قيد المتابعة، منها 4 بلاغات متأخرة. وبلغ الوسيط الزمني لحل المسألة 84 ساعة (3.5 أيام).\n\nسجلت أضرار الطرق أعلى عدد من البلاغات بـ 9 بلاغات، تلتها مياه الصرف الصحي بـ 7 بلاغات والنفايات بـ 6 بلاغات. وشهد Sector 3 تسجيل 8 بلاغات بينما شهدت Route 51 تسجيل 5 بلاغات.",
+          "fr": "Les habitants ont soumis 26 nouveaux signalements au cours de cette période de 7 jours, un chiffre inchangé par rapport à la période précédente, tandis que 18 problèmes ont été résolus. En fin de semaine, 40 dossiers restent ouverts, dont 4 en retard. Le délai médian de résolution a été de 84 heures (3.5 jours).\n\nLes dégradations de la voirie représentent la catégorie principale avec 9 signalements, suivies des eaux usées avec 7 signalements et des ordures avec 6 signalements. Le Sector 3 a compté 8 signalements et la Route 51 en a enregistré 5."
+        },
+        "highlights": [
+          {
+            "text": {
+              "en": "A critical sewage overflow on Route 51 has been open for 15 days.",
+              "ar": "طفح حرج لمياه الصرف الصحي في Route 51 لا يزال معلقاً منذ 15 يوماً.",
+              "fr": "Un débordement critique d'eaux usées sur la Route 51 reste ouvert depuis 15 jours."
+            },
+            "refCodes": [
+              "H8RN-4CVB"
+            ]
+          },
+          {
+            "text": {
+              "en": "A collapsed road edge in Sector 3 has been open for 31 days.",
+              "ar": "انهيار حافة طريق في Sector 3 لا يزال مفتوحاً منذ 31 يوماً.",
+              "fr": "Un affaissement de bord de route dans le Sector 3 reste ouvert depuis 31 jours."
+            },
+            "refCodes": [
+              "P9D2-K6YE"
+            ]
+          },
+          {
+            "text": {
+              "en": "Sector 3 saw the highest number of reports with 8 complaints.",
+              "ar": "سجل Sector 3 أكبر عدد من الشكاوى بما مجموعه 8 بلاغات.",
+              "fr": "Le Sector 3 a concentré le plus grand nombre de plaintes avec 8 signalements."
+            },
+            "refCodes": []
+          }
+        ]
+      },
+      "refusedNumbers": 0,
+      "latencyMs": 8377
+    },
+    {
+      "id": "digest-large-town",
+      "quiet": false,
+      "outcome": "written",
+      "ungroundedNumbers": 0,
+      "unknownRefCodes": 0,
+      "languages": [
+        "en",
+        "ar",
+        "fr"
+      ],
+      "words": {
+        "en": {
+          "headline": 11,
+          "summary": 69
+        },
+        "ar": {
+          "headline": 12,
+          "summary": 58
+        },
+        "fr": {
+          "headline": 12,
+          "summary": 71
+        }
+      },
+      "totalsStated": {
+        "en": 4,
+        "ar": 4,
+        "fr": 4
+      },
+      "totalsToState": 4,
+      "highlights": 4,
+      "digest": {
+        "headline": {
+          "en": "Staff resolved 1100 issues as new reports reached 1250 this month.",
+          "ar": "حل الموظفون 1100 بلاغ مع وصول البلاغات الجديدة إلى 1250 هذا الشهر.",
+          "fr": "Le personnel a résolu 1100 signalements tandis que 1250 nouveaux sont arrivés."
+        },
+        "summary": {
+          "en": "Residents submitted 1250 new reports, an increase of 250 reports or 25% from the period before. The team resolved 1100 issues, which is 50 more than the prior period, with a median resolution time of 12.5 hours.\n\nAt the end of the period, 640 issues remain open, and 85 of them are overdue. Garbage and potholes received the highest volume of reports, with 480 and 310 cases recorded respectively.",
+          "ar": "قدم السكان 1250 بلاغاً جديداً، بزيادة قدرها 250 بلاغاً أو 25% عن الفترة السابقة. وحل الفريق 1100 مسألة، وهو ما يزيد بمقدار 50 مسألة عن الفترة السابقة، بمتوسط وقت للحل بلغ 12.5 ساعة.\n\nفي نهاية الفترة، لا تزال 640 مسألة معلقة، منها 85 مسألة متأخرة. وسجلت النفايات والحفر أكبر عدد من البلاغات مع 480 و310 بلاغات على التوالي.",
+          "fr": "Les résidents ont soumis 1250 nouveaux signalements, soit une hausse de 250 signalements ou 25% par rapport à la période précédente. L'équipe a résolu 1100 problèmes, soit 50 de plus, avec un délai médian de résolution de 12.5 heures.\n\nÀ la fin de la période, 640 problèmes restent ouverts, dont 85 sont en retard. Les déchets et les nids-de-poule ont enregistré le plus de signalements, avec respectivement 480 et 310 cas."
+        },
+        "highlights": [
+          {
+            "text": {
+              "en": "A critical burst pipe flooding a residential street has been open for 44 days.",
+              "ar": "لا يزال كسر أنبوب حرج يغمر شارعاً سكنياً معلقاً منذ 44 يوماً.",
+              "fr": "Une rupture de conduite critique inondant une rue résidentielle est ouverte depuis 44 jours."
+            },
+            "refCodes": [
+              "X4GJ-7TS3"
+            ]
+          },
+          {
+            "text": {
+              "en": "A row of potholes on the coastal highway exit has remained open for 38 days.",
+              "ar": "بقيت سلسلة من الحفر على مخرج الطريق الساحلي السريع معلقة منذ 38 يوماً.",
+              "fr": "Une rangée de nids-de-poule sur la sortie de l'autoroute côtière reste ouverte depuis 38 jours."
+            },
+            "refCodes": [
+              "A1C5-E9F3"
+            ]
+          },
+          {
+            "text": {
+              "en": "An overflowing collection point beside the market has been waiting for 35 days.",
+              "ar": "نقطة تجميع تفيض بالنفايات بجانب السوق لا تزال تنتظر الحل منذ 35 يوماً.",
+              "fr": "Un point de collecte qui déborde près du marché attend depuis 35 jours."
+            },
+            "refCodes": [
+              "Z2W8-N6M4"
+            ]
+          },
+          {
+            "text": {
+              "en": "Central Market received the highest number of complaints with 140 reports.",
+              "ar": "سجل السوق المركزي أكبر عدد من الشكاوى مع 140 بلاغاً.",
+              "fr": "Le Marché Central a enregistré le plus grand nombre de plaintes avec 140 signalements."
+            },
+            "refCodes": []
+          }
+        ]
+      },
+      "refusedNumbers": 0,
+      "latencyMs": 8178
+    }
+  ]
+}

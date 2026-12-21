@@ -5,17 +5,28 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ConcurrencyLimit } from '../../src/adapters/concurrency-limit.js';
 import { DailyBudget } from '../../src/adapters/daily-budget.js';
+import { ModelDigestWriter } from '../../src/adapters/model-digest-writer.js';
 import { ModelEngine } from '../../src/adapters/model-engine.js';
 import { OpenRouterProvider } from '../../src/adapters/openrouter-provider.js';
 import type { PhotoLoader } from '../../src/adapters/photo-loader.js';
 import { StubEngine } from '../../src/adapters/stub-engine.js';
+import { TemplateDigestWriter } from '../../src/adapters/template-digest-writer.js';
 import { parseEnv } from '../../src/config/env.js';
 import { normalisePhoto } from '../../src/media/normalise-photo.js';
 import { ANALYZE_REPORT_VERSION } from '../../src/prompts/analyze-report.v3.js';
 import { MATCH_FIELD_ROLE_VERSION } from '../../src/prompts/match-field-role.v1.js';
+import { SUMMARIZE_DIGEST_VERSION } from '../../src/prompts/summarize-digest.v1.js';
 import type { CivicEngine } from '../../src/ports/civic-engine.js';
+import type { DigestWriter } from '../../src/ports/digest-writer.js';
 import { NO_PHOTO, runClassification, scoreClassification } from './classification.js';
 import { SPLITS, casesOf, loadDataset, type Split } from './dataset.js';
+import {
+  digestMarkdown,
+  parseDigestDataset,
+  runDigest,
+  scoreDigest,
+  type DigestResult,
+} from './digest.js';
 import { toMarkdown, type EvalResult, type Usage } from './report.js';
 import {
   parseRoutingDataset,
@@ -30,6 +41,7 @@ import {
  *
  *   pnpm eval                              classification, stub engine, tuning split
  *   pnpm eval --suite routing              which team gets an issue
+ *   pnpm eval --suite digest               the weekly digest of a municipality
  *   pnpm eval --target openrouter          a live model (asks before spending)
  *   pnpm eval --split test                 the held-out split: final numbers only
  *   pnpm eval --dataset eval/datasets/x.jsonl
@@ -52,6 +64,12 @@ const SUITES = {
     // Text only, and a one-word answer.
     costPerCallUsd: 0.001,
   },
+  digest: {
+    promptVersion: SUMMARIZE_DIGEST_VERSION,
+    dataset: join('eval', 'datasets', 'digest-weeks-v1.jsonl'),
+    // Text only, but the answer is three languages long.
+    costPerCallUsd: 0.005,
+  },
 } as const;
 type Suite = keyof typeof SUITES;
 
@@ -62,6 +80,9 @@ interface Target {
   /** Calls a paid model over the network. */
   live: boolean;
   engine: CivicEngine;
+  digest: DigestWriter;
+  /** How many numbers the digest writer has refused so far. */
+  refusedNumbers(): number;
   usage(): Usage;
   /** How many times a model was asked so far. */
   modelCalls(): number;
@@ -74,6 +95,8 @@ const TARGETS: Record<string, (suite: Suite) => Target> = {
     promptVersion: 'none',
     live: false,
     engine: new StubEngine(),
+    digest: new TemplateDigestWriter(),
+    refusedNumbers: () => 0,
     usage: () => ({ inputTokens: 0, outputTokens: 0, costUsd: 0 }),
     modelCalls: () => 0,
   }),
@@ -83,6 +106,13 @@ const TARGETS: Record<string, (suite: Suite) => Target> = {
     if (!apiKey || !model) fail('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in ai/.env');
     const usage: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
     let calls = 0;
+    let refused = 0;
+    const work = {
+      deadlineMs: env.AI_REQUEST_DEADLINE_MS,
+      maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
+      // Cases are sent one at a time, so nothing ever waits.
+      limit: new ConcurrencyLimit(1),
+    };
     const llm = new OpenRouterProvider({
       apiKey,
       model,
@@ -104,14 +134,15 @@ const TARGETS: Record<string, (suite: Suite) => Target> = {
       model,
       promptVersion: SUITES[suite].promptVersion,
       live: true,
-      engine: new ModelEngine({
+      engine: new ModelEngine({ ...work, llm, loadPhotos: evalPhotoLoader }),
+      digest: new ModelDigestWriter({
+        ...work,
         llm,
-        loadPhotos: evalPhotoLoader,
-        deadlineMs: env.AI_REQUEST_DEADLINE_MS,
-        maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
-        // Cases are sent one at a time, so nothing ever waits.
-        limit: new ConcurrencyLimit(1),
+        onUngrounded: (count) => {
+          refused += count;
+        },
       }),
+      refusedNumbers: () => refused,
       usage: () => usage,
       modelCalls: () => calls,
     };
@@ -190,7 +221,10 @@ async function confirm(calls: number): Promise<void> {
   if (answer.trim().toLowerCase() !== 'yes') fail('Not run.');
 }
 
-async function write(result: EvalResult | RoutingResult, markdown: string): Promise<void> {
+async function write(
+  result: EvalResult | RoutingResult | DigestResult,
+  markdown: string,
+): Promise<void> {
   await mkdir(dirname(base), { recursive: true });
   await writeFile(`${base}.json`, `${JSON.stringify(result, null, 2)}\n`);
   await writeFile(`${base}.md`, markdown);
@@ -229,6 +263,37 @@ if (suite === 'routing') {
     ].join(' | '),
   );
   await write(result, routingMarkdown(result));
+} else if (suite === 'digest') {
+  const dataset = parseDigestDataset(
+    await readFile(join(AI_ROOT, datasetFile), 'utf8'),
+    datasetFile,
+  );
+  const cases = dataset.cases.filter((item) => split === 'all' || item.split === split);
+  if (cases.length === 0) fail(`No cases in the ${split} split of ${datasetFile}`);
+  await confirm(cases.length);
+
+  const results = await runDigest(cases, target.digest, target.refusedNumbers);
+  const result: DigestResult = {
+    suite,
+    ...described,
+    dataset: { file: datasetFile, sha256: dataset.sha256 },
+    scores: scoreDigest(results),
+    usage: target.usage(),
+    modelCalls: target.modelCalls(),
+    cases: results,
+  };
+  const { scores } = result;
+  console.log(
+    [
+      `answered ${scores.outcomes.written}/${scores.cases}`,
+      `refused for a number ${scores.outcomes.refused}`,
+      `no answer ${scores.outcomes.no_answer}`,
+      `all three languages ${scores.inAllLanguages}/${scores.outcomes.written}`,
+      `totals stated ${scores.totals.stated}/${scores.totals.toState}`,
+      `model calls ${result.modelCalls}`,
+    ].join(' | '),
+  );
+  await write(result, digestMarkdown(result));
 } else {
   const dataset = await loadDataset(join(AI_ROOT, datasetFile));
   const cases = casesOf(dataset, split);

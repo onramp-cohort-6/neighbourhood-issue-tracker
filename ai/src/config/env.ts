@@ -7,6 +7,12 @@ import { z } from 'zod';
  * malformed value stops the service with a message that names the variable, instead
  * of failing later in the middle of a request.
  */
+/** A switch: "true" or "false", off when not set. */
+const flag = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((value) => value === 'true');
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -65,6 +71,11 @@ const envSchema = z
      * backend worker sends at most four analyses and two translations at a time.
      */
     AI_MAX_CONCURRENT_REQUESTS: z.coerce.number().int().min(1).max(64).default(8),
+    /**
+     * Endpoints that are not in contract v1 yet. Each is off until the backend is
+     * ready to call it; while off, its route does not exist.
+     */
+    FEATURE_SUMMARIZE_DIGEST: flag,
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
