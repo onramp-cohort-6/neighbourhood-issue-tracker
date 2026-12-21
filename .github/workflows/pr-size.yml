@@ -1,0 +1,39 @@
+name: PR size
+
+# The course asks for small pull requests: aim for under 400 changed lines, and stop
+# and split at 1 000. This warns above the first and fails above the second.
+#
+# A pull request that has to be large (a generated migration, a vendored file) can be
+# let through by a person adding the label "size/accepted". The label is a decision
+# someone made and can be asked about; a silent exception is not.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-size-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The whole history: the size is measured from where the branch left its base.
+          fetch-depth: 0
+
+      - name: Count the changed lines
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'size/accepted') }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/pr-size.sh "$BASE_SHA" "$HEAD_SHA"
+
+      - name: Accepted as large
+        if: ${{ contains(github.event.pull_request.labels.*.name, 'size/accepted') }}
+        run: echo "::notice::Labelled size/accepted, so the size is not checked."
