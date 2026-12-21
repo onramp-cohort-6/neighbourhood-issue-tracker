@@ -1,0 +1,2196 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Neighbourhood Issue Tracker: AI service",
+    "version": "0.1.0",
+    "description": "Answers the backend worker's questions about reports. The worker is the only client. It treats any status other than 2xx, a timeout after 20 s, or a body that fails its schema as \"the AI could not do it\" and falls back, so an error here never loses a report."
+  },
+  "tags": [
+    {
+      "name": "Contract v1",
+      "description": "Agreed with the backend and called by its worker."
+    },
+    {
+      "name": "Beyond contract v1",
+      "description": "Proposed additions. Each exists only behind its own environment switch, off by default."
+    }
+  ],
+  "security": [
+    {
+      "workerToken": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Is the service up?",
+        "description": "Open, for container health checks. Says nothing about the model provider.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The service is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analyze-report": {
+      "post": {
+        "operationId": "analyzeReport",
+        "summary": "Say what a report shows",
+        "description": "Whether the report is a civic issue, its category and severity, a title in three languages, and a confidence. Contract v1. The answer may also carry the optional fields of AnalyzeReportExtras; a caller that does not know them drops them.",
+        "tags": [
+          "Contract v1"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContractVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, checked against its schema before it was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AnalyzeReportResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AnalyzeReportExtras"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: The request does not follow the schema. UNSUPPORTED_CONTRACT_VERSION: X-Contract-Version is missing or not supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PHOTO_UNUSABLE: No photo of the report could be downloaded and read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUDGET_REACHED: Today's spending limit on models is reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: An unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "BAD_MODEL_OUTPUT: The model's answer is outside the contract and was not sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "PROVIDER_TIMEOUT: No answer inside the time one request gets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/match-field-role": {
+      "post": {
+        "operationId": "matchFieldRole",
+        "summary": "Choose the team that handles an issue",
+        "description": "One of the teams sent in the request, or null. Contract v1. An ID that was not sent is never answered.",
+        "tags": [
+          "Contract v1"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContractVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchFieldRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, checked against its schema before it was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchFieldRoleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: The request does not follow the schema. UNSUPPORTED_CONTRACT_VERSION: X-Contract-Version is missing or not supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUDGET_REACHED: Today's spending limit on models is reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: An unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "BAD_MODEL_OUTPUT: The model's answer is outside the contract and was not sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "PROVIDER_TIMEOUT: No answer inside the time one request gets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/translate": {
+      "post": {
+        "operationId": "translate",
+        "summary": "Translate a text into the languages asked for",
+        "description": "Contract v1. A language that cannot be translated is left out; the source text is never returned as a translation.",
+        "tags": [
+          "Contract v1"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContractVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, checked against its schema before it was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: The request does not follow the schema. UNSUPPORTED_CONTRACT_VERSION: X-Contract-Version is missing or not supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUDGET_REACHED: Today's spending limit on models is reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: An unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "BAD_MODEL_OUTPUT: The model's answer is outside the contract and was not sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "PROVIDER_TIMEOUT: No answer inside the time one request gets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/summarize-digest": {
+      "post": {
+        "operationId": "summarizeDigest",
+        "summary": "Write a municipality's digest for a period",
+        "description": "Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502).\n\nNot in contract v1. The endpoint exists only when FEATURE_SUMMARIZE_DIGEST=true; otherwise it answers 404.",
+        "tags": [
+          "Beyond contract v1"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContractVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummarizeDigestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, checked against its schema before it was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummarizeDigestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: The request does not follow the schema. UNSUPPORTED_CONTRACT_VERSION: X-Contract-Version is missing or not supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: No such route: also the answer of an endpoint whose switch is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUDGET_REACHED: Today's spending limit on models is reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: An unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "BAD_MODEL_OUTPUT: The model's answer is outside the contract and was not sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "PROVIDER_TIMEOUT: No answer inside the time one request gets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/match-duplicate": {
+      "post": {
+        "operationId": "matchDuplicate",
+        "summary": "Say whether a new report is an issue that is already open",
+        "description": "Rules first (distance, category, similarity), then a comparison of photos. \"same\" is only answered after the photos of both were compared. Photos that cannot be used give \"unsure\", not an error.\n\nNot in contract v1. The endpoint exists only when FEATURE_MATCH_DUPLICATE=true; otherwise it answers 404.",
+        "tags": [
+          "Beyond contract v1"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContractVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchDuplicateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, checked against its schema before it was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchDuplicateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: The request does not follow the schema. UNSUPPORTED_CONTRACT_VERSION: X-Contract-Version is missing or not supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: No such route: also the answer of an endpoint whose switch is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUDGET_REACHED: Today's spending limit on models is reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: An unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "BAD_MODEL_OUTPUT: The model's answer is outside the contract and was not sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "PROVIDER_TIMEOUT: No answer inside the time one request gets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/verify-resolution": {
+      "post": {
+        "operationId": "verifyResolution",
+        "summary": "Give an opinion on the photos of a fix",
+        "description": "Advisory only: the answer names no issue and changes nothing. Photos that cannot be used give \"cannot_tell\", not an error.\n\nNot in contract v1. The endpoint exists only when FEATURE_VERIFY_RESOLUTION=true; otherwise it answers 404.",
+        "tags": [
+          "Beyond contract v1"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContractVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyResolutionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, checked against its schema before it was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyResolutionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: The request does not follow the schema. UNSUPPORTED_CONTRACT_VERSION: X-Contract-Version is missing or not supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: No such route: also the answer of an endpoint whose switch is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUDGET_REACHED: Today's spending limit on models is reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: An unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "BAD_MODEL_OUTPUT: The model's answer is outside the contract and was not sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "PROVIDER_TIMEOUT: No answer inside the time one request gets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/suggest-category": {
+      "post": {
+        "operationId": "suggestCategory",
+        "summary": "Suggest a category from what a resident typed",
+        "description": "From the text alone, for a form to preselect. A suggestion only: the category of an issue still comes from /analyze-report.\n\nNot in contract v1. The endpoint exists only when FEATURE_SUGGEST_CATEGORY=true; otherwise it answers 404.",
+        "tags": [
+          "Beyond contract v1"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContractVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer, checked against its schema before it was sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestCategoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: The request does not follow the schema. UNSUPPORTED_CONTRACT_VERSION: X-Contract-Version is missing or not supported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: No such route: also the answer of an endpoint whose switch is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "BUDGET_REACHED: Today's spending limit on models is reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL: An unexpected failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "BAD_MODEL_OUTPUT: The model's answer is outside the contract and was not sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "PROVIDER_TIMEOUT: No answer inside the time one request gets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "workerToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The secret shared with the backend worker (CIVIC_AI_TOKEN)."
+      }
+    },
+    "parameters": {
+      "ContractVersion": {
+        "name": "X-Contract-Version",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "1"
+          ]
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "description": "The same error format as the backend. The worker reads only the status; the body is for whoever debugs a failed call.",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED",
+                  "UNSUPPORTED_CONTRACT_VERSION",
+                  "UNAUTHENTICATED",
+                  "NOT_FOUND",
+                  "PHOTO_UNUSABLE",
+                  "INTERNAL",
+                  "BAD_MODEL_OUTPUT",
+                  "BUDGET_REACHED",
+                  "PROVIDER_UNAVAILABLE",
+                  "BUSY",
+                  "PROVIDER_TIMEOUT"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object"
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "details",
+              "requestId"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "AnalyzeReportRequest": {
+        "type": "object",
+        "properties": {
+          "reportId": {
+            "type": "string"
+          },
+          "municipalityId": {
+            "type": "string"
+          },
+          "description": {
+            "description": "What the resident wrote, as written. May be empty.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locale": {
+            "type": "string",
+            "description": "Language the resident used, e.g. `ar`."
+          },
+          "photoUrls": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Absolute links to the photos, valid for one hour. JPEG, PNG or WebP."
+          },
+          "location": {
+            "type": "object",
+            "properties": {
+              "lat": {
+                "type": "number"
+              },
+              "lng": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "lat",
+              "lng"
+            ]
+          }
+        },
+        "required": [
+          "reportId",
+          "municipalityId",
+          "description",
+          "locale",
+          "photoUrls",
+          "location"
+        ]
+      },
+      "AnalyzeReportResponse": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "description": "False when it is not a civic issue (spam, selfie, blank photo)."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "pothole",
+              "road_damage",
+              "streetlight",
+              "garbage",
+              "water_leak",
+              "sewage",
+              "sidewalk",
+              "traffic_sign",
+              "fallen_tree",
+              "graffiti",
+              "stray_animals",
+              "other"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "title": {
+            "type": "object",
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "ar": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "fr": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "description": "Short title, in every language you can write.",
+            "example": {
+              "en": "Pothole",
+              "ar": "حفرة"
+            },
+            "x-rules": [
+              {
+                "rule": "at least one language",
+                "code": "AT_LEAST_ONE_LANGUAGE"
+              },
+              {
+                "rule": "keys are supported language codes",
+                "code": "UNSUPPORTED_LANGUAGE"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "en": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "ar": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "fr": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                "example": {
+                  "en": "Pothole",
+                  "ar": "حفرة"
+                },
+                "x-rules": [
+                  {
+                    "rule": "at least one language",
+                    "code": "AT_LEAST_ONE_LANGUAGE"
+                  },
+                  {
+                    "rule": "keys are supported language codes",
+                    "code": "UNSUPPORTED_LANGUAGE"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The resident's description, translated. Null when there was none."
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "valid",
+          "category",
+          "severity",
+          "title",
+          "description",
+          "confidence"
+        ]
+      },
+      "AnalyzeReportExtras": {
+        "type": "object",
+        "properties": {
+          "hazards": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "traffic_hazard",
+                "pedestrian_hazard",
+                "electrical",
+                "flooding",
+                "fire_risk",
+                "health_sanitation",
+                "structural",
+                "blocked_access"
+              ]
+            }
+          },
+          "detectedLocale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ar",
+              "fr"
+            ]
+          },
+          "sceneDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "instructionsInInput": {
+            "type": "boolean"
+          },
+          "embedding": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "dimensions": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8192
+              },
+              "vector": {
+                "minItems": 1,
+                "maxItems": 8192,
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "required": [
+              "model",
+              "dimensions",
+              "vector"
+            ],
+            "additionalProperties": false
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "promptVersion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "MatchFieldRoleRequest": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "object",
+            "properties": {
+              "category": {
+                "type": "string",
+                "enum": [
+                  "pothole",
+                  "road_damage",
+                  "streetlight",
+                  "garbage",
+                  "water_leak",
+                  "sewage",
+                  "sidewalk",
+                  "traffic_sign",
+                  "fallen_tree",
+                  "graffiti",
+                  "stray_animals",
+                  "other"
+                ]
+              },
+              "title": {
+                "type": "object",
+                "properties": {
+                  "en": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "ar": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "fr": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                "example": {
+                  "en": "Pothole",
+                  "ar": "حفرة"
+                },
+                "x-rules": [
+                  {
+                    "rule": "at least one language",
+                    "code": "AT_LEAST_ONE_LANGUAGE"
+                  },
+                  {
+                    "rule": "keys are supported language codes",
+                    "code": "UNSUPPORTED_LANGUAGE"
+                  }
+                ]
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "en": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "ar": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "fr": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      }
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                    "example": {
+                      "en": "Pothole",
+                      "ar": "حفرة"
+                    },
+                    "x-rules": [
+                      {
+                        "rule": "at least one language",
+                        "code": "AT_LEAST_ONE_LANGUAGE"
+                      },
+                      {
+                        "rule": "keys are supported language codes",
+                        "code": "UNSUPPORTED_LANGUAGE"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "category",
+              "title",
+              "description"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "ar": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "fr": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                  "example": {
+                    "en": "Pothole",
+                    "ar": "حفرة"
+                  },
+                  "x-rules": [
+                    {
+                      "rule": "at least one language",
+                      "code": "AT_LEAST_ONE_LANGUAGE"
+                    },
+                    {
+                      "rule": "keys are supported language codes",
+                      "code": "UNSUPPORTED_LANGUAGE"
+                    }
+                  ]
+                },
+                "description": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "ar": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "fr": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                  "example": {
+                    "en": "Pothole",
+                    "ar": "حفرة"
+                  },
+                  "x-rules": [
+                    {
+                      "rule": "at least one language",
+                      "code": "AT_LEAST_ONE_LANGUAGE"
+                    },
+                    {
+                      "rule": "keys are supported language codes",
+                      "code": "UNSUPPORTED_LANGUAGE"
+                    }
+                  ]
+                },
+                "categories": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "pothole",
+                      "road_damage",
+                      "streetlight",
+                      "garbage",
+                      "water_leak",
+                      "sewage",
+                      "sidewalk",
+                      "traffic_sign",
+                      "fallen_tree",
+                      "graffiti",
+                      "stray_animals",
+                      "other"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "description",
+                "categories"
+              ]
+            },
+            "description": "The municipality's active teams."
+          }
+        },
+        "required": [
+          "issue",
+          "roles"
+        ]
+      },
+      "MatchFieldRoleResponse": {
+        "type": "object",
+        "properties": {
+          "fieldRoleId": {
+            "description": "One of the `roles[].id` sent, or null when none fits.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "fieldRoleId"
+        ]
+      },
+      "TranslateRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "from",
+          "to"
+        ]
+      },
+      "TranslateResponse": {
+        "type": "object",
+        "properties": {
+          "translations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Language code to text. Leave out a language you could not translate."
+          }
+        },
+        "required": [
+          "translations"
+        ]
+      },
+      "SummarizeDigestRequest": {
+        "type": "object",
+        "properties": {
+          "municipalityId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "period": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "to": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "reported": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "resolved": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "open": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "overdue": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "reported",
+              "resolved",
+              "open",
+              "overdue"
+            ]
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "reported": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "resolved": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [
+                  "reported",
+                  "resolved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "medianHoursToResolve": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "byCategory": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "pothole",
+                    "road_damage",
+                    "streetlight",
+                    "garbage",
+                    "water_leak",
+                    "sewage",
+                    "sidewalk",
+                    "traffic_sign",
+                    "fallen_tree",
+                    "graffiti",
+                    "stray_animals",
+                    "other"
+                  ]
+                },
+                "reported": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "resolved": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "category",
+                "reported",
+                "resolved"
+              ]
+            }
+          },
+          "overdueIssues": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "refCode": {
+                  "type": "string",
+                  "pattern": "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$"
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "pothole",
+                    "road_damage",
+                    "streetlight",
+                    "garbage",
+                    "water_leak",
+                    "sewage",
+                    "sidewalk",
+                    "traffic_sign",
+                    "fallen_tree",
+                    "graffiti",
+                    "stray_animals",
+                    "other"
+                  ]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "critical"
+                  ]
+                },
+                "title": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "ar": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "fr": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "daysOpen": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "refCode",
+                "category",
+                "severity",
+                "title",
+                "daysOpen"
+              ]
+            }
+          },
+          "hotspots": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "area": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "reported": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "required": [
+                "area",
+                "reported"
+              ]
+            }
+          }
+        },
+        "required": [
+          "municipalityId",
+          "period",
+          "totals",
+          "previous",
+          "medianHoursToResolve",
+          "byCategory",
+          "overdueIssues",
+          "hotspots"
+        ]
+      },
+      "SummarizeDigestResponse": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "object",
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "ar": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "fr": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "additionalProperties": false
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "ar": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "fr": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "additionalProperties": false
+          },
+          "highlights": {
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "ar": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "fr": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "refCodes": {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$"
+                  }
+                }
+              },
+              "required": [
+                "text",
+                "refCodes"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "headline",
+          "summary",
+          "highlights"
+        ]
+      },
+      "MatchDuplicateRequest": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "object",
+            "properties": {
+              "category": {
+                "type": "string",
+                "enum": [
+                  "pothole",
+                  "road_damage",
+                  "streetlight",
+                  "garbage",
+                  "water_leak",
+                  "sewage",
+                  "sidewalk",
+                  "traffic_sign",
+                  "fallen_tree",
+                  "graffiti",
+                  "stray_animals",
+                  "other"
+                ]
+              },
+              "title": {
+                "type": "object",
+                "properties": {
+                  "en": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "ar": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "fr": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              },
+              "sceneDescription": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "photoUrls": {
+                "minItems": 1,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                }
+              }
+            },
+            "required": [
+              "category",
+              "title",
+              "photoUrls"
+            ]
+          },
+          "candidates": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "issueId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "pothole",
+                    "road_damage",
+                    "streetlight",
+                    "garbage",
+                    "water_leak",
+                    "sewage",
+                    "sidewalk",
+                    "traffic_sign",
+                    "fallen_tree",
+                    "graffiti",
+                    "stray_animals",
+                    "other"
+                  ]
+                },
+                "title": {
+                  "type": "object",
+                  "properties": {
+                    "en": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "ar": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "fr": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "photoUrls": {
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "distanceMeters": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "ageHours": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                "similarity": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "issueId",
+                "category",
+                "title",
+                "photoUrls",
+                "distanceMeters",
+                "ageHours",
+                "similarity"
+              ]
+            }
+          }
+        },
+        "required": [
+          "report",
+          "candidates"
+        ]
+      },
+      "MatchDuplicateResponse": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "same",
+              "different",
+              "unsure"
+            ]
+          },
+          "issueId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "verdict",
+          "issueId",
+          "confidence"
+        ]
+      },
+      "VerifyResolutionRequest": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "pothole",
+              "road_damage",
+              "streetlight",
+              "garbage",
+              "water_leak",
+              "sewage",
+              "sidewalk",
+              "traffic_sign",
+              "fallen_tree",
+              "graffiti",
+              "stray_animals",
+              "other"
+            ]
+          },
+          "title": {
+            "type": "object",
+            "properties": {
+              "en": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "ar": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "fr": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          "beforePhotoUrls": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
+          "afterPhotoUrls": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        },
+        "required": [
+          "category",
+          "title",
+          "beforePhotoUrls",
+          "afterPhotoUrls"
+        ]
+      },
+      "VerifyResolutionResponse": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "partly_resolved",
+              "not_resolved",
+              "different_place",
+              "cannot_tell"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "verdict",
+          "confidence"
+        ]
+      },
+      "SuggestCategoryRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ar",
+              "fr"
+            ]
+          }
+        },
+        "required": [
+          "description",
+          "locale"
+        ]
+      },
+      "SuggestCategoryResponse": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pothole",
+                  "road_damage",
+                  "streetlight",
+                  "garbage",
+                  "water_leak",
+                  "sewage",
+                  "sidewalk",
+                  "traffic_sign",
+                  "fallen_tree",
+                  "graffiti",
+                  "stray_animals",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "category",
+          "confidence"
+        ]
+      }
+    }
+  }
+}

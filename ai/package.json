@@ -17,6 +17,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "openapi": "tsx scripts/openapi.ts",
     "eval": "tsx --env-file-if-exists=.env eval/runner/run.ts",
     "eval:images": "tsx eval/runner/fetch-images.ts",
     "eval:calibration": "tsx eval/runner/calibration.ts",
