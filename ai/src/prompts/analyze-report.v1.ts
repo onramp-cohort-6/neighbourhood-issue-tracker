@@ -1,5 +1,6 @@
 import { ISSUE_CATEGORIES, ISSUE_SEVERITIES } from '@nit/shared';
 import { z } from 'zod';
+import { HAZARDS } from '../domain/hazards.js';
 
 /**
  * PROMPT: analyse one report. Version 1.
@@ -11,16 +12,7 @@ import { z } from 'zod';
  */
 export const ANALYZE_REPORT_VERSION = 'analyze-report.v1';
 
-export const HAZARDS = [
-  'traffic_hazard',
-  'pedestrian_hazard',
-  'electrical',
-  'flooding',
-  'fire_risk',
-  'health_sanitation',
-  'structural',
-  'blocked_access',
-] as const;
+export { HAZARDS };
 
 const threeLanguages = z.object({ en: z.string(), ar: z.string(), fr: z.string() });
 

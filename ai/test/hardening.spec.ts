@@ -93,7 +93,12 @@ describe('the same report sent twice', () => {
     const first = await analyse('Deep hole');
     const again = await analyse('Deep hole');
     expect([first.statusCode, again.statusCode]).toEqual([200, 200]);
-    expect(again.json()).toEqual(first.json());
+    // The same answer; only the time it took differs.
+    const comparable = (body: { meta: object }) => ({
+      ...body,
+      meta: { ...body.meta, latencyMs: 0 },
+    });
+    expect(comparable(again.json())).toEqual(comparable(first.json()));
     expect(model.requests).toHaveLength(1);
 
     await analyse('Another hole, further up the road');
