@@ -11,7 +11,7 @@ import type { PhotoLoader } from '../../src/adapters/photo-loader.js';
 import { StubEngine } from '../../src/adapters/stub-engine.js';
 import { parseEnv } from '../../src/config/env.js';
 import { normalisePhoto } from '../../src/media/normalise-photo.js';
-import { ANALYZE_REPORT_VERSION } from '../../src/prompts/analyze-report.v2.js';
+import { ANALYZE_REPORT_VERSION } from '../../src/prompts/analyze-report.v3.js';
 import { MATCH_FIELD_ROLE_VERSION } from '../../src/prompts/match-field-role.v1.js';
 import type { CivicEngine } from '../../src/ports/civic-engine.js';
 import { NO_PHOTO, runClassification, scoreClassification } from './classification.js';

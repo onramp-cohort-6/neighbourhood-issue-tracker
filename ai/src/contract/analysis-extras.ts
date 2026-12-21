@@ -18,12 +18,14 @@ import { HAZARDS } from '../domain/hazards.js';
  *   hazards          for the priority score
  *   detectedLocale   the language the resident really wrote in, when it is not `locale`
  *   sceneDescription for the duplicate check, which compares two of them
+ *   instructionsInInput  the report tries to give the model orders: worth a person's look
  *   meta             for the issue's history: what produced this analysis
  */
 export const analysisExtrasSchema = z.object({
   hazards: z.array(z.enum(HAZARDS)).optional(),
   detectedLocale: z.enum(CORE_LOCALES).optional(),
   sceneDescription: z.string().trim().min(1).max(600).optional(),
+  instructionsInInput: z.boolean().optional(),
   meta: z
     .object({
       model: z.string().min(1).max(200),

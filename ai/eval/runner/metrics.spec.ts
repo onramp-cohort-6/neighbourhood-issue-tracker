@@ -5,6 +5,9 @@ import {
   confusionMatrix,
   macroF1,
   percentile,
+  reliabilityBands,
+  reviewThresholds,
+  type ConfidencePoint,
   type Pair,
 } from './metrics.js';
 
@@ -115,5 +118,78 @@ describe('percentile', () => {
   it('handles a single value and no values', () => {
     expect(percentile([5], 95)).toBe(5);
     expect(percentile([], 95)).toBeNull();
+  });
+});
+
+/**
+ * Worked by hand. Ten answers:
+ *
+ *   confidence  0.95 0.95 0.92 0.90 | 0.85 0.80 | 0.75 | 0.60 | 0.40 0.30
+ *   right       yes  yes  yes  no   | yes  no   | yes  | no   | yes  no
+ *
+ *   band 0.9 to 1.0: 4 cases, 3 right, mean (0.95 + 0.95 + 0.92 + 0.90) / 4 = 0.93
+ *   band 0.8 to 0.9: 2 cases, 1 right
+ *   band 0.7 to 0.8: 1 case,  1 right
+ *   band 0.5 to 0.7: 1 case,  0 right
+ *   band 0.0 to 0.5: 2 cases, 1 right
+ *   wrong in total: 4
+ */
+const answers: ConfidencePoint[] = [
+  [0.95, true],
+  [0.95, true],
+  [0.92, true],
+  [0.9, false],
+  [0.85, true],
+  [0.8, false],
+  [0.75, true],
+  [0.6, false],
+  [0.4, true],
+  [0.3, false],
+].map(([confidence, correct]) => ({ confidence, correct }) as ConfidencePoint);
+
+describe('reliabilityBands', () => {
+  it('counts each answer in the band of its stated confidence', () => {
+    const bands = reliabilityBands(answers);
+    expect(bands.map((band) => [band.from, band.to, band.cases, band.correct])).toEqual([
+      [0, 0.5, 2, 1],
+      [0.5, 0.7, 1, 0],
+      [0.7, 0.8, 1, 1],
+      [0.8, 0.9, 2, 1],
+      [0.9, 1, 4, 3],
+    ]);
+    expect(bands[4]?.accuracy).toBe(0.75);
+    expect(bands[4]?.meanConfidence).toBeCloseTo(0.93, 10);
+  });
+
+  it('puts a confidence on an edge into the upper band, and 1 into the last', () => {
+    const bands = reliabilityBands([
+      { confidence: 0.9, correct: true },
+      { confidence: 1, correct: true },
+      { confidence: 0, correct: false },
+    ]);
+    expect(bands.map((band) => band.cases)).toEqual([1, 0, 0, 0, 2]);
+  });
+
+  it('says nothing about an empty band', () => {
+    const [lowest] = reliabilityBands([{ confidence: 0.95, correct: true }]);
+    expect(lowest).toMatchObject({ cases: 0, accuracy: null, meanConfidence: null });
+  });
+});
+
+describe('reviewThresholds', () => {
+  it('shows what each rule would send to a person, catch and miss', () => {
+    expect(reviewThresholds(answers, [0.5, 0.8, 0.9])).toEqual([
+      // Below 0.5: the answers at 0.40 (right) and 0.30 (wrong).
+      { threshold: 0.5, sentToReview: 2, wrongCaught: 1, wrongMissed: 3, rightSentToReview: 1 },
+      // Below 0.8: those, plus 0.75 (right) and 0.60 (wrong).
+      { threshold: 0.8, sentToReview: 4, wrongCaught: 2, wrongMissed: 2, rightSentToReview: 2 },
+      // Below 0.9: those, plus 0.85 (right) and 0.80 (wrong). The wrong one at 0.90 passes.
+      { threshold: 0.9, sentToReview: 6, wrongCaught: 3, wrongMissed: 1, rightSentToReview: 3 },
+    ]);
+  });
+
+  it('an answer exactly at the threshold is not sent to review', () => {
+    const [row] = reviewThresholds([{ confidence: 0.7, correct: false }], [0.7]);
+    expect(row).toMatchObject({ sentToReview: 0, wrongMissed: 1 });
   });
 });

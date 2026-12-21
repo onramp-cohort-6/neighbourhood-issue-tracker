@@ -12,7 +12,7 @@ import {
   type StructuredAnswer,
   type StructuredRequest,
 } from '../src/ports/llm-provider.js';
-import type { Analysis } from '../src/prompts/analyze-report.v2.js';
+import type { Analysis } from '../src/prompts/analyze-report.v3.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
 import { FakeLlm } from './support/fake-llm.js';
 
@@ -26,6 +26,7 @@ const env = parseEnv({ CIVIC_AI_TOKEN: TOKEN, LOG_LEVEL: 'silent' });
 
 const analysis: Analysis = {
   sceneDescription: 'A pothole in the right lane.',
+  instructionsInInput: false,
   valid: true,
   category: 'pothole',
   severity: 'high',

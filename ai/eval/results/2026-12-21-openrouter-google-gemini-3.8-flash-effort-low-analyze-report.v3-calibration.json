@@ -1,0 +1,114 @@
+{
+  "suite": "calibration",
+  "date": "2026-12-21",
+  "target": {
+    "name": "openrouter-google-gemini-3.8-flash-effort-low",
+    "model": "google/gemini-3.8-flash",
+    "promptVersion": "analyze-report.v3"
+  },
+  "includesTestSplit": false,
+  "runs": [
+    {
+      "file": "eval/results/2026-12-21-openrouter-google-gemini-3.8-flash-effort-low-analyze-report.v3-classification-photos-v1-tune.json",
+      "dataset": {
+        "file": "eval/datasets/classification-photos-v1.jsonl",
+        "sha256": "c4b61bfff1ffb46c07b6cdbbf996b0af94eb5951791278bb3a9c574c2776b9dd"
+      },
+      "split": "tune",
+      "date": "2026-12-21",
+      "cases": 21
+    },
+    {
+      "file": "eval/results/2026-12-21-openrouter-google-gemini-3.8-flash-effort-low-analyze-report.v3-classification-seed-tune.json",
+      "dataset": {
+        "file": "eval/datasets/classification-seed.jsonl",
+        "sha256": "3966305ed84ed950da6ea21d961cd6c8bee31b1425d9ec4e09cb7dad9dc4d0b4"
+      },
+      "split": "tune",
+      "date": "2026-12-21",
+      "cases": 13
+    }
+  ],
+  "calibration": {
+    "points": 34,
+    "bands": [
+      {
+        "from": 0,
+        "to": 0.5,
+        "cases": 0,
+        "correct": 0,
+        "accuracy": null,
+        "meanConfidence": null
+      },
+      {
+        "from": 0.5,
+        "to": 0.7,
+        "cases": 0,
+        "correct": 0,
+        "accuracy": null,
+        "meanConfidence": null
+      },
+      {
+        "from": 0.7,
+        "to": 0.8,
+        "cases": 0,
+        "correct": 0,
+        "accuracy": null,
+        "meanConfidence": null
+      },
+      {
+        "from": 0.8,
+        "to": 0.9,
+        "cases": 9,
+        "correct": 7,
+        "accuracy": 0.7777777777777778,
+        "meanConfidence": 0.8388888888888888
+      },
+      {
+        "from": 0.9,
+        "to": 1,
+        "cases": 25,
+        "correct": 23,
+        "accuracy": 0.92,
+        "meanConfidence": 0.9575999999999997
+      }
+    ],
+    "thresholds": [
+      {
+        "threshold": 0.5,
+        "sentToReview": 0,
+        "wrongCaught": 0,
+        "wrongMissed": 4,
+        "rightSentToReview": 0
+      },
+      {
+        "threshold": 0.6,
+        "sentToReview": 0,
+        "wrongCaught": 0,
+        "wrongMissed": 4,
+        "rightSentToReview": 0
+      },
+      {
+        "threshold": 0.7,
+        "sentToReview": 0,
+        "wrongCaught": 0,
+        "wrongMissed": 4,
+        "rightSentToReview": 0
+      },
+      {
+        "threshold": 0.8,
+        "sentToReview": 0,
+        "wrongCaught": 0,
+        "wrongMissed": 4,
+        "rightSentToReview": 0
+      },
+      {
+        "threshold": 0.9,
+        "sentToReview": 9,
+        "wrongCaught": 2,
+        "wrongMissed": 2,
+        "rightSentToReview": 7
+      }
+    ]
+  }
+}
