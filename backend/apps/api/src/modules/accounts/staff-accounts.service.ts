@@ -132,12 +132,6 @@ export class StaffAccountsService {
         reason: 'SELF',
       });
     }
-    if (losesManager && (await this.rows.activeManagers(db)) <= 1) {
-      throw new AppError('FORBIDDEN', 'A municipality needs at least one active manager', {
-        reason: 'LAST_MANAGER',
-      });
-    }
-
     let fieldRoleId = body.fieldRoleId === undefined ? row.fieldRoleId : body.fieldRoleId;
     if (role === 'municipality_manager') fieldRoleId = null;
     if (
@@ -149,19 +143,28 @@ export class StaffAccountsService {
     }
 
     const active = body.active ?? row.active;
-    await this.rows.update(db, accountId, {
-      displayName: body.displayName,
-      role,
-      fieldRoleId,
-      active,
-    });
+    const outcome = await this.rows.updateKeepingAManager(
+      db,
+      accountId,
+      { displayName: body.displayName, role, fieldRoleId, active },
+      losesManager,
+    );
+    if (outcome === 'last_manager') {
+      throw new AppError('FORBIDDEN', 'A municipality needs at least one active manager', {
+        reason: 'LAST_MANAGER',
+      });
+    }
     const status = !active
       ? 'disabled'
       : owner.passwordHash.startsWith(UNSET_PASSWORD_PREFIX)
         ? 'invited'
         : 'active';
-    await this.accounts.update(accountId, { displayName: body.displayName, role, status });
-    if (!active) await this.accounts.revokeSessions(accountId);
+    // Deactivation and a role change both end every session: tokens carry the role.
+    await this.accounts.updateAndMaybeRevoke(
+      accountId,
+      { displayName: body.displayName, role, status },
+      !active || role !== row.role,
+    );
 
     return {
       id: accountId,
@@ -185,7 +188,16 @@ export class StaffAccountsService {
     if (owner.status === 'disabled') {
       throw new AppError('ACCOUNT_DISABLED', 'Reactivate the account before sending a link');
     }
-    return this.newSetupLink(owner, owner.status === 'invited' ? 'invite' : 'reset');
+    const purpose = owner.status === 'invited' ? 'invite' : 'reset';
+    // A reset link hands over the account, so it is never given for a peer: a manager
+    // cannot take over another manager, nor the platform admin another platform admin.
+    const peerRole = municipalityId === null ? 'master_admin' : 'municipality_manager';
+    if (purpose === 'reset' && owner.role === peerRole) {
+      throw new AppError('FORBIDDEN', 'A reset link for this account must come from above', {
+        reason: 'PEER_ACCOUNT',
+      });
+    }
+    return this.newSetupLink(owner, purpose);
   }
 
   private async newSetupLink(

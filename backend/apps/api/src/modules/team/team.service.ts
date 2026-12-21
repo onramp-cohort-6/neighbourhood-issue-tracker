@@ -44,11 +44,23 @@ export class TeamService {
     @Inject(JobQueue) private readonly jobs: JobQueue,
   ) {}
 
-  /** The caller's own staff row. Missing or inactive: they may not act here. */
-  async activeMember(db: MunicipalityDb, accountId: string): Promise<StaffRow> {
-    const member = await this.repo.member(db, accountId);
+  /**
+   * The caller's own staff row. Missing or inactive: they may not act here. A role that
+   * differs from the token's means the token predates a role change: the caller must
+   * sign in again, so an old token can never act with a role the person no longer has.
+   */
+  async activeMember(
+    db: MunicipalityDb,
+    caller: { accountId: string; role: string },
+  ): Promise<StaffRow> {
+    const member = await this.repo.member(db, caller.accountId);
     if (!member || !member.active) {
       throw new AppError('FORBIDDEN', 'Not an active staff member of this municipality');
+    }
+    if (member.role !== caller.role) {
+      throw new AppError('UNAUTHENTICATED', 'Your role changed; sign in again', {
+        reason: 'ROLE_CHANGED',
+      });
     }
     return member;
   }
@@ -71,7 +83,7 @@ export class TeamService {
 
   private async scope(caller: StaffPrincipal): Promise<{ db: MunicipalityDb; staff: TenantStaff }> {
     const scoped = await this.tenants.for(caller);
-    await this.activeMember(scoped.db, scoped.staff.accountId);
+    await this.activeMember(scoped.db, scoped.staff);
     return scoped;
   }
 

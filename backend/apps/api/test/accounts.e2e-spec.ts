@@ -1,5 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
-import { TenantDbProvider, inArray, mainSchema, municipalitySchema, type MainDb } from '@nit/db';
+import {
+  TenantDbProvider,
+  inArray,
+  mainSchema,
+  municipalitySchema,
+  sql,
+  type MainDb,
+} from '@nit/db';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
@@ -201,6 +208,116 @@ describe('Staff accounts and passwords (e2e)', () => {
       .send({ active: false })
       .expect(403);
     expect(response.body.error.details.reason).toBe('SELF');
+  });
+
+  it("ends a demoted manager's access at once: an old token cannot promote itself back", async () => {
+    const peer = await invite('peer');
+    await setup(peer.setupLink.setupToken, 'peer-password-1').expect(200);
+    await request(http)
+      .patch(`/v1/staff/members/${peer.member.id}`)
+      .set(manager)
+      .send({ role: 'municipality_manager' })
+      .expect(200);
+    const signedIn = await request(http)
+      .post('/v1/auth/sign-in')
+      .send({ email: peer.email, password: 'peer-password-1' })
+      .expect(200);
+    const peerAuth = { Authorization: `Bearer ${signedIn.body.accessToken}` };
+
+    // The other manager demotes them. Their access token still says manager.
+    await request(http)
+      .patch(`/v1/staff/members/${peer.member.id}`)
+      .set(manager)
+      .send({ role: 'field_officer', fieldRoleId: roadsRoleId })
+      .expect(200);
+
+    const promoteSelf = await request(http)
+      .patch(`/v1/staff/members/${peer.member.id}`)
+      .set(peerAuth)
+      .send({ role: 'municipality_manager' })
+      .expect(401);
+    expect(promoteSelf.body.error.details.reason).toBe('ROLE_CHANGED');
+    await request(http)
+      .post('/v1/auth/refresh')
+      .send({ refreshToken: signedIn.body.refreshToken })
+      .expect(401);
+    const db = await app.get(TenantDbProvider).forMunicipality('mun_demo');
+    const [row] = await db
+      .select({ role: staff.role })
+      .from(staff)
+      .where(inArray(staff.accountId, [peer.member.id]));
+    expect(row?.role).toBe('field_officer');
+  });
+
+  it('refuses a password reset link for a peer manager', async () => {
+    const peer = await invite('peer-reset');
+    await setup(peer.setupLink.setupToken, 'peer-password-2').expect(200);
+    await request(http)
+      .patch(`/v1/staff/members/${peer.member.id}`)
+      .set(manager)
+      .send({ role: 'municipality_manager' })
+      .expect(200);
+    const response = await request(http)
+      .post(`/v1/staff/members/${peer.member.id}/setup-link`)
+      .set(manager)
+      .expect(403);
+    expect(response.body.error.details.reason).toBe('PEER_ACCOUNT');
+    // Back to field officer, so later tests see only the seeded manager.
+    await request(http)
+      .patch(`/v1/staff/members/${peer.member.id}`)
+      .set(manager)
+      .send({ role: 'field_officer', fieldRoleId: roadsRoleId })
+      .expect(200);
+  });
+
+  it('keeps one manager when two demote each other at the same moment', async () => {
+    const peer = await invite('peer-race');
+    await setup(peer.setupLink.setupToken, 'peer-password-3').expect(200);
+    await request(http)
+      .patch(`/v1/staff/members/${peer.member.id}`)
+      .set(manager)
+      .send({ role: 'municipality_manager' })
+      .expect(200);
+    const signedIn = await request(http)
+      .post('/v1/auth/sign-in')
+      .send({ email: peer.email, password: 'peer-password-3' })
+      .expect(200);
+    const peerAuth = { Authorization: `Bearer ${signedIn.body.accessToken}` };
+    const me = await request(http).get('/v1/auth/me').set(manager).expect(200);
+    const db = await app.get(TenantDbProvider).forMunicipality('mun_demo');
+    // Earlier tests may leave other managers behind; this check needs exactly two.
+    await db
+      .update(staff)
+      .set({ active: false })
+      .where(
+        sql`${staff.role} = 'municipality_manager' and ${staff.active} and ${staff.accountId} not in (${me.body.id}, ${peer.member.id})`,
+      );
+
+    const [first, second] = await Promise.all([
+      request(http)
+        .patch(`/v1/staff/members/${peer.member.id}`)
+        .set(manager)
+        .send({ active: false }),
+      request(http).patch(`/v1/staff/members/${me.body.id}`).set(peerAuth).send({ active: false }),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([200, 403]);
+    const [managerCount] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(staff)
+      .where(sql`${staff.role} = 'municipality_manager' and ${staff.active}`);
+    expect(managerCount?.count).toBe(1);
+
+    // Put the seeded manager back if the race went the other way.
+    if (first.status === 403) {
+      await db
+        .update(staff)
+        .set({ active: true })
+        .where(inArray(staff.accountId, [me.body.id]));
+      await mainDb
+        .update(account)
+        .set({ status: 'active' })
+        .where(inArray(account.id, [me.body.id]));
+    }
   });
 
   it('changes a password, keeping only the current session', async () => {

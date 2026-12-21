@@ -15,6 +15,14 @@ export function redactUrl(url: string): string {
   return `${url.slice(0, queryStart)}?${query.toString()}`;
 }
 
+/**
+ * A failed query's message lists its parameter values (emails, password and token
+ * hashes, device keys): they are cut before logging. The SQL itself stays.
+ */
+export function redactQueryParams(text: string): string {
+  return text.replace(/params: [^\n]*/g, 'params: [REDACTED]');
+}
+
 /** Stack plus the chain of causes: a failed query wraps the real database error in `cause`. */
 function describeError(error: unknown): string {
   const parts: string[] = [];
@@ -26,7 +34,7 @@ function describeError(error: unknown): string {
     parts.push(depth === 0 ? (current.stack ?? current.message) : `Caused by: ${current.message}`);
     current = current.cause;
   }
-  return parts.join('\n');
+  return redactQueryParams(parts.join('\n'));
 }
 
 /** Turns every thrown error into the one error format, tagged with the request ID. */

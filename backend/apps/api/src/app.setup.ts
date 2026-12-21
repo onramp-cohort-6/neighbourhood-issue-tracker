@@ -14,6 +14,18 @@ export function configureApp(app: INestApplication, env: Env): void {
   app.setGlobalPrefix(API_PREFIX);
   app.use(requestIdMiddleware);
   app.use(helmet());
+  // Responses carry tokens and signed photo links: nothing is cached unless a route
+  // says otherwise (photos and the public map set their own Cache-Control).
+  app.use(
+    (
+      _request: unknown,
+      response: { setHeader(name: string, value: string): void },
+      next: () => void,
+    ) => {
+      response.setHeader('Cache-Control', 'no-store');
+      next();
+    },
+  );
   app.enableCors({
     origin: env.CORS_ORIGINS,
     credentials: true,

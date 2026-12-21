@@ -20,17 +20,6 @@ export class StaffRowsRepository {
     await db.insert(staff).values(input);
   }
 
-  async update(
-    db: MunicipalityDb,
-    accountId: string,
-    set: { displayName?: string; role?: TenantRole; fieldRoleId?: string | null; active?: boolean },
-  ): Promise<void> {
-    await db
-      .update(staff)
-      .set({ ...set, updatedAt: sql`now()` })
-      .where(eq(staff.accountId, accountId));
-  }
-
   async activeFieldRoleExists(db: MunicipalityDb, id: string): Promise<boolean> {
     const [row] = await db
       .select({ id: fieldRole.id })
@@ -40,11 +29,31 @@ export class StaffRowsRepository {
     return row !== undefined;
   }
 
-  async activeManagers(db: MunicipalityDb): Promise<number> {
-    const [row] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(staff)
-      .where(and(eq(staff.role, 'municipality_manager'), eq(staff.active, true)));
-    return row?.count ?? 0;
+  /**
+   * Updates a staff row, unless that would leave the municipality without an active
+   * manager. The managers are locked while counting, so two managers demoting each
+   * other at the same moment cannot both succeed: the second one waits, then sees one.
+   */
+  async updateKeepingAManager(
+    db: MunicipalityDb,
+    accountId: string,
+    set: { displayName?: string; role?: TenantRole; fieldRoleId?: string | null; active?: boolean },
+    losesManager: boolean,
+  ): Promise<'updated' | 'last_manager'> {
+    return db.transaction(async (tx) => {
+      if (losesManager) {
+        const managers = await tx
+          .select({ id: staff.accountId })
+          .from(staff)
+          .where(and(eq(staff.role, 'municipality_manager'), eq(staff.active, true)))
+          .for('update');
+        if (managers.length <= 1) return 'last_manager';
+      }
+      await tx
+        .update(staff)
+        .set({ ...set, updatedAt: sql`now()` })
+        .where(eq(staff.accountId, accountId));
+      return 'updated';
+    });
   }
 }

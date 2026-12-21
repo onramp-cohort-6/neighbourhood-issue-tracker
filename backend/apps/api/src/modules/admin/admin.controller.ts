@@ -166,6 +166,10 @@ export class AdminController {
     errors: [
       { code: 'NOT_FOUND', when: 'No such account.' },
       { code: 'ACCOUNT_DISABLED', when: 'The account is deactivated.' },
+      {
+        code: 'FORBIDDEN',
+        when: 'A password reset for another platform admin (`reason: PEER_ACCOUNT`).',
+      },
     ],
   })
   accountSetupLink(
