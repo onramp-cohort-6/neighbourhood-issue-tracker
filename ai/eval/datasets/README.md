@@ -159,3 +159,21 @@ What this set is not:
   that a model is useless, not which of two good models is better.
 - **Not about place or time.** Two reports of the same kind of problem on two streets can
   read alike. Distance and age are what the duplicate check adds on top (AI-13).
+
+## Photo pairs for the duplicate check (no dataset yet)
+
+`pnpm eval:duplicate-photos` is a first look at the second stage of the duplicate check, the
+comparison of photos by a vision model (`POST /match-duplicate`). It has no dataset of its
+own: there are no two real reports of one issue yet. It makes its pairs from the tuning split
+of `classification-photos-v1.jsonl`:
+
+- **same**: one photograph seen twice, as the whole frame a little darker and as a closer,
+  brighter, slightly turned crop of its centre;
+- **different**: two photographs of the same or a related category.
+
+Both are the easiest pairs there can be. A real second report is taken from another angle on
+another day, and two real potholes in one street share far more of their surroundings than two
+photographs from different towns. The script shows that the prompt works and how long one
+comparison takes. It measures nothing about real reports, and no threshold should be set from
+it. What is needed instead: pairs of photos of one issue taken by different people, and pairs
+of different issues of one kind in one street, from the pilot.

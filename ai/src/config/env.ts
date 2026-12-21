@@ -87,6 +87,13 @@ const envSchema = z
      * ready to call it; while off, its route does not exist.
      */
     FEATURE_SUMMARIZE_DIGEST: flag,
+    FEATURE_MATCH_DUPLICATE: flag,
+    /**
+     * For /match-duplicate: a candidate whose vector is less similar to the report's
+     * than this is not compared at all. The scale depends on the embedding model, so
+     * there is no default: unset, similarity only orders the candidates.
+     */
+    DUPLICATE_SIMILARITY_FLOOR: z.coerce.number().min(-1).max(1).optional(),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
