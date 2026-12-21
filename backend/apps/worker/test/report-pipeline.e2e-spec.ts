@@ -163,7 +163,9 @@ describe('Report pipeline and index sync (e2e)', () => {
       .where(eq(issueEvent.issueId, issueId))
       .orderBy(asc(issueEvent.id));
     expect(events.map((event) => event.type)).toEqual(['created', 'status_changed']);
-    expect(events[1]).toMatchObject({ toStatus: 'rejected', actorType: 'system' });
+    expect(events[1]).toMatchObject({ toStatus: 'rejected', actorType: 'system', note: null });
+    // A code the apps translate, never English text stored in the history.
+    expect(events[1]?.data).toMatchObject({ reason: 'NOT_CIVIC' });
   });
 
   it('leaves a report outside every municipality in the unassigned pool', async () => {

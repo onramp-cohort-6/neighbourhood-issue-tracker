@@ -9,8 +9,9 @@ import {
   or,
   recordIssueChange,
   sql,
-  toLocalizedColumns,
-  toLocalizedText,
+  localizedSet,
+  localizedFrom,
+  type LocalizedRow,
   type MunicipalityDb,
 } from '@nit/db';
 import {
@@ -27,28 +28,18 @@ const { issue, fieldRole } = municipalitySchema;
 const SWEEP_WINDOW_DAYS = 30;
 const SWEEP_BATCH = 100;
 
-type Columns = {
-  en: string | null;
-  ar: string | null;
-  fr: string | null;
-  i18n: Record<string, string>;
-  mt: string[];
-};
-
-function toTranslated(columns: Columns): TranslatedText {
-  return { text: toLocalizedText(columns), machineTranslated: columns.mt };
+/** A row's multilingual field, with the languages the model filled. */
+function translatedFrom<P extends string>(
+  row: LocalizedRow<P> & { [K in `${P}Mt`]: string[] },
+  prefix: P,
+): TranslatedText {
+  const machineTranslated = (row as unknown as Record<string, string[]>)[`${prefix}Mt`] ?? [];
+  return { text: localizedFrom(row, prefix), machineTranslated };
 }
 
 /** Database columns for a translated text, under a column prefix such as `title`. */
 function columnsOf<P extends string>(prefix: P, value: TranslatedText) {
-  const c = toLocalizedColumns(value.text);
-  return {
-    [`${prefix}En`]: c.en,
-    [`${prefix}Ar`]: c.ar,
-    [`${prefix}Fr`]: c.fr,
-    [`${prefix}I18n`]: c.i18n,
-    [`${prefix}Mt`]: value.machineTranslated,
-  };
+  return localizedSet(prefix, value.text, value.machineTranslated);
 }
 
 function changed(before: TranslatedText, after: TranslatedText): boolean {
@@ -85,20 +76,8 @@ export class TranslationService {
       .limit(1);
     if (!row) return false;
 
-    const title = toTranslated({
-      en: row.titleEn,
-      ar: row.titleAr,
-      fr: row.titleFr,
-      i18n: row.titleI18n,
-      mt: row.titleMt,
-    });
-    const description = toTranslated({
-      en: row.descriptionEn,
-      ar: row.descriptionAr,
-      fr: row.descriptionFr,
-      i18n: row.descriptionI18n,
-      mt: row.descriptionMt,
-    });
+    const title = translatedFrom(row, 'title');
+    const description = translatedFrom(row, 'description');
     // The model is called outside the transaction: it is slow, and holds no lock.
     const [newTitle, newDescription] = await Promise.all([
       completeTranslations(title, this.translator, CORE_LOCALES),
@@ -128,20 +107,8 @@ export class TranslationService {
   async translateFieldRole(db: MunicipalityDb, id: string): Promise<boolean> {
     const [row] = await db.select().from(fieldRole).where(eq(fieldRole.id, id)).limit(1);
     if (!row) return false;
-    const name = toTranslated({
-      en: row.nameEn,
-      ar: row.nameAr,
-      fr: row.nameFr,
-      i18n: row.nameI18n,
-      mt: row.nameMt,
-    });
-    const description = toTranslated({
-      en: row.descriptionEn,
-      ar: row.descriptionAr,
-      fr: row.descriptionFr,
-      i18n: row.descriptionI18n,
-      mt: row.descriptionMt,
-    });
+    const name = translatedFrom(row, 'name');
+    const description = translatedFrom(row, 'description');
     const [newName, newDescription] = await Promise.all([
       completeTranslations(name, this.translator, CORE_LOCALES),
       completeTranslations(description, this.translator, CORE_LOCALES),

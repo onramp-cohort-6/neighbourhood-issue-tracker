@@ -23,7 +23,7 @@ import { ReportsRepository } from './reports.repository.js';
  *
  *   1. count it against the daily limit (429 when full)
  *   2. find the municipality for the location (PostGIS, one indexed query)
- *   3. save the photos to disk
+ *   3. save the photos to the bucket
  *   4. store the report (main DB)
  *   5. hand it to the worker
  *

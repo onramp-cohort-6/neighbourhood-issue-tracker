@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toLocalizedColumns, toLocalizedText } from './localized.js';
+import { toLocalizedColumns, toLocalizedText, localizedFrom, localizedSet } from './localized.js';
 
 describe('multilingual column mapping', () => {
   it('puts the core languages in their columns and the rest in the JSON column', () => {
@@ -27,5 +27,28 @@ describe('multilingual column mapping', () => {
     const text = { en: 'Roads', ar: 'طرقات', fr: 'Routes', hy: 'Ճանապարհներ' };
 
     expect(toLocalizedText(toLocalizedColumns(text))).toEqual(text);
+  });
+});
+
+describe('localizedFrom and localizedSet', () => {
+  const row = {
+    titleEn: 'Pothole',
+    titleAr: null,
+    titleFr: 'Nid-de-poule',
+    titleI18n: { hy: 'Փոս', en: 'ignored: a core language in the JSON column' },
+  };
+
+  it('reads a field from its columns', () => {
+    expect(localizedFrom(row, 'title')).toEqual({ en: 'Pothole', fr: 'Nid-de-poule', hy: 'Փոս' });
+  });
+
+  it('builds the columns to write, with the machine-translated languages', () => {
+    expect(localizedSet('name', { ar: 'حفرة', hy: 'Փոս' }, ['ar'])).toEqual({
+      nameEn: null,
+      nameAr: 'حفرة',
+      nameFr: null,
+      nameI18n: { hy: 'Փոս' },
+      nameMt: ['ar'],
+    });
   });
 });

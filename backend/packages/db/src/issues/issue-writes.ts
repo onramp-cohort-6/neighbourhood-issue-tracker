@@ -8,6 +8,7 @@ import {
   type IssueStatus,
   type LocalizedText,
   type PhotoContentType,
+  DAY_MS,
 } from '@nit/shared';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { MunicipalityDb } from '../client.js';
@@ -264,7 +265,7 @@ export async function findDuplicateCandidate(
   input: { category: IssueCategory; location: { lat: number; lng: number }; now?: Date },
 ): Promise<string | null> {
   const point = geoPoint(input.location);
-  const since = new Date((input.now ?? new Date()).getTime() - DUPLICATE_WINDOW_DAYS * 86_400_000);
+  const since = new Date((input.now ?? new Date()).getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS);
   const [row] = await db
     .select({ id: issue.id })
     .from(issue)

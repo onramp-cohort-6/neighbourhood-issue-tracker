@@ -26,7 +26,7 @@ import {
   type OpenApiSchema,
 } from './validation-docs.js';
 
-/** Who may call an endpoint. Read by the docs today and by the auth guard once it exists. */
+/** Who may call an endpoint. Read by the docs and enforced by the global AccessGuard. */
 export type Access =
   /** Anyone. No login and no device ID. */
   | 'public'

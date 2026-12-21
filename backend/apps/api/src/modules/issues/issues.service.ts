@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { recordIssueChange, toLocalizedText, type MunicipalityDb } from '@nit/db';
+import { localizedFrom, recordIssueChange, type MunicipalityDb } from '@nit/db';
 import {
   ISSUE_CATEGORIES,
   ISSUE_SEVERITIES,
@@ -12,10 +12,12 @@ import {
   type DashboardSummary,
   type IssueDetail,
   type IssueListQuery,
+  isIssueEventReason,
   type IssueStatus,
   type IssueSummary,
   type Page,
   type ResolveIssueFields,
+  DAY_MS,
 } from '@nit/shared';
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
@@ -45,12 +47,7 @@ function toSummary(row: IssueSummaryRow): IssueSummary {
     status: row.status,
     category: row.category,
     severity: row.severity,
-    title: toLocalizedText({
-      en: row.titleEn,
-      ar: row.titleAr,
-      fr: row.titleFr,
-      i18n: row.titleI18n,
-    }),
+    title: localizedFrom(row, 'title'),
     location: { lat: row.lat, lng: row.lng },
     upvoteCount: row.upvoteCount,
     fieldRoleId: row.fieldRoleId,
@@ -282,7 +279,7 @@ export class IssuesService {
       });
     }
     if (current.status === 'resolved' && current.resolvedAt) {
-      const deadline = current.resolvedAt.getTime() + REOPEN_WINDOW_DAYS * 86_400_000;
+      const deadline = current.resolvedAt.getTime() + REOPEN_WINDOW_DAYS * DAY_MS;
       if (Date.now() > deadline) {
         throw new AppError(
           'INVALID_TRANSITION',
@@ -310,12 +307,7 @@ export class IssuesService {
       this.repo.history(db, issueId),
     ]);
     if (!row) throw notFound();
-    const description = toLocalizedText({
-      en: row.descriptionEn,
-      ar: row.descriptionAr,
-      fr: row.descriptionFr,
-      i18n: row.descriptionI18n,
-    });
+    const description = localizedFrom(row, 'description');
     return {
       ...toSummary(row),
       description: Object.keys(description).length > 0 ? description : null,
@@ -335,6 +327,7 @@ export class IssuesService {
         actorType: event.actorType,
         actorId: event.actorId,
         note: event.note,
+        reason: isIssueEventReason(event.data.reason) ? event.data.reason : null,
         at: event.createdAt.toISOString(),
       })),
     } as IssueDetail;

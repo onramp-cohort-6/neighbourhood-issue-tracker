@@ -6,7 +6,7 @@ import {
   mainSchema,
   municipalitySchema,
   sql,
-  toLocalizedColumns,
+  localizedSet,
   type FieldRoleRow,
   type MainDb,
   type MunicipalityDb,
@@ -19,18 +19,6 @@ const { fieldRole, staff } = municipalitySchema;
 const { account } = mainSchema;
 
 export type FieldRoleWithCount = FieldRoleRow & { memberCount: number };
-
-function localizedSet(prefix: 'name' | 'description', text: LocalizedText) {
-  const columns = toLocalizedColumns(text);
-  return {
-    [`${prefix}En`]: columns.en,
-    [`${prefix}Ar`]: columns.ar,
-    [`${prefix}Fr`]: columns.fr,
-    [`${prefix}I18n`]: columns.i18n,
-    // A person wrote every language sent: none is machine-translated.
-    [`${prefix}Mt`]: [],
-  };
-}
 
 /** Field roles and staff of one municipality, plus their accounts in the main DB. */
 @Injectable()

@@ -8,7 +8,13 @@
  * Every staff account signs in with SEED_STAFF_PASSWORD from .env.
  * The boundary is a placeholder rectangle around Jounieh, NOT real municipal data.
  */
-import type { IssueCategory, IssueSeverity, IssueStatus, LocalizedText } from '@nit/shared';
+import {
+  daysFromNow,
+  type IssueCategory,
+  type IssueSeverity,
+  type IssueStatus,
+  type LocalizedText,
+} from '@nit/shared';
 import { eq, sql } from 'drizzle-orm';
 import {
   createMainDb,
@@ -299,7 +305,7 @@ async function seedIssues(db: MunicipalityDb, roleIds: Map<string, string>): Pro
       .limit(1);
     if (exists) continue;
 
-    const reportedAt = new Date(Date.now() - seed.daysAgo * 86_400_000);
+    const reportedAt = daysFromNow(-seed.daysAgo);
     const reportId = newId('report', reportedAt.getTime());
     const photos = [
       { path: `seed/${seed.refCode}.jpg`, contentType: 'image/jpeg' as const, bytes: 0 },

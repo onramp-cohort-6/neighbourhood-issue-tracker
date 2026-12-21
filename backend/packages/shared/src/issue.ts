@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_STATUSES, allowedTransitions, type IssueStatus } from './issue-status.js';
-import { localizedTextSchema } from './locale.js';
+import { localizedTextSchema, type CoreLocale } from './locale.js';
 import { pageQueryShape } from './pagination.js';
 
 /**
@@ -42,6 +42,27 @@ export type IssueEventType = (typeof ISSUE_EVENT_TYPES)[number];
 
 export const ACTOR_TYPES = ['system', 'staff', 'resident'] as const;
 export type ActorType = (typeof ACTOR_TYPES)[number];
+
+/**
+ * Why the system made a history entry. The apps show their own text for each code, in
+ * the reader's language; the backend never stores text of its own in the history.
+ */
+export const ISSUE_EVENT_REASONS = ['NOT_CIVIC', 'CLASSIFICATION_FAILED'] as const;
+export type IssueEventReason = (typeof ISSUE_EVENT_REASONS)[number];
+
+export function isIssueEventReason(value: unknown): value is IssueEventReason {
+  return (ISSUE_EVENT_REASONS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Title of an issue the AI could not classify, until staff or the translation fills a
+ * real one. One per core language: a new core language must add its own here.
+ */
+export const UNCLASSIFIED_TITLE: Record<CoreLocale, (refCode: string) => string> = {
+  en: (refCode) => `Report ${refCode}`,
+  ar: (refCode) => `بلاغ ${refCode}`,
+  fr: (refCode) => `Signalement ${refCode}`,
+};
 
 /** Reports of the same category this close together, and this recent, are one issue. */
 export const DUPLICATE_RADIUS_METERS = 150;
@@ -96,7 +117,13 @@ export const issueEventSchema = z.object({
   toStatus: z.enum(ISSUE_STATUSES).nullable(),
   actorType: z.enum(ACTOR_TYPES),
   actorId: z.string().nullable().describe('Staff account ID; null for the system and residents.'),
-  note: z.string().nullable(),
+  note: z.string().nullable().describe('What a person typed, as typed. Never system text.'),
+  reason: z
+    .enum(ISSUE_EVENT_REASONS)
+    .nullable()
+    .describe(
+      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. Show your own text for each.',
+    ),
   at: z.iso.datetime(),
 });
 export type IssueEvent = z.infer<typeof issueEventSchema>;

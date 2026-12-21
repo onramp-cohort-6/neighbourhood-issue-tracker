@@ -46,3 +46,41 @@ export function toLocalizedColumns(text: LocalizedText): LocalizedColumns {
   }
   return { en: text.en ?? null, ar: text.ar ?? null, fr: text.fr ?? null, i18n };
 }
+
+/** The five columns of a multilingual field named `P`, as Drizzle names them on a row. */
+export type LocalizedRow<P extends string> = {
+  [K in `${P}En` | `${P}Ar` | `${P}Fr`]: string | null;
+} & {
+  [K in `${P}I18n`]: Record<string, string>;
+};
+
+/** A row's multilingual field `prefix` -> the `{ en, ar, fr, ... }` the API returns. */
+export function localizedFrom<P extends string>(row: LocalizedRow<P>, prefix: P): LocalizedText {
+  // The parameter type checks the columns at the call site; inside, they are read by name.
+  const columns = row as unknown as Record<string, unknown>;
+  return toLocalizedText({
+    en: columns[`${prefix}En`] as string | null,
+    ar: columns[`${prefix}Ar`] as string | null,
+    fr: columns[`${prefix}Fr`] as string | null,
+    i18n: columns[`${prefix}I18n`] as Record<string, string>,
+  });
+}
+
+/**
+ * The columns to write for the multilingual field `prefix`. `machineTranslated` lists
+ * the languages the model filled; empty when a person wrote every language sent.
+ */
+export function localizedSet<P extends string>(
+  prefix: P,
+  text: LocalizedText,
+  machineTranslated: string[] = [],
+): LocalizedRow<P> & { [K in `${P}Mt`]: string[] } {
+  const columns = toLocalizedColumns(text);
+  return {
+    [`${prefix}En`]: columns.en,
+    [`${prefix}Ar`]: columns.ar,
+    [`${prefix}Fr`]: columns.fr,
+    [`${prefix}I18n`]: columns.i18n,
+    [`${prefix}Mt`]: machineTranslated,
+  } as LocalizedRow<P> & { [K in `${P}Mt`]: string[] };
+}

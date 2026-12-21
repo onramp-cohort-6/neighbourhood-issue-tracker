@@ -1,7 +1,7 @@
 import { Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import { and, deletePublishedOutbox, isNotNull, lt, mainSchema, or, type MainDb } from '@nit/db';
-import { QUEUES, RETENTION_DAYS } from '@nit/shared';
+import { QUEUES, RETENTION_DAYS, daysFromNow } from '@nit/shared';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { OrphanPhotosService } from '../media/orphan-photos.service.js';
@@ -9,7 +9,7 @@ import { MunicipalitiesRepository } from '../municipalities/municipalities.repos
 
 const { authSession } = mainSchema;
 
-const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+const daysAgo = (days: number) => daysFromNow(-days);
 
 /** Daily: deletes published outbox rows, dead sign-in sessions and orphaned photos. */
 @Processor(QUEUES.cleanup)

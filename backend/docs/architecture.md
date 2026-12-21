@@ -61,6 +61,7 @@ apps/api/src/
     errors/               AppError + mapping of any error to the one error format
     filters/              AllExceptionsFilter
     middleware/           request ID
+    pagination/           cursor pages shared by every list route
     pipes/                ZodValidationPipe
     tenancy/              TenantDb: a staff request's municipality database, from the token
     upload/               PhotoUploadInterceptor + PhotoFilesPipe (limits, type by content)
@@ -73,13 +74,19 @@ apps/api/src/
   modules/                one folder per feature
     health/  tenants/  geo/  devices/  auth/  reports/  media/
     team/  issues/  overview/
+    accounts/             staff accounts: invites, setup links, role and active changes
+    admin/                platform admin: municipalities and their first manager
 
 apps/worker/src/
   jobs/                   JobProcessor base class (payload check), job schedules
-  processors/             one file per queue: report-processing, index-sync, cleanup
+  processors/             one file per queue: report-processing, index-sync, translation,
+                          cleanup
+  municipalities/         the active municipalities, and running a sweep on each one alone
   media/                  OrphanPhotosService: deletes photos no report or issue points to
   reports/                ReportPipeline: classify, deduplicate, route, save
-  ai/                     FakeCivicAI, the stand-in behind the CivicAI contract
+  translation/            TranslationService: fills the languages nobody entered
+  ai/                     HttpCivicAI (the AI service) and the FakeCivicAI / FakeTranslator
+                          stand-ins used when CIVIC_AI_URL is not set
 
 packages/shared/src/      roles, issue status machine, error codes, queues and job payloads,
                           IDs, pagination, zod schemas of every request and response
@@ -89,6 +96,7 @@ packages/db/src/
   tenant-db-provider.ts   municipality ID -> that municipality's database
   issues/issue-writes.ts  the only way to create or change an issue (history + outbox)
   sync/index-sync.ts      copies issue changes into the main DB's issue index
+  localized.ts            multilingual columns <-> { en, ar, fr, ... } (localizedFrom/Set)
   ids.ts, keyset.ts, password.ts, columns.ts   shared building blocks
   migrate.ts, cli/        migration runner and seed
 ```
@@ -112,7 +120,11 @@ request ID    auth,    zod     HTTP only     rules,     SQL only
 3. **Only repositories write SQL.**
 4. **Modules talk through exported services**, never by reaching into another module's repository.
 5. **The municipality ID comes from the guard or the geo router, never from a request body.**
-6. **Dependencies are injected by explicit token** (`@Inject(GeoService)`), so injection does not
+   The one exception is the platform admin's routes, which name a municipality in the URL:
+   that role is not tied to any municipality.
+6. **The backend stores codes, not text.** History entries the system writes carry a reason
+   code (`ISSUE_EVENT_REASONS`), never a sentence; only what a person typed is stored as text.
+7. **Dependencies are injected by explicit token** (`@Inject(GeoService)`), so injection does not
    depend on compiler-emitted metadata.
 
 A module looks like this (`modules/geo` is the reference):
@@ -347,8 +359,8 @@ Jobs retry 3 times with exponential backoff, then stay in the failed set for rev
 `journey.e2e-spec.ts` follows one report across everything: sent by a resident, classified and
 routed, worked on and resolved by staff, then seen as resolved by the resident and on the map.
 
-Planned: a tenant leak test that calls every staff route with another municipality's token and
-fails the build on any leak. It needs a second seeded municipality.
+`tenant-isolation.e2e-spec.ts` onboards a second municipality and calls every staff route
+with its manager's token and the demo municipality's IDs: every attempt must answer 404.
 
 ## Local infrastructure — Built
 

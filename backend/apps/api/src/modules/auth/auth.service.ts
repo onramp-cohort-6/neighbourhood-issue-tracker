@@ -17,6 +17,7 @@ import {
   type SignInResponse,
   type StaffProfile,
   type TokenPair,
+  daysFromNow,
 } from '@nit/shared';
 import { createHash } from 'node:crypto';
 import { AccessTokenService, type StaffPrincipal } from '../../common/auth/access-token.service.js';
@@ -194,7 +195,7 @@ export class AuthService {
   private async startSession(owner: Account): Promise<TokenPair> {
     const sessionId = newId('session');
     const secret = newRefreshSecret();
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_DAYS * 86_400_000);
+    const expiresAt = daysFromNow(REFRESH_TOKEN_TTL_DAYS);
     await this.repo.createSession({
       id: sessionId,
       accountId: owner.id,
