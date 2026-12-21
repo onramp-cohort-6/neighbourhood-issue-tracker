@@ -1,0 +1,134 @@
+{
+  "suite": "suggestions",
+  "date": "2026-12-21",
+  "split": "tune",
+  "includesTestSplit": false,
+  "target": {
+    "name": "keywords",
+    "model": null,
+    "promptVersion": null
+  },
+  "dataset": {
+    "file": "eval/datasets/classification-seed.jsonl",
+    "sha256": "3966305ed84ed950da6ea21d961cd6c8bee31b1425d9ec4e09cb7dad9dc4d0b4"
+  },
+  "scores": {
+    "cases": 13,
+    "right": 11,
+    "wrong": 1,
+    "withheld": 1,
+    "failed": 0,
+    "latencyMs": {
+      "p50": 0,
+      "p95": 1
+    },
+    "fastEnough": 13
+  },
+  "costUsd": 0,
+  "cases": [
+    {
+      "id": "seed-01",
+      "locale": "ar",
+      "expected": "pothole",
+      "suggested": "pothole",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-02",
+      "locale": "en",
+      "expected": "road_damage",
+      "suggested": "pothole",
+      "confidence": 0.5,
+      "latencyMs": 1
+    },
+    {
+      "id": "seed-03",
+      "locale": "fr",
+      "expected": "streetlight",
+      "suggested": "streetlight",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-04",
+      "locale": "ar",
+      "expected": "garbage",
+      "suggested": "garbage",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-05",
+      "locale": "en",
+      "expected": "water_leak",
+      "suggested": "water_leak",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-06",
+      "locale": "ar",
+      "expected": "sewage",
+      "suggested": "sewage",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-07",
+      "locale": "fr",
+      "expected": "sidewalk",
+      "suggested": "sidewalk",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-08",
+      "locale": "en",
+      "expected": "traffic_sign",
+      "suggested": "traffic_sign",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-09",
+      "locale": "ar",
+      "expected": "fallen_tree",
+      "suggested": "fallen_tree",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-10",
+      "locale": "en",
+      "expected": "graffiti",
+      "suggested": "graffiti",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-11",
+      "locale": "ar",
+      "expected": "stray_animals",
+      "suggested": "stray_animals",
+      "confidence": 0.5,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-12",
+      "locale": "en",
+      "expected": "other",
+      "suggested": null,
+      "confidence": 0,
+      "latencyMs": 0
+    },
+    {
+      "id": "seed-13",
+      "locale": "en",
+      "expected": null,
+      "suggested": null,
+      "confidence": 0,
+      "latencyMs": 0
+    }
+  ]
+}

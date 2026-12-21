@@ -1,9 +1,24 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  matchDuplicateRequestSchema,
+  matchDuplicateResponseSchema,
+} from '../contract/match-duplicate.js';
+import {
   summarizeDigestRequestSchema,
   summarizeDigestResponseSchema,
 } from '../contract/summarize-digest.js';
+import {
+  suggestCategoryRequestSchema,
+  suggestCategoryResponseSchema,
+} from '../contract/suggest-category.js';
+import {
+  verifyResolutionRequestSchema,
+  verifyResolutionResponseSchema,
+} from '../contract/verify-resolution.js';
+import type { CategorySuggester } from '../ports/category-suggester.js';
 import type { DigestWriter } from '../ports/digest-writer.js';
+import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
+import type { ResolutionVerifier } from '../ports/resolution-verifier.js';
 import { contractRoute } from './contract-routes.js';
 
 /**
@@ -17,16 +32,22 @@ import { contractRoute } from './contract-routes.js';
  */
 export const FEATURE_ENDPOINTS = {
   summarizeDigest: '/summarize-digest',
+  matchDuplicate: '/match-duplicate',
+  verifyResolution: '/verify-resolution',
+  suggestCategory: '/suggest-category',
 } as const;
 
 /** What is switched on. A feature that is missing here has no route. */
 export interface Features {
   digest?: DigestWriter;
+  duplicates?: DuplicateMatcher;
+  resolutions?: ResolutionVerifier;
+  suggestions?: CategorySuggester;
 }
 
 export function featureRoutes(features: Features): FastifyPluginAsync {
   return async (scope) => {
-    const { digest } = features;
+    const { digest, duplicates, resolutions, suggestions } = features;
     if (digest) {
       contractRoute(
         scope,
@@ -34,6 +55,33 @@ export function featureRoutes(features: Features): FastifyPluginAsync {
         summarizeDigestRequestSchema,
         summarizeDigestResponseSchema,
         (request) => digest.summarizeDigest(request),
+      );
+    }
+    if (duplicates) {
+      contractRoute(
+        scope,
+        FEATURE_ENDPOINTS.matchDuplicate,
+        matchDuplicateRequestSchema,
+        matchDuplicateResponseSchema,
+        (request) => duplicates.matchDuplicate(request),
+      );
+    }
+    if (resolutions) {
+      contractRoute(
+        scope,
+        FEATURE_ENDPOINTS.verifyResolution,
+        verifyResolutionRequestSchema,
+        verifyResolutionResponseSchema,
+        (request) => resolutions.verifyResolution(request),
+      );
+    }
+    if (suggestions) {
+      contractRoute(
+        scope,
+        FEATURE_ENDPOINTS.suggestCategory,
+        suggestCategoryRequestSchema,
+        suggestCategoryResponseSchema,
+        (request) => suggestions.suggestCategory(request),
       );
     }
   };

@@ -14,14 +14,27 @@ describe('parseEnv', () => {
       PHOTO_ALLOWED_ORIGINS: ['http://localhost:3000'],
       PHOTO_MAX_BYTES: 8 * 1024 * 1024,
       PHOTO_FETCH_TIMEOUT_MS: 5000,
+      EMBEDDING_DIMENSIONS: 1024,
       AI_DAILY_BUDGET_USD: 2,
       AI_REQUEST_DEADLINE_MS: 17_000,
       AI_MAX_OUTPUT_TOKENS: 2000,
       AI_CACHE_TTL_SECONDS: 3600,
       AI_MAX_CONCURRENT_REQUESTS: 8,
       FEATURE_SUMMARIZE_DIGEST: false,
+      FEATURE_MATCH_DUPLICATE: false,
+      FEATURE_VERIFY_RESOLUTION: false,
+      FEATURE_SUGGEST_CATEGORY: false,
       LOG_LEVEL: 'info',
     });
+  });
+
+  it('takes an embedding model in the vendor/model form, and none by default', () => {
+    const model = (value?: string) =>
+      parseEnv({ CIVIC_AI_TOKEN: TOKEN, OPENROUTER_EMBEDDING_MODEL: value })
+        .OPENROUTER_EMBEDDING_MODEL;
+    expect(model()).toBeUndefined();
+    expect(model('baai/bge-m3')).toBe('baai/bge-m3');
+    expect(() => model('bge-m3')).toThrow(/OPENROUTER_EMBEDDING_MODEL/);
   });
 
   it('switches an endpoint beyond contract v1 on only for the word "true"', () => {
@@ -34,6 +47,31 @@ describe('parseEnv', () => {
     for (const unclear of ['1', 'yes', 'TRUE']) {
       expect(() => digest(unclear)).toThrow(/FEATURE_SUMMARIZE_DIGEST/);
     }
+  });
+
+  it('has a switch of its own for each endpoint beyond contract v1', () => {
+    const switches = [
+      'FEATURE_SUMMARIZE_DIGEST',
+      'FEATURE_MATCH_DUPLICATE',
+      'FEATURE_VERIFY_RESOLUTION',
+      'FEATURE_SUGGEST_CATEGORY',
+    ] as const;
+    for (const on of switches) {
+      const env = parseEnv({ CIVIC_AI_TOKEN: TOKEN, [on]: 'true' });
+      expect(switches.filter((name) => env[name])).toEqual([on]);
+    }
+  });
+
+  it('has no similarity floor unless one is set, and takes one between -1 and 1', () => {
+    const floor = (value?: string) =>
+      parseEnv({ CIVIC_AI_TOKEN: TOKEN, DUPLICATE_SIMILARITY_FLOOR: value })
+        .DUPLICATE_SIMILARITY_FLOOR;
+    expect(floor()).toBeUndefined();
+    // An empty line in the .env file means "not set", not 0.
+    expect(floor('')).toBeUndefined();
+    expect(floor('0.55')).toBe(0.55);
+    expect(() => floor('1.2')).toThrow(/DUPLICATE_SIMILARITY_FLOOR/);
+    expect(() => floor('high')).toThrow(/DUPLICATE_SIMILARITY_FLOOR/);
   });
 
   it('reduces the allowed photo addresses to their origins', () => {

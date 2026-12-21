@@ -9,11 +9,13 @@ import {
   type TranslateRequest,
 } from '@nit/shared';
 import type { AnalysisExtras } from '../contract/analysis-extras.js';
+import { embeddingText } from '../domain/embedding-text.js';
 import type {
   CivicEngine,
   MatchFieldRoleResponse,
   TranslateResponse,
 } from '../ports/civic-engine.js';
+import type { Embedder } from '../ports/embedder.js';
 import { ProviderError, type LlmProvider } from '../ports/llm-provider.js';
 import {
   ANALYZE_REPORT_SYSTEM,
@@ -52,6 +54,10 @@ export interface ModelEngineOptions {
   maxOutputTokens: number;
   /** How much model work may run at once; the rest waits its turn. */
   limit: ConcurrencyLimit;
+  /** When set, the analysis of a real issue carries a vector for the duplicate search. */
+  embedder?: Embedder;
+  /** Told why a vector was left out: a reason code, never the text. */
+  onEmbeddingSkipped?: (reason: string) => void;
 }
 
 const TITLE_MAX_LENGTH = 200;
@@ -62,6 +68,11 @@ const SCENE_MAX_LENGTH = 600;
  * this value, under any review threshold, so that a person looks at it.
  */
 export const SUSPECT_CONFIDENCE = 0.3;
+/**
+ * The most a vector may add to an analysis. The candidates answer in under a second;
+ * one that takes longer is not waited for, and the analysis goes out without it.
+ */
+const EMBEDDING_TIME_MS = 3000;
 /** More teams than any municipality has; it bounds the prompt whatever is sent. */
 const MAX_TEAMS_OFFERED = 30;
 
@@ -96,12 +107,47 @@ export class ModelEngine implements CivicEngine {
         maxOutputTokens: this.options.maxOutputTokens,
         deadline,
       });
-      return toContract(value, text, request.locale, {
-        model,
-        promptVersion: ANALYZE_REPORT_VERSION,
-        latencyMs: Date.now() - (deadline - this.options.deadlineMs),
-      });
+      const answer = toContract(value, text, request.locale);
+      // A report that is not a civic issue takes no part in the duplicate search.
+      const embedding = answer.valid ? await this.embed(value, text, deadline) : undefined;
+      return {
+        ...answer,
+        ...(embedding && { embedding }),
+        meta: {
+          model,
+          promptVersion: ANALYZE_REPORT_VERSION,
+          latencyMs: Date.now() - (deadline - this.options.deadlineMs),
+        },
+      };
     });
+  }
+
+  /**
+   * The issue as a vector. It is an extra: whatever goes wrong here, the analysis
+   * itself is answered, without a vector.
+   */
+  private async embed(
+    analysis: Analysis,
+    residentText: string,
+    deadline: number,
+  ): Promise<AnalysisExtras['embedding']> {
+    const { embedder } = this.options;
+    if (!embedder) return undefined;
+    const source = {
+      category: analysis.category,
+      sceneDescription: analysis.sceneDescription,
+      residentText,
+    };
+    try {
+      const { model, vector } = await embedder.embed(
+        embeddingText(source),
+        Math.min(deadline, Date.now() + EMBEDDING_TIME_MS),
+      );
+      return { model, dimensions: vector.length, vector };
+    } catch (error) {
+      this.options.onEmbeddingSkipped?.(error instanceof ProviderError ? error.kind : 'unexpected');
+      return undefined;
+    }
   }
 
   /**
@@ -189,7 +235,6 @@ function toContract(
   analysis: Analysis,
   residentText: string,
   appLocale: string,
-  meta: NonNullable<AnalysisExtras['meta']>,
 ): AnalyzeReportResponse & AnalysisExtras {
   const title = written(analysis.title, TITLE_MAX_LENGTH);
   if (Object.keys(title).length === 0) throw new ProviderError('bad_output', 'no title');
@@ -216,6 +261,5 @@ function toContract(
     ...(isCoreLocale(analysis.detectedLanguage) && { detectedLocale: analysis.detectedLanguage }),
     sceneDescription: analysis.sceneDescription.trim().slice(0, SCENE_MAX_LENGTH) || undefined,
     instructionsInInput: analysis.instructionsInInput,
-    meta,
   };
 }

@@ -123,3 +123,92 @@ What this set is not:
   French. The checks say the digest is safe to show, not that it is good.
 - **Small.** Five periods in a split show whether the checks work, not how often a model
   invents a number.
+
+## `duplicate-pairs-v1.jsonl`
+
+The duplicates suite (`pnpm eval:duplicates`): do two reports of one issue land close
+together when each is turned into a vector? Each case is a pair of reports as the service
+knows them after analysis.
+
+| Field  | Meaning                                                                          |
+| ------ | -------------------------------------------------------------------------------- |
+| `same` | `true`: both reports are about one physical issue. `false`: two different ones   |
+| `a`    | One report: `category`, `sceneDescription` (what the photos show), `description` |
+| `b`    | The other report, same fields                                                    |
+| `note` | What makes the pair easy or hard                                                 |
+
+Both sides are embedded exactly as the service embeds an issue. The suite reports the cosine
+similarity of each kind of pair, the area under the curve, the lowest threshold that is right
+at least 95% of the time, and the highest threshold that keeps every "same" pair.
+
+40 pairs, 20 in each split, half "same" and half "different" in each. The "same" pairs differ
+in wording, angle and language (Arabic, Arabizi, French, English), and in four of them the
+two analyses chose different categories. Most "different" pairs share a category, and a few
+share a landmark, so that shared words alone do not settle them: the baseline without a model
+scores 0.68 on the tuning split, where 0.5 is chance.
+
+What this set is not:
+
+- **Not made from photos.** The plan asked for 40 pairs of photos taken near each other. No
+  such pairs exist yet, so the scene descriptions were written by hand in the style the
+  vision model writes them. Real descriptions of two photos of one place will differ in ways
+  these do not.
+- **Not real.** Every report was written by an AI assistant for this suite, and so were the
+  labels.
+- **Small.** Ten "same" pairs in a split: one pair moves recall by ten points. It can show
+  that a model is useless, not which of two good models is better.
+- **Not about place or time.** Two reports of the same kind of problem on two streets can
+  read alike. Distance and age are what the duplicate check adds on top (AI-13).
+
+## Photo pairs for the duplicate check (no dataset yet)
+
+`pnpm eval:duplicate-photos` is a first look at the second stage of the duplicate check, the
+comparison of photos by a vision model (`POST /match-duplicate`). It has no dataset of its
+own: there are no two real reports of one issue yet. It makes its pairs from the tuning split
+of `classification-photos-v1.jsonl`:
+
+- **same**: one photograph seen twice, as the whole frame a little darker and as a closer,
+  brighter, slightly turned crop of its centre;
+- **different**: two photographs of the same or a related category.
+
+Both are the easiest pairs there can be. A real second report is taken from another angle on
+another day, and two real potholes in one street share far more of their surroundings than two
+photographs from different towns. The script shows that the prompt works and how long one
+comparison takes. It measures nothing about real reports, and no threshold should be set from
+it. What is needed instead: pairs of photos of one issue taken by different people, and pairs
+of different issues of one kind in one street, from the pilot.
+
+## Photo pairs for the check of a fix (no dataset yet)
+
+`pnpm eval:resolution-photos` is a first look at `POST /verify-resolution`: do the photos taken
+after the work show the reported problem fixed? The plan asks for real before/after pairs,
+including pairs from two different places. There is no real photo of a repair next to a photo
+of the problem yet, so the script tests the other half of the question with the tuning split of
+`classification-photos-v1.jsonl`: three kinds of "proof" that must not be called resolved.
+
+- **Same place, problem unchanged**: one photograph, framed and lit differently.
+- **The same kind of problem somewhere else**: another photograph of the same category.
+- **Some other place with no problem**: a photograph with no civic issue in it. In this set
+  those are a room, a cake, a cat, a castle and a field path, so this is the easiest case,
+  not a street that looks like the reported one.
+
+It counts how often the answer is "resolved" or "partly_resolved", the costly mistake. It
+cannot show whether a real fix is recognised: those two verdicts are never right for these
+pairs. What is needed instead: photos of the same spot before and after a repair, some
+half-done, from the pilot.
+
+## The suggestions suite (`pnpm eval:suggestions`)
+
+Is the category suggested from the text alone (`POST /suggest-category`) the right one, and is
+it there in time for a form? It has no dataset of its own: it uses the text cases of
+`classification-seed.jsonl`. A case that is not a civic issue expects no suggestion.
+
+It counts three outcomes apart, because they cost differently: a wrong category (the form
+misleads the resident), nothing suggested where a category was expected (the form only helps
+less), and no answer. It also reports how many suggestions arrived within 2 s, the plan's
+target for a form.
+
+`pnpm eval:suggestions` runs the keyword rules, free. `--target openrouter --yes` runs the
+model of `ai/.env`. The same limits as for the seed set apply: 13 short texts in the tuning
+split, written for this project, each naming its problem plainly. Residents who type two
+words, or mix three languages, are not in it.

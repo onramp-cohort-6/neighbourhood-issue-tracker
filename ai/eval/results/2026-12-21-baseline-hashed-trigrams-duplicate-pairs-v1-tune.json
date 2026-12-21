@@ -1,0 +1,153 @@
+{
+  "suite": "duplicates",
+  "date": "2026-12-21",
+  "split": "tune",
+  "includesTestSplit": false,
+  "embedder": {
+    "name": "baseline-hashed-trigrams",
+    "model": "baseline/hashed-trigrams",
+    "dimensions": 1024
+  },
+  "dataset": {
+    "file": "eval/datasets/duplicate-pairs-v1.jsonl",
+    "sha256": "568bc2af1b5bc906e9f100684c689fb17e81e550de90b0fb8b6c72862c095c8b"
+  },
+  "scores": {
+    "pairs": 20,
+    "failed": 0,
+    "same": {
+      "pairs": 10,
+      "similarity": {
+        "lowest": 0.45299423103637987,
+        "median": 0.49619379771430383,
+        "highest": 0.6248117672324732
+      }
+    },
+    "different": {
+      "pairs": 10,
+      "similarity": {
+        "lowest": 0.3036481259688079,
+        "median": 0.4760743588524057,
+        "highest": 0.5514680532658955
+      }
+    },
+    "areaUnderCurve": 0.68,
+    "cleanlySeparated": false,
+    "automatic": {
+      "threshold": 0.573371423487455,
+      "calledSame": 3,
+      "precision": 1,
+      "recall": 0.3
+    },
+    "shortlist": {
+      "threshold": 0.45299423103637987,
+      "calledSame": 16,
+      "precision": 0.625,
+      "recall": 1
+    }
+  },
+  "costUsd": 0,
+  "latencyMs": null,
+  "cases": [
+    {
+      "id": "same-pothole-pharmacy",
+      "same": true,
+      "similarity": 0.48255166086661155
+    },
+    {
+      "id": "same-streetlight-bakery",
+      "same": true,
+      "similarity": 0.573371423487455
+    },
+    {
+      "id": "same-garbage-school-wall",
+      "same": true,
+      "similarity": 0.4649945624608511
+    },
+    {
+      "id": "same-water-leak-slope",
+      "same": true,
+      "similarity": 0.6248117672324732
+    },
+    {
+      "id": "same-fallen-pine-car",
+      "same": true,
+      "similarity": 0.4596453015114776
+    },
+    {
+      "id": "same-sidewalk-bank",
+      "same": true,
+      "similarity": 0.45299423103637987
+    },
+    {
+      "id": "same-stop-sign-crossroads",
+      "same": true,
+      "similarity": 0.47179695660491444
+    },
+    {
+      "id": "same-sewage-grocery",
+      "same": true,
+      "similarity": 0.5118645830285221
+    },
+    {
+      "id": "same-graffiti-garden-gate",
+      "same": true,
+      "similarity": 0.509835934561996
+    },
+    {
+      "id": "same-stray-dogs-school-gate",
+      "same": true,
+      "similarity": 0.6122046467929396
+    },
+    {
+      "id": "diff-two-potholes",
+      "same": false,
+      "similarity": 0.5057664070584589
+    },
+    {
+      "id": "diff-two-streetlights",
+      "same": false,
+      "similarity": 0.5514680532658955
+    },
+    {
+      "id": "diff-rubble-and-market-bins",
+      "same": false,
+      "similarity": 0.44875122059046463
+    },
+    {
+      "id": "diff-pipe-and-sewage",
+      "same": false,
+      "similarity": 0.33891298525672714
+    },
+    {
+      "id": "diff-branch-and-cypress",
+      "same": false,
+      "similarity": 0.4918858409714318
+    },
+    {
+      "id": "diff-parked-car-and-trench",
+      "same": false,
+      "similarity": 0.48567397646952654
+    },
+    {
+      "id": "diff-faded-sign-and-dead-light",
+      "same": false,
+      "similarity": 0.4664747412352848
+    },
+    {
+      "id": "diff-bridge-cracks-and-landslide",
+      "same": false,
+      "similarity": 0.5272491662879152
+    },
+    {
+      "id": "diff-shutter-tags-and-posters",
+      "same": false,
+      "similarity": 0.3036481259688079
+    },
+    {
+      "id": "diff-dead-cat-and-flicker",
+      "same": false,
+      "similarity": 0.4227383260454302
+    }
+  ]
+}

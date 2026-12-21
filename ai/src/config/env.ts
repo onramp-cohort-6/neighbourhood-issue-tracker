@@ -52,6 +52,17 @@ const envSchema = z
      * Unset: the model's own default.
      */
     OPENROUTER_REASONING_EFFORT: z.enum(['none', 'minimal', 'low', 'medium', 'high']).optional(),
+    /**
+     * The model that turns an issue into a vector for the duplicate search, in
+     * OpenRouter's `vendor/model` form. Unset: analyses carry no vector. Changing it
+     * means embedding every stored issue again.
+     */
+    OPENROUTER_EMBEDDING_MODEL: z
+      .string()
+      .regex(/^[^/\s]+\/[^\s]+$/)
+      .optional(),
+    /** The length of the backend's vector column. A vector of another length is not sent. */
+    EMBEDDING_DIMENSIONS: z.coerce.number().int().min(16).max(8192).default(1024),
     /** The most the service may spend on models in one UTC day; then it declines. */
     AI_DAILY_BUDGET_USD: z.coerce.number().min(0).default(2),
     /**
@@ -76,6 +87,15 @@ const envSchema = z
      * ready to call it; while off, its route does not exist.
      */
     FEATURE_SUMMARIZE_DIGEST: flag,
+    FEATURE_MATCH_DUPLICATE: flag,
+    FEATURE_VERIFY_RESOLUTION: flag,
+    FEATURE_SUGGEST_CATEGORY: flag,
+    /**
+     * For /match-duplicate: a candidate whose vector is less similar to the report's
+     * than this is not compared at all. The scale depends on the embedding model, so
+     * there is no default: unset, similarity only orders the candidates.
+     */
+    DUPLICATE_SIMILARITY_FLOOR: z.coerce.number().min(-1).max(1).optional(),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
