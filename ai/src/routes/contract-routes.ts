@@ -41,7 +41,7 @@ interface ExtrasSchema {
  * when they are well formed and left out when they are not: an optional field never
  * costs the answer itself.
  */
-function contractRoute<Request, Response extends object>(
+export function contractRoute<Request, Response extends object>(
   scope: FastifyInstance,
   path: string,
   requestSchema: Schema<Request>,

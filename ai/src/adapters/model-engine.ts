@@ -37,6 +37,7 @@ import {
   translationSchema,
 } from '../prompts/translate.v1.js';
 import type { ConcurrencyLimit } from './concurrency-limit.js';
+import { MIN_TIME_TO_ANSWER_MS } from './model-work.js';
 import type { PhotoLoader } from './photo-loader.js';
 
 export interface ModelEngineOptions {
@@ -61,12 +62,6 @@ const SCENE_MAX_LENGTH = 600;
  * this value, under any review threshold, so that a person looks at it.
  */
 export const SUSPECT_CONFIDENCE = 0.3;
-/**
- * Work that has not started this long before its deadline is refused instead: the
- * fastest answers measured take two to three seconds, so starting later only spends
- * time and money on a call that will time out.
- */
-const MIN_TIME_TO_ANSWER_MS = 3000;
 /** More teams than any municipality has; it bounds the prompt whatever is sent. */
 const MAX_TEAMS_OFFERED = 30;
 

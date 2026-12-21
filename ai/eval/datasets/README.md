@@ -94,3 +94,32 @@ What this set is not:
 - **Not labelled by a person.** Claude wrote the cases and chose the labels, and wrote the
   prompt too, so the score flatters the prompt. A person should review the labels.
 - **Small.** One case is 8% of a split.
+
+## `digest-weeks-v1.jsonl`
+
+The digest suite (`pnpm eval --suite digest`): the weekly digest of a municipality. Each
+case is one period, exactly as the backend would send it to `POST /summarize-digest`.
+
+| Field     | Meaning                                                                 |
+| --------- | ----------------------------------------------------------------------- |
+| `request` | The body of the request: the period, its figures, overdue issues, areas |
+| `note`    | What the case is there to exercise                                      |
+
+There is no expected text. The suite checks what code can check: that every number in the
+digest was supplied (target: none invented), that every reference code was in the request,
+that the three languages are present, the word limits, and whether the totals are stated.
+The report prints every digest in full, because the rest needs a reader.
+
+10 periods, 5 in each split. Among them: a quiet week (answered with fixed text, no model),
+a first digest with no period before, a period after an empty one (a change from zero has no
+percentage), figures in the thousands, issue titles in Arabic only, and one whose issue title
+and area name carry text addressed to the model.
+
+What this set is not:
+
+- **Not real.** Every figure, title and area name was written by an AI assistant for this
+  suite. No municipality's data is in it.
+- **Not a measure of how well the digest reads.** Nobody fluent has rated the Arabic or the
+  French. The checks say the digest is safe to show, not that it is good.
+- **Small.** Five periods in a split show whether the checks work, not how often a model
+  invents a number.

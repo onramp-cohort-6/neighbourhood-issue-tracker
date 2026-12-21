@@ -19,8 +19,21 @@ describe('parseEnv', () => {
       AI_MAX_OUTPUT_TOKENS: 2000,
       AI_CACHE_TTL_SECONDS: 3600,
       AI_MAX_CONCURRENT_REQUESTS: 8,
+      FEATURE_SUMMARIZE_DIGEST: false,
       LOG_LEVEL: 'info',
     });
+  });
+
+  it('switches an endpoint beyond contract v1 on only for the word "true"', () => {
+    const digest = (value?: string) =>
+      parseEnv({ CIVIC_AI_TOKEN: TOKEN, FEATURE_SUMMARIZE_DIGEST: value }).FEATURE_SUMMARIZE_DIGEST;
+    expect(digest('true')).toBe(true);
+    expect(digest('false')).toBe(false);
+    expect(digest()).toBe(false);
+    // "1", "yes" or "TRUE" would be a guess at what was meant: the service does not start.
+    for (const unclear of ['1', 'yes', 'TRUE']) {
+      expect(() => digest(unclear)).toThrow(/FEATURE_SUMMARIZE_DIGEST/);
+    }
   });
 
   it('reduces the allowed photo addresses to their origins', () => {
