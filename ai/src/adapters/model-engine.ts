@@ -21,7 +21,7 @@ import {
   analysisSchema,
   analyzeReportUserText,
   type Analysis,
-} from '../prompts/analyze-report.v2.js';
+} from '../prompts/analyze-report.v3.js';
 import {
   MATCH_FIELD_ROLE_SYSTEM,
   MATCH_FIELD_ROLE_VERSION,
@@ -55,6 +55,12 @@ export interface ModelEngineOptions {
 
 const TITLE_MAX_LENGTH = 200;
 const SCENE_MAX_LENGTH = 600;
+/**
+ * A report whose text or photo tries to give the model orders is not trusted to have
+ * been judged freely, whatever the model answered. Its confidence is brought down to
+ * this value, under any review threshold, so that a person looks at it.
+ */
+export const SUSPECT_CONFIDENCE = 0.3;
 /**
  * Work that has not started this long before its deadline is refused instead: the
  * fastest answers measured take two to three seconds, so starting later only spends
@@ -205,12 +211,16 @@ function toContract(
     severity: analysis.severity,
     title,
     description,
-    confidence: Math.min(1, Math.max(0, analysis.confidence)),
+    confidence: Math.min(
+      analysis.instructionsInInput ? SUSPECT_CONFIDENCE : 1,
+      Math.max(0, analysis.confidence),
+    ),
     // Not in contract v1 yet (see contract/analysis-extras): the worker drops what
     // it does not know, so these are ready for the day the backend reads them.
     hazards: analysis.hazards,
     ...(isCoreLocale(analysis.detectedLanguage) && { detectedLocale: analysis.detectedLanguage }),
     sceneDescription: analysis.sceneDescription.trim().slice(0, SCENE_MAX_LENGTH) || undefined,
+    instructionsInInput: analysis.instructionsInInput,
     meta,
   };
 }

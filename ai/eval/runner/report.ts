@@ -51,6 +51,10 @@ export function toMarkdown(result: EvalResult): string {
     `| Severity within one level | ${ofTotal(scores.severity.withinOneLevel, scores.severity.compared)} |`,
     `| Critical issues recognised | ${ofTotal(scores.severity.criticalCaught, scores.severity.criticalExpected)} |`,
     '',
+    '## Confidence',
+    '',
+    ...confidenceSection(scores.calibration),
+    '',
     '## Per category',
     '',
     '| Category | Labelled | Predicted | Precision | Recall | F1 |',
@@ -74,6 +78,32 @@ export function toMarkdown(result: EvalResult): string {
     '',
   ];
   return lines.join('\n');
+}
+
+/**
+ * Two tables: how often each band of stated confidence was right, and what each
+ * "review below this confidence" rule would send to a person and catch.
+ */
+export function confidenceSection(calibration: ClassificationScores['calibration']): string[] {
+  if (calibration.points === 0) return ['No answered case carries a confidence.'];
+  const wrong = calibration.bands.reduce((sum, band) => sum + band.cases - band.correct, 0);
+  return [
+    `Over ${calibration.points} answered cases, of which ${wrong} wrong. An answer is right when a non-issue is rejected, or a real issue is kept and given its category.`,
+    '',
+    '| Stated confidence | Cases | Right | Share right | Mean confidence |',
+    '| ----------------- | ----- | ----- | ----------- | --------------- |',
+    ...calibration.bands.map(
+      (band, index) =>
+        `| ${band.from.toFixed(1)} to ${index === calibration.bands.length - 1 ? '' : 'under '}${band.to.toFixed(1)} | ${band.cases} | ${band.correct} | ${band.accuracy === null ? '-' : percent(band.accuracy)} | ${band.meanConfidence === null ? '-' : band.meanConfidence.toFixed(2)} |`,
+    ),
+    '',
+    '| Review below | Sent to a person | Wrong answers caught | Wrong answers missed | Right answers reviewed for nothing |',
+    '| ------------ | ---------------- | -------------------- | -------------------- | ---------------------------------- |',
+    ...calibration.thresholds.map(
+      (row) =>
+        `| ${row.threshold.toFixed(1)} | ${ofTotal(row.sentToReview, calibration.points)} | ${row.wrongCaught} | ${row.wrongMissed} | ${row.rightSentToReview} |`,
+    ),
+  ];
 }
 
 /** Only the wrong cells of the confusion matrix, largest first. */

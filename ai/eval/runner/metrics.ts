@@ -71,6 +71,87 @@ export function macroF1<Label extends string>(scores: readonly ClassScore<Label>
   return present.reduce((sum, score) => sum + score.f1, 0) / present.length;
 }
 
+/** One answer: how sure the engine said it was, and whether it was right. */
+export interface ConfidencePoint {
+  confidence: number;
+  correct: boolean;
+}
+
+export interface ReliabilityBand {
+  /** The band holds confidences from `from` up to, not including, `to`; the last band includes 1. */
+  from: number;
+  to: number;
+  cases: number;
+  correct: number;
+  /** Share of the band's answers that were right. `null` for an empty band. */
+  accuracy: number | null;
+  meanConfidence: number | null;
+}
+
+/**
+ * Is a confidence of 0.9 right nine times in ten? The answers are grouped into bands
+ * of stated confidence, and each band shows how often it was actually right. A band
+ * whose accuracy is far below its confidence means the engine is too sure of itself there.
+ */
+export function reliabilityBands(
+  points: readonly ConfidencePoint[],
+  edges: readonly number[] = [0, 0.5, 0.7, 0.8, 0.9, 1],
+): ReliabilityBand[] {
+  return edges.slice(0, -1).map((from, index) => {
+    const to = edges[index + 1] as number;
+    const last = index === edges.length - 2;
+    const inBand = points.filter(
+      (point) =>
+        point.confidence >= from && (last ? point.confidence <= to : point.confidence < to),
+    );
+    const correct = inBand.filter((point) => point.correct).length;
+    return {
+      from,
+      to,
+      cases: inBand.length,
+      correct,
+      accuracy: inBand.length === 0 ? null : correct / inBand.length,
+      meanConfidence:
+        inBand.length === 0
+          ? null
+          : inBand.reduce((sum, point) => sum + point.confidence, 0) / inBand.length,
+    };
+  });
+}
+
+export interface ReviewThreshold {
+  threshold: number;
+  /** Answers below the threshold: what a person would have to look at. */
+  sentToReview: number;
+  /** Wrong answers among them: what the review would catch. */
+  wrongCaught: number;
+  /** Wrong answers at or above the threshold: what would pass unnoticed. */
+  wrongMissed: number;
+  /** Right answers below the threshold: review work that changes nothing. */
+  rightSentToReview: number;
+}
+
+/**
+ * What would each "review below this confidence" rule cost and catch? One row per
+ * candidate threshold, so the trade between staff work and missed errors is visible.
+ */
+export function reviewThresholds(
+  points: readonly ConfidencePoint[],
+  thresholds: readonly number[],
+): ReviewThreshold[] {
+  return thresholds.map((threshold) => {
+    const below = points.filter((point) => point.confidence < threshold);
+    const wrongCaught = below.filter((point) => !point.correct).length;
+    return {
+      threshold,
+      sentToReview: below.length,
+      wrongCaught,
+      wrongMissed: points.filter((point) => !point.correct).length - wrongCaught,
+      rightSentToReview: below.length - wrongCaught,
+    };
+  });
+}
+
 /** Nearest-rank percentile. `null` when there are no values. */
 export function percentile(values: readonly number[], p: number): number | null {
   if (values.length === 0) return null;

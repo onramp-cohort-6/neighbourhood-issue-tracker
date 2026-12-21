@@ -13,8 +13,13 @@ import {
   confusionMatrix,
   macroF1,
   percentile,
+  reliabilityBands,
+  reviewThresholds,
   type ClassScore,
+  type ConfidencePoint,
   type Pair,
+  type ReliabilityBand,
+  type ReviewThreshold,
 } from './metrics.js';
 
 export interface Verdict {
@@ -28,6 +33,8 @@ export interface CaseResult {
   expected: Verdict;
   /** Null when there was no usable answer; `failure` says why. */
   predicted: Verdict | null;
+  /** How sure the engine said it was, from 0 to 1. Null when it gave no usable answer. */
+  confidence: number | null;
   /** `error`: the engine threw. `schema`: it answered outside the contract. */
   failure: 'error' | 'schema' | null;
   /** Why the engine threw, e.g. `timeout` or `bad_output: the answer was cut off`. */
@@ -51,6 +58,7 @@ export async function runClassification(
   for (const item of cases) {
     const started = performance.now();
     let predicted: Verdict | null = null;
+    let confidence: number | null = null;
     let failure: CaseResult['failure'] = null;
     let failureDetail: string | undefined;
     try {
@@ -67,6 +75,7 @@ export async function runClassification(
       if (answer.success) {
         const { valid, category, severity } = answer.data;
         predicted = { valid, category, severity };
+        confidence = answer.data.confidence;
       } else {
         failure = 'schema';
       }
@@ -79,6 +88,7 @@ export async function runClassification(
       id: item.id,
       expected: item.expected,
       predicted,
+      confidence,
       failure,
       ...(failureDetail ? { failureDetail } : {}),
       latencyMs: Math.round(performance.now() - started),
@@ -116,7 +126,36 @@ export interface ClassificationScores {
     criticalExpected: number;
     criticalCaught: number;
   };
+  /** Does the stated confidence say anything about being right? Over answered cases. */
+  calibration: {
+    points: number;
+    bands: ReliabilityBand[];
+    thresholds: ReviewThreshold[];
+  };
   latencyMs: { p50: number | null; p95: number | null };
+}
+
+/** The "review below this confidence" rules that are compared. */
+export const REVIEW_THRESHOLDS = [0.5, 0.6, 0.7, 0.8, 0.9] as const;
+
+/**
+ * An answer is right when it would not mislead staff about what the report is: a
+ * non-issue is rejected, or a real issue is kept and given its category. Severity is
+ * left out: the confidence the model states is about the category.
+ */
+export function isCorrect(result: CaseResult): boolean {
+  if (!result.predicted) return false;
+  if (!result.expected.valid) return !result.predicted.valid;
+  return result.predicted.valid && result.predicted.category === result.expected.category;
+}
+
+/** The answered cases as (confidence, right or wrong). */
+export function confidencePoints(results: readonly CaseResult[]): ConfidencePoint[] {
+  return results.flatMap((result) =>
+    result.predicted && result.confidence !== null
+      ? [{ confidence: result.confidence, correct: isCorrect(result) }]
+      : [],
+  );
 }
 
 const share = (part: number, whole: number) => (whole === 0 ? 0 : part / whole);
@@ -140,6 +179,7 @@ export function scoreClassification(results: readonly CaseResult[]): Classificat
 
   const keptAsValid = realAnswered.filter((result) => result.predicted?.valid).length;
   const latencies = results.map((result) => result.latencyMs);
+  const points = confidencePoints(results);
 
   return {
     cases: results.length,
@@ -165,6 +205,11 @@ export function scoreClassification(results: readonly CaseResult[]): Classificat
       withinOneLevel: realAnswered.filter((result) => distance(result) <= 1).length,
       criticalExpected: critical.length,
       criticalCaught: critical.filter((result) => result.predicted?.severity === 'critical').length,
+    },
+    calibration: {
+      points: points.length,
+      bands: reliabilityBands(points),
+      thresholds: reviewThresholds(points, REVIEW_THRESHOLDS),
     },
     latencyMs: { p50: percentile(latencies, 50), p95: percentile(latencies, 95) },
   };

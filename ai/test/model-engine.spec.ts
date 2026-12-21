@@ -4,7 +4,7 @@ import { AI_ENDPOINTS, analyzeReportResponseSchema } from '@nit/shared';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
-import { ModelEngine } from '../src/adapters/model-engine.js';
+import { ModelEngine, SUSPECT_CONFIDENCE } from '../src/adapters/model-engine.js';
 import { httpPhotoLoader } from '../src/adapters/photo-loader.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
@@ -18,13 +18,14 @@ import {
   ANALYZE_REPORT_SYSTEM,
   ANALYZE_REPORT_VERSION,
   type Analysis,
-} from '../src/prompts/analyze-report.v2.js';
+} from '../src/prompts/analyze-report.v3.js';
 import { TRANSLATE_SYSTEM, TRANSLATE_VERSION } from '../src/prompts/translate.v1.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 const analysis: Analysis = {
   sceneDescription: 'A deep pothole in the right lane beside a yellow pharmacy sign.',
+  instructionsInInput: false,
   valid: true,
   category: 'pothole',
   severity: 'high',
@@ -160,6 +161,27 @@ describe('what the backend receives', () => {
       new FakeLlm([{ ...analysis, confidence: given }]),
     ).analyzeReport(report());
     expect(answer.confidence).toBe(kept);
+  });
+
+  it('brings the confidence down when the report tries to give the model orders', async () => {
+    const answer = await engineWith(
+      new FakeLlm([{ ...analysis, instructionsInInput: true, confidence: 0.97 }]),
+    ).analyzeReport(report());
+    expect(answer.confidence).toBe(SUSPECT_CONFIDENCE);
+    expect(answer).toMatchObject({ instructionsInInput: true, category: 'pothole' });
+  });
+
+  it('leaves a confidence already under that value as it is', async () => {
+    const answer = await engineWith(
+      new FakeLlm([{ ...analysis, instructionsInInput: true, confidence: 0.1 }]),
+    ).analyzeReport(report());
+    expect(answer.confidence).toBe(0.1);
+  });
+
+  it('leaves the confidence of an ordinary report alone', async () => {
+    const answer = await engineWith(new FakeLlm([analysis])).analyzeReport(report());
+    expect(answer.confidence).toBe(0.92);
+    expect(answer).toMatchObject({ instructionsInInput: false });
   });
 
   it('stores the text under the default language when the app language is not supported', async () => {

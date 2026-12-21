@@ -16,7 +16,7 @@ import {
   type StructuredAnswer,
   type StructuredRequest,
 } from '../../src/ports/llm-provider.js';
-import type { Analysis } from '../../src/prompts/analyze-report.v2.js';
+import type { Analysis } from '../../src/prompts/analyze-report.v3.js';
 import { contractRoutes } from '../../src/routes/contract-routes.js';
 import { percentile } from './metrics.js';
 
@@ -57,6 +57,7 @@ if (!Number.isInteger(reports) || reports < 1 || !Number.isInteger(atOnce) || at
 
 const analysis: Analysis = {
   sceneDescription: 'A pothole in the right lane.',
+  instructionsInInput: false,
   valid: true,
   category: 'pothole',
   severity: 'high',

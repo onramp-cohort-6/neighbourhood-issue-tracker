@@ -1,7 +1,13 @@
 import type { AnalyzeReportResponse } from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import type { CivicEngine } from '../../src/ports/civic-engine.js';
-import { runClassification, scoreClassification, type Verdict } from './classification.js';
+import {
+  isCorrect,
+  runClassification,
+  scoreClassification,
+  type CaseResult,
+  type Verdict,
+} from './classification.js';
 import { casesOf, parseDataset, type ClassificationCase } from './dataset.js';
 
 function labelled(id: string, expected: Verdict, description: string): ClassificationCase {
@@ -110,6 +116,17 @@ describe('runClassification and scoreClassification', () => {
       criticalExpected: 2,
       criticalCaught: 0,
     });
+
+    // Confidence, over the five answered cases, every one stated as 0.5. Right: 1
+    // (kept, right category), 3 (kept, right category; severity does not count here)
+    // and 5 (a non-issue rejected). Wrong: 2 (category) and 4 (a real issue rejected).
+    expect(scores.calibration.points).toBe(5);
+    expect(scores.calibration.bands[1]).toMatchObject({ from: 0.5, cases: 5, correct: 3 });
+    expect(scores.calibration.thresholds.slice(0, 2)).toEqual([
+      // 0.5 is not below 0.5: nothing is sent to review and both errors pass.
+      { threshold: 0.5, sentToReview: 0, wrongCaught: 0, wrongMissed: 2, rightSentToReview: 0 },
+      { threshold: 0.6, sentToReview: 5, wrongCaught: 2, wrongMissed: 0, rightSentToReview: 3 },
+    ]);
   });
 
   it('reports zeros, not NaN, when there is nothing to score', () => {
@@ -117,6 +134,30 @@ describe('runClassification and scoreClassification', () => {
     expect(scores.validity.recall).toBe(0);
     expect(scores.category.macroF1).toBe(0);
     expect(scores.latencyMs).toEqual({ p50: null, p95: null });
+  });
+});
+
+describe('isCorrect', () => {
+  const answered = (expected: Verdict, predicted: Verdict | null): CaseResult => ({
+    id: 'x',
+    expected,
+    predicted,
+    confidence: predicted ? 0.9 : null,
+    failure: predicted ? null : 'error',
+    latencyMs: 1,
+  });
+  const road: Verdict = { valid: true, category: 'road_damage', severity: 'high' };
+
+  it.each([
+    ['a real issue kept with its category', pothole, pothole, true],
+    ['a real issue kept with another severity', pothole, { ...pothole, severity: 'low' }, true],
+    ['a real issue given another category', pothole, road, false],
+    ['a real issue rejected', pothole, selfie, false],
+    ['a non-issue rejected', selfie, selfie, true],
+    ['a non-issue kept as a real one', selfie, { ...selfie, valid: true }, false],
+    ['no answer at all', pothole, null, false],
+  ] as const)('%s', (_case, expected, predicted, right) => {
+    expect(isCorrect(answered(expected, predicted as Verdict | null))).toBe(right);
   });
 });
 
