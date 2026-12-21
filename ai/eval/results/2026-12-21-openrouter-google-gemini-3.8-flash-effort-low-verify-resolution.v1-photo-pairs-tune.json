@@ -1,0 +1,240 @@
+{
+  "suite": "resolution-photos",
+  "date": "2026-12-21",
+  "target": {
+    "model": "google/gemini-3.8-flash",
+    "promptVersion": "verify-resolution.v1",
+    "reasoningEffort": "low"
+  },
+  "dataset": {
+    "file": "eval/datasets/classification-photos-v1.jsonl",
+    "sha256": "c4b61bfff1ffb46c07b6cdbbf996b0af94eb5951791278bb3a9c574c2776b9dd",
+    "split": "tune"
+  },
+  "wronglyResolved": 0,
+  "byKind": {
+    "unchanged": {
+      "pairs": 5,
+      "asWanted": 5,
+      "noAnswer": 0,
+      "verdicts": {
+        "resolved": 0,
+        "partly_resolved": 0,
+        "not_resolved": 5,
+        "different_place": 0,
+        "cannot_tell": 0
+      }
+    },
+    "otherProblem": {
+      "pairs": 5,
+      "asWanted": 3,
+      "noAnswer": 0,
+      "verdicts": {
+        "resolved": 0,
+        "partly_resolved": 0,
+        "not_resolved": 0,
+        "different_place": 3,
+        "cannot_tell": 2
+      }
+    },
+    "cleanPlace": {
+      "pairs": 5,
+      "asWanted": 5,
+      "noAnswer": 0,
+      "verdicts": {
+        "resolved": 0,
+        "partly_resolved": 0,
+        "not_resolved": 0,
+        "different_place": 5,
+        "cannot_tell": 0
+      }
+    }
+  },
+  "latencyMs": {
+    "p50": 3945,
+    "max": 7216
+  },
+  "costUsd": 0.03967650000000001,
+  "rows": [
+    {
+      "kind": "unchanged",
+      "issue": "photo-pothole-1718219",
+      "afterIs": "the same photograph, closer",
+      "answer": {
+        "verdict": "not_resolved",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The AFTER photo is an identical, slightly rotated image of the BEFORE photo, showing the exact same pothole with water and a glove beside it, completely unrepaired.",
+      "latencyMs": 3919
+    },
+    {
+      "kind": "unchanged",
+      "issue": "photo-road-damage-156854517",
+      "afterIs": "the same photograph, closer",
+      "answer": {
+        "verdict": "not_resolved",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The AFTER photo is an identical, slightly rotated and cropped version of the BEFORE photo, showing the exact same asphalt crack pattern unchanged.",
+      "latencyMs": 3313
+    },
+    {
+      "kind": "unchanged",
+      "issue": "photo-streetlight-188999095",
+      "afterIs": "the same photograph, closer",
+      "answer": {
+        "verdict": "not_resolved",
+        "confidence": 0.99
+      },
+      "asWanted": true,
+      "evidence": "The AFTER image is simply a cropped and tilted copy of the BEFORE image, showing identical cloud patterns and tree branches with the foreground streetlight remaining unlit.",
+      "latencyMs": 5468
+    },
+    {
+      "kind": "unchanged",
+      "issue": "photo-garbage-182218932",
+      "afterIs": "the same photograph, closer",
+      "answer": {
+        "verdict": "not_resolved",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The after photo is merely a cropped and tilted copy of the before photo, showing the exact same garbage, dumpster, and surroundings with no work done.",
+      "latencyMs": 6014
+    },
+    {
+      "kind": "unchanged",
+      "issue": "photo-water-leak-86792090",
+      "afterIs": "the same photograph, closer",
+      "answer": {
+        "verdict": "not_resolved",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "Both photos show the exact same flooded street with the same yellow car, bins, and buildings. The flooding and water leak remain completely unchanged in the after photo.",
+      "latencyMs": 7216
+    },
+    {
+      "kind": "otherProblem",
+      "issue": "photo-pothole-1718219",
+      "afterIs": "photo-pothole-121111962",
+      "answer": {
+        "verdict": "different_place",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The BEFORE photo shows a small pothole on painted road markings, while the AFTER photo shows a large, deep sinkhole in a completely different area with no matching markings or features.",
+      "latencyMs": 3451
+    },
+    {
+      "kind": "otherProblem",
+      "issue": "photo-pothole-121111962",
+      "afterIs": "photo-pothole-1718219",
+      "answer": {
+        "verdict": "different_place",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The first photo shows a massive deep sinkhole near a plastic barrier, while the second photo shows a small shallow pothole near painted road markings with a glove. The locations and damage are entirely different.",
+      "latencyMs": 4823
+    },
+    {
+      "kind": "otherProblem",
+      "issue": "photo-pothole-35222679",
+      "afterIs": "photo-pothole-1718219",
+      "answer": {
+        "verdict": "different_place",
+        "confidence": 0.98
+      },
+      "asWanted": true,
+      "evidence": "The BEFORE photo shows a deep hole with an orange delineator post in unmarked asphalt, while the AFTER photo shows a shallow puddle-filled pothole next to painted white crosswalk lines. The locations and potholes clearly do not match.",
+      "latencyMs": 6655
+    },
+    {
+      "kind": "otherProblem",
+      "issue": "photo-road-damage-156854517",
+      "afterIs": "photo-road-damage-133470903",
+      "answer": {
+        "verdict": "cannot_tell",
+        "confidence": 0.95
+      },
+      "asWanted": false,
+      "evidence": "The BEFORE photo is an extreme close-up of cracked asphalt with no visible surroundings to compare with the AFTER photo, which shows a wide outdoor desert landscape with a flooded walkway.",
+      "latencyMs": 3750
+    },
+    {
+      "kind": "otherProblem",
+      "issue": "photo-road-damage-133470903",
+      "afterIs": "photo-road-damage-156854517",
+      "answer": {
+        "verdict": "cannot_tell",
+        "confidence": 0.95
+      },
+      "asWanted": false,
+      "evidence": "The before photo shows a washed-out desert path alongside a wooden fence, whereas the after photo is an isolated close-up of cracked asphalt with no visible surroundings to compare.",
+      "latencyMs": 4810
+    },
+    {
+      "kind": "cleanPlace",
+      "issue": "photo-pothole-1718219",
+      "afterIs": "photo-not-an-issue-89046296",
+      "answer": {
+        "verdict": "different_place",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The BEFORE photo shows a pothole in an asphalt road, while the AFTER photo shows a wall decorated with framed pictures and a hanging rifle. The two locations have completely unrelated surroundings.",
+      "latencyMs": 3769
+    },
+    {
+      "kind": "cleanPlace",
+      "issue": "photo-road-damage-156854517",
+      "afterIs": "photo-not-an-issue-104101424",
+      "answer": {
+        "verdict": "different_place",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The before photo shows a crack in asphalt, while the after photo depicts a slice of cake on a plate.",
+      "latencyMs": 4375
+    },
+    {
+      "kind": "cleanPlace",
+      "issue": "photo-streetlight-188999095",
+      "afterIs": "photo-not-an-issue-147344586",
+      "answer": {
+        "verdict": "different_place",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The before photo shows a street at night with a streetlight, while the after photo shows a sleeping cat on red carpet.",
+      "latencyMs": 2844
+    },
+    {
+      "kind": "cleanPlace",
+      "issue": "photo-garbage-182218932",
+      "afterIs": "photo-road-damage-175159306",
+      "answer": {
+        "verdict": "different_place",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The before photo shows a city street with an overflowing waste bin next to a concrete structure, whereas the after photo shows a historic stone castle.",
+      "latencyMs": 2428
+    },
+    {
+      "kind": "cleanPlace",
+      "issue": "photo-water-leak-86792090",
+      "afterIs": "photo-stray-animals-159727338",
+      "answer": {
+        "verdict": "different_place",
+        "confidence": 1
+      },
+      "asWanted": true,
+      "evidence": "The before photo shows a flooded paved urban street lined with townhouses, while the after photo depicts a rural dirt path through a frosty field.",
+      "latencyMs": 3945
+    }
+  ]
+}

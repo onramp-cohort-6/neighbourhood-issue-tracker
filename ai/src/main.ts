@@ -4,6 +4,10 @@ import { ConcurrencyLimit } from './adapters/concurrency-limit.js';
 import { DailyBudget } from './adapters/daily-budget.js';
 import { ModelDigestWriter } from './adapters/model-digest-writer.js';
 import { ModelDuplicateMatcher } from './adapters/model-duplicate-matcher.js';
+import {
+  ModelResolutionVerifier,
+  NoModelResolutionVerifier,
+} from './adapters/model-resolution-verifier.js';
 import { ModelEngine } from './adapters/model-engine.js';
 import type { ModelWork } from './adapters/model-work.js';
 import { OpenRouterEmbedder } from './adapters/openrouter-embedder.js';
@@ -117,6 +121,11 @@ const features: Features = {
           similarityFloor: env.DUPLICATE_SIMILARITY_FLOOR,
         })
       : new RuleDuplicateMatcher({ similarityFloor: env.DUPLICATE_SIMILARITY_FLOOR }),
+  }),
+  ...(env.FEATURE_VERIFY_RESOLUTION && {
+    resolutions: model
+      ? new ModelResolutionVerifier({ ...model, loadPhotos })
+      : new NoModelResolutionVerifier(),
   }),
 };
 
