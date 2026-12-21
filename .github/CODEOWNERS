@@ -1,0 +1,13 @@
+# Who is asked to review a change, by the files it touches. The last matching line wins.
+# A line with several owners is satisfied by any one of them.
+
+# Everything not named below is shared: the root files, .github/ and anything new.
+*           @marounsaadeh @Mariam-Srour2003 @AbdelHafizzz
+
+/backend/   @Mariam-Srour2003
+/frontend/  @AbdelHafizzz
+/ai/        @marounsaadeh
+
+# The contract between the backend and the AI service: both sides read every change.
+/backend/packages/shared/src/ai-contract.ts  @Mariam-Srour2003 @marounsaadeh
+/backend/docs/ai-contract.md                 @Mariam-Srour2003 @marounsaadeh
