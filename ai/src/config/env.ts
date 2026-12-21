@@ -88,6 +88,7 @@ const envSchema = z
      */
     FEATURE_SUMMARIZE_DIGEST: flag,
     FEATURE_MATCH_DUPLICATE: flag,
+    FEATURE_VERIFY_RESOLUTION: flag,
     /**
      * For /match-duplicate: a candidate whose vector is less similar to the report's
      * than this is not compared at all. The scale depends on the embedding model, so

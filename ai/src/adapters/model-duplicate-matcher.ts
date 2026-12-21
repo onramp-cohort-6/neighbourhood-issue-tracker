@@ -4,7 +4,6 @@ import type {
   MatchDuplicateResponse,
 } from '../contract/match-duplicate.js';
 import { rankCandidates, type RankingOptions } from '../domain/duplicate-score.js';
-import { PhotoError } from '../media/photo-error.js';
 import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
 import { ProviderError } from '../ports/llm-provider.js';
 import {
@@ -14,7 +13,7 @@ import {
   matchDuplicateUserText,
 } from '../prompts/match-duplicate.v1.js';
 import { inTurn, type ModelWork } from './model-work.js';
-import type { PhotoLoader } from './photo-loader.js';
+import { usablePhotos, type PhotoLoader } from './photo-loader.js';
 import { noCandidateLeft } from './rule-duplicate-matcher.js';
 
 /** Photos compared from each report. More would cost more and rarely say more. */
@@ -69,6 +68,11 @@ export class ModelDuplicateMatcher implements DuplicateMatcher {
     });
   }
 
+  /** The first photos of a report, or null when none of them can be used. */
+  private photos(urls: readonly string[]): Promise<Buffer[] | null> {
+    return usablePhotos(this.options.loadPhotos, urls, PHOTOS_PER_REPORT);
+  }
+
   private async compare(
     report: MatchDuplicateRequest['report'],
     candidate: DuplicateCandidate,
@@ -96,15 +100,5 @@ export class ModelDuplicateMatcher implements DuplicateMatcher {
     }
     const { verdict, confidence } = compared.data;
     return { verdict, confidence: Math.min(1, Math.max(0, confidence)) };
-  }
-
-  /** The first photos of a report, or null when none of them can be used. */
-  private async photos(urls: readonly string[]): Promise<Buffer[] | null> {
-    try {
-      return await this.options.loadPhotos(urls.slice(0, PHOTOS_PER_REPORT));
-    } catch (error) {
-      if (error instanceof PhotoError) return null;
-      throw error;
-    }
   }
 }

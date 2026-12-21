@@ -177,3 +177,22 @@ photographs from different towns. The script shows that the prompt works and how
 comparison takes. It measures nothing about real reports, and no threshold should be set from
 it. What is needed instead: pairs of photos of one issue taken by different people, and pairs
 of different issues of one kind in one street, from the pilot.
+
+## Photo pairs for the check of a fix (no dataset yet)
+
+`pnpm eval:resolution-photos` is a first look at `POST /verify-resolution`: do the photos taken
+after the work show the reported problem fixed? The plan asks for real before/after pairs,
+including pairs from two different places. There is no real photo of a repair next to a photo
+of the problem yet, so the script tests the other half of the question with the tuning split of
+`classification-photos-v1.jsonl`: three kinds of "proof" that must not be called resolved.
+
+- **Same place, problem unchanged**: one photograph, framed and lit differently.
+- **The same kind of problem somewhere else**: another photograph of the same category.
+- **Some other place with no problem**: a photograph with no civic issue in it. In this set
+  those are a room, a cake, a cat, a castle and a field path, so this is the easiest case,
+  not a street that looks like the reported one.
+
+It counts how often the answer is "resolved" or "partly_resolved", the costly mistake. It
+cannot show whether a real fix is recognised: those two verdicts are never right for these
+pairs. What is needed instead: photos of the same spot before and after a repair, some
+half-done, from the pilot.

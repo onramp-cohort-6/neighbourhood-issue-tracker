@@ -1,4 +1,5 @@
 import { normalisePhoto } from '../media/normalise-photo.js';
+import { PhotoError } from '../media/photo-error.js';
 import { fetchPhoto, type PhotoFetchOptions } from './http-photo-fetcher.js';
 
 /** Turns a report's photo links into pictures ready for a model: normalised JPEGs. */
@@ -23,4 +24,22 @@ export function httpPhotoLoader(options: PhotoFetchOptions): PhotoLoader {
     const failed = results.find((result) => result.status === 'rejected');
     throw failed ? (failed.reason as Error) : new Error('a report must have a photo');
   };
+}
+
+/**
+ * The first `count` photos of a set, or null when none of them can be used. For work
+ * where photos that cannot be used are an answer of their own ("nothing could be
+ * compared") and not a refusal of the request. Any other failure is passed on.
+ */
+export async function usablePhotos(
+  load: PhotoLoader,
+  urls: readonly string[],
+  count: number,
+): Promise<Buffer[] | null> {
+  try {
+    return await load(urls.slice(0, count));
+  } catch (error) {
+    if (error instanceof PhotoError) return null;
+    throw error;
+  }
 }

@@ -1,9 +1,8 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import sharp from 'sharp';
 import { ConcurrencyLimit } from '../../src/adapters/concurrency-limit.js';
 import { DailyBudget } from '../../src/adapters/daily-budget.js';
 import { ModelDuplicateMatcher } from '../../src/adapters/model-duplicate-matcher.js';
@@ -11,10 +10,10 @@ import { OpenRouterProvider } from '../../src/adapters/openrouter-provider.js';
 import { parseEnv } from '../../src/config/env.js';
 import type { MatchDuplicateResponse } from '../../src/contract/match-duplicate.js';
 import { categoryRelation } from '../../src/domain/duplicate-score.js';
-import { normalisePhoto } from '../../src/media/normalise-photo.js';
 import type { LlmProvider } from '../../src/ports/llm-provider.js';
 import { MATCH_DUPLICATE_VERSION } from '../../src/prompts/match-duplicate.v1.js';
 import { casesOf, loadDataset, type ClassificationCase } from './dataset.js';
+import { loadEvalPhoto } from './photo-views.js';
 
 /**
  * FIRST LOOK: does the comparison of photos tell one issue from two?
@@ -55,34 +54,6 @@ const env = parseEnv();
 const { OPENROUTER_API_KEY: apiKey, OPENROUTER_MODEL: model } = env;
 if (!apiKey || !model) fail('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in ai/.env');
 
-const VIEWS = ['whole', 'closer'] as const;
-type View = (typeof VIEWS)[number];
-
-/** One photograph as a second resident might have taken it: nearer, in other light. */
-async function seenAs(photo: Buffer, view: View): Promise<Buffer> {
-  const upright = await sharp(photo).rotate().toBuffer();
-  if (view === 'whole') return sharp(upright).modulate({ brightness: 0.85 }).jpeg().toBuffer();
-  const { width = 1200, height = 900 } = await sharp(upright).metadata();
-  return sharp(upright)
-    .extract({
-      left: Math.round(width * 0.15),
-      top: Math.round(height * 0.15),
-      width: Math.round(width * 0.7),
-      height: Math.round(height * 0.7),
-    })
-    .rotate(3, { background: '#808080' })
-    .modulate({ brightness: 1.15 })
-    .jpeg()
-    .toBuffer();
-}
-
-/** A photo is asked for as `<path>` or `<path>#<view>`. */
-async function loadPhoto(reference: string): Promise<Buffer> {
-  const [path, view] = reference.split('#') as [string, View | undefined];
-  const original = await readFile(join(AI_ROOT, 'eval', 'images', path));
-  return (await normalisePhoto(view ? await seenAs(original, view) : original)).jpeg;
-}
-
 let costUsd = 0;
 let lastEvidence = '';
 const provider = new OpenRouterProvider({
@@ -102,7 +73,7 @@ const llm: LlmProvider = {
 };
 const matcher = new ModelDuplicateMatcher({
   llm,
-  loadPhotos: (references) => Promise.all(references.map(loadPhoto)),
+  loadPhotos: (references) => Promise.all(references.map(loadEvalPhoto)),
   deadlineMs: env.AI_REQUEST_DEADLINE_MS,
   maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
   limit: new ConcurrencyLimit(1),

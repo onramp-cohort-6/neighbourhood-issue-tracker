@@ -22,6 +22,7 @@ describe('parseEnv', () => {
       AI_MAX_CONCURRENT_REQUESTS: 8,
       FEATURE_SUMMARIZE_DIGEST: false,
       FEATURE_MATCH_DUPLICATE: false,
+      FEATURE_VERIFY_RESOLUTION: false,
       LOG_LEVEL: 'info',
     });
   });
@@ -48,9 +49,15 @@ describe('parseEnv', () => {
   });
 
   it('has a switch of its own for each endpoint beyond contract v1', () => {
-    const env = parseEnv({ CIVIC_AI_TOKEN: TOKEN, FEATURE_MATCH_DUPLICATE: 'true' });
-    expect(env.FEATURE_MATCH_DUPLICATE).toBe(true);
-    expect(env.FEATURE_SUMMARIZE_DIGEST).toBe(false);
+    const switches = [
+      'FEATURE_SUMMARIZE_DIGEST',
+      'FEATURE_MATCH_DUPLICATE',
+      'FEATURE_VERIFY_RESOLUTION',
+    ] as const;
+    for (const on of switches) {
+      const env = parseEnv({ CIVIC_AI_TOKEN: TOKEN, [on]: 'true' });
+      expect(switches.filter((name) => env[name])).toEqual([on]);
+    }
   });
 
   it('has no similarity floor unless one is set, and takes one between -1 and 1', () => {

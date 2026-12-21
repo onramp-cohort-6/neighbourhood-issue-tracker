@@ -7,8 +7,13 @@ import {
   summarizeDigestRequestSchema,
   summarizeDigestResponseSchema,
 } from '../contract/summarize-digest.js';
+import {
+  verifyResolutionRequestSchema,
+  verifyResolutionResponseSchema,
+} from '../contract/verify-resolution.js';
 import type { DigestWriter } from '../ports/digest-writer.js';
 import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
+import type { ResolutionVerifier } from '../ports/resolution-verifier.js';
 import { contractRoute } from './contract-routes.js';
 
 /**
@@ -23,17 +28,19 @@ import { contractRoute } from './contract-routes.js';
 export const FEATURE_ENDPOINTS = {
   summarizeDigest: '/summarize-digest',
   matchDuplicate: '/match-duplicate',
+  verifyResolution: '/verify-resolution',
 } as const;
 
 /** What is switched on. A feature that is missing here has no route. */
 export interface Features {
   digest?: DigestWriter;
   duplicates?: DuplicateMatcher;
+  resolutions?: ResolutionVerifier;
 }
 
 export function featureRoutes(features: Features): FastifyPluginAsync {
   return async (scope) => {
-    const { digest, duplicates } = features;
+    const { digest, duplicates, resolutions } = features;
     if (digest) {
       contractRoute(
         scope,
@@ -50,6 +57,15 @@ export function featureRoutes(features: Features): FastifyPluginAsync {
         matchDuplicateRequestSchema,
         matchDuplicateResponseSchema,
         (request) => duplicates.matchDuplicate(request),
+      );
+    }
+    if (resolutions) {
+      contractRoute(
+        scope,
+        FEATURE_ENDPOINTS.verifyResolution,
+        verifyResolutionRequestSchema,
+        verifyResolutionResponseSchema,
+        (request) => resolutions.verifyResolution(request),
       );
     }
   };
