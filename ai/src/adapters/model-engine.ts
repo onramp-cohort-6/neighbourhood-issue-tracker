@@ -1,12 +1,14 @@
 import {
   DEFAULT_LOCALE,
   LOCALIZED_TEXT_MAX_LENGTH,
+  isCoreLocale,
   isSupportedLocale,
   type AnalyzeReportRequest,
   type AnalyzeReportResponse,
   type MatchFieldRoleRequest,
   type TranslateRequest,
 } from '@nit/shared';
+import type { AnalysisExtras } from '../contract/analysis-extras.js';
 import type {
   CivicEngine,
   MatchFieldRoleResponse,
@@ -52,6 +54,7 @@ export interface ModelEngineOptions {
 }
 
 const TITLE_MAX_LENGTH = 200;
+const SCENE_MAX_LENGTH = 600;
 /**
  * Work that has not started this long before its deadline is refused instead: the
  * fastest answers measured take two to three seconds, so starting later only spends
@@ -81,7 +84,7 @@ export class ModelEngine implements CivicEngine {
     // The photos are downloaded inside the turn: they are what takes the memory.
     return this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, async () => {
       const photos = await this.options.loadPhotos(request.photoUrls);
-      const { value } = await this.options.llm.generate({
+      const { value, model } = await this.options.llm.generate({
         task: 'analyze-report',
         promptVersion: ANALYZE_REPORT_VERSION,
         system: ANALYZE_REPORT_SYSTEM,
@@ -92,7 +95,11 @@ export class ModelEngine implements CivicEngine {
         maxOutputTokens: this.options.maxOutputTokens,
         deadline,
       });
-      return toContract(value, text, request.locale);
+      return toContract(value, text, request.locale, {
+        model,
+        promptVersion: ANALYZE_REPORT_VERSION,
+        latencyMs: Date.now() - (deadline - this.options.deadlineMs),
+      });
     });
   }
 
@@ -177,7 +184,12 @@ function written(texts: Analysis['title'], maxLength: number): Record<string, st
   );
 }
 
-function toContract(analysis: Analysis, residentText: string, appLocale: string) {
+function toContract(
+  analysis: Analysis,
+  residentText: string,
+  appLocale: string,
+  meta: NonNullable<AnalysisExtras['meta']>,
+): AnalyzeReportResponse & AnalysisExtras {
   const title = written(analysis.title, TITLE_MAX_LENGTH);
   if (Object.keys(title).length === 0) throw new ProviderError('bad_output', 'no title');
 
@@ -194,9 +206,11 @@ function toContract(analysis: Analysis, residentText: string, appLocale: string)
     title,
     description,
     confidence: Math.min(1, Math.max(0, analysis.confidence)),
-    // Not in contract v1 yet: the route drops these until the contract gains them.
+    // Not in contract v1 yet (see contract/analysis-extras): the worker drops what
+    // it does not know, so these are ready for the day the backend reads them.
     hazards: analysis.hazards,
-    detectedLocale: analysis.detectedLanguage,
-    sceneDescription: analysis.sceneDescription,
+    ...(isCoreLocale(analysis.detectedLanguage) && { detectedLocale: analysis.detectedLanguage }),
+    sceneDescription: analysis.sceneDescription.trim().slice(0, SCENE_MAX_LENGTH) || undefined,
+    meta,
   };
 }

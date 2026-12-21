@@ -9,6 +9,7 @@ import {
   translateResponseSchema,
 } from '@nit/shared';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import { analysisExtrasSchema } from '../contract/analysis-extras.js';
 import { AppError } from '../http/errors.js';
 import type { CivicEngine } from '../ports/civic-engine.js';
 
@@ -19,6 +20,15 @@ interface Schema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: ContractError };
 }
 
+/** Optional fields beyond the contract, checked with a schema of this service. */
+interface ExtrasSchema {
+  safeParse(
+    input: unknown,
+  ):
+    | { success: true; data: object }
+    | { success: false; error: { issues: { path: PropertyKey[]; code: string }[] } };
+}
+
 /**
  * One contract endpoint: check the request against the contract, ask the engine,
  * check the answer against the contract, send it.
@@ -26,13 +36,18 @@ interface Schema<T> {
  * Both checks use the backend's own schemas (@nit/shared), the same ones the worker
  * applies to what it receives. An answer the worker would reject is stopped here and
  * logged, so the failure shows up on the side that caused it.
+ *
+ * `extras` names fields the contract does not have yet. They are added to the answer
+ * when they are well formed and left out when they are not: an optional field never
+ * costs the answer itself.
  */
-function contractRoute<Request, Response>(
+function contractRoute<Request, Response extends object>(
   scope: FastifyInstance,
   path: string,
   requestSchema: Schema<Request>,
   responseSchema: Schema<Response>,
   answer: (request: Request) => Promise<Response>,
+  extras?: ExtrasSchema,
 ): void {
   scope.post(path, async (request) => {
     const parsed = requestSchema.safeParse(request.body);
@@ -41,7 +56,8 @@ function contractRoute<Request, Response>(
         fields: toValidationIssues(parsed.error, request.body),
       });
     }
-    const checked = responseSchema.safeParse(await answer(parsed.data));
+    const answered = await answer(parsed.data);
+    const checked = responseSchema.safeParse(answered);
     if (!checked.success) {
       // Where and why, never the content: it may be a resident's text.
       const issues = checked.error.issues.map((issue) => ({
@@ -52,7 +68,18 @@ function contractRoute<Request, Response>(
       throw new AppError('BAD_MODEL_OUTPUT', 'The answer did not match the contract');
     }
     // The parsed value: trimmed, and without any field the contract does not know.
-    return checked.data;
+    if (!extras) return checked.data;
+    const extra = extras.safeParse(answered);
+    if (!extra.success) {
+      const issues = extra.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        code: issue.code,
+      }));
+      request.log.warn({ issues }, 'optional fields left out: they are malformed');
+      return checked.data;
+    }
+    // The contract's own fields win if a name is ever in both.
+    return { ...extra.data, ...checked.data };
   });
 }
 
@@ -65,6 +92,7 @@ export function contractRoutes(engine: CivicEngine): FastifyPluginAsync {
       analyzeReportRequestSchema,
       analyzeReportResponseSchema,
       (request) => engine.analyzeReport(request),
+      analysisExtrasSchema,
     );
     contractRoute(
       scope,

@@ -216,11 +216,41 @@ describe('over HTTP', () => {
     return response;
   }
 
-  it('answers inside the contract and keeps the extra fields to itself', async () => {
+  it('answers inside the contract, and adds the fields the contract does not have yet', async () => {
     const response = await post(new FakeLlm([analysis]), report());
     expect(response.statusCode).toBe(200);
-    expect(analyzeReportResponseSchema.safeParse(response.json()).success).toBe(true);
-    expect(response.json()).not.toHaveProperty('sceneDescription');
+    const body = response.json();
+    // What the worker does with it today: the answer passes, the new fields are dropped.
+    const asTheWorkerReadsIt = analyzeReportResponseSchema.parse(body);
+    expect(asTheWorkerReadsIt).not.toHaveProperty('hazards');
+    expect(body).toMatchObject({
+      hazards: ['traffic_hazard'],
+      detectedLocale: 'ar',
+      sceneDescription: analysis.sceneDescription,
+      meta: { model: 'fake/model', promptVersion: ANALYZE_REPORT_VERSION },
+    });
+    expect(body.meta.latencyMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it.each(['other', 'none'] as const)(
+    'names no language when the resident wrote in "%s"',
+    async (detectedLanguage) => {
+      const response = await post(new FakeLlm([{ ...analysis, detectedLanguage }]), report());
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).not.toHaveProperty('detectedLocale');
+      // Only that field is left out; the others are still sent.
+      expect(response.json()).toHaveProperty('hazards', ['traffic_hazard']);
+    },
+  );
+
+  it('sends the answer without the new fields when one of them is malformed', async () => {
+    // A provider that does not enforce the schema lets a made-up hazard through.
+    const llm = new FakeLlm([{ ...analysis, hazards: ['zombies'] }], { trusting: true });
+    const response = await post(llm, report());
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ category: 'pothole', severity: 'high' });
+    expect(response.json()).not.toHaveProperty('hazards');
+    expect(response.json()).not.toHaveProperty('meta');
   });
 
   it.each([
