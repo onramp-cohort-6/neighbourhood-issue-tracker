@@ -10,6 +10,12 @@
  * Against the stub (AI_PROVIDER=stub) it costs nothing. Against a model-backed
  * service the analysis check is a real, paid call and needs SMOKE_PHOTO_URL to be a
  * photo that service is allowed to download; without one it is skipped.
+ *
+ * The endpoints beyond contract v1 are each behind a switch. One that is off answers
+ * 404, which passes and is reported as "off". One that is on must answer its
+ * contract. The requests are chosen to need no model (a period with nothing in it,
+ * photos that cannot be downloaded), except the category suggestion, which against a
+ * model-backed service is one short paid call.
  */
 const base = (process.env.AI_URL ?? 'http://localhost:8000').replace(/\/+$/, '');
 const token = process.env.CIVIC_AI_TOKEN;
@@ -105,6 +111,78 @@ const checks = {
     return `category ${body.category}`;
   },
 };
+
+const mediaLink = (name) => `http://localhost:3000/v1/media/${name}.jpg`;
+const title = { en: 'Pothole' };
+
+/** An endpoint behind a switch: off (404) passes, on must answer what `expected` accepts. */
+function feature(path, body, expected) {
+  return async () => {
+    const { status, body: answer } = await post(path, body, contract);
+    if (status === 404) return 'off';
+    if (status !== 200)
+      throw new Error(`expected 200 or 404, got ${status} ${JSON.stringify(answer)}`);
+    const note = expected(answer ?? {});
+    if (!note) throw new Error(`unexpected answer: ${JSON.stringify(answer)}`);
+    return `on, ${note}`;
+  };
+}
+
+Object.assign(checks, {
+  // Nothing happened in the period: the fixed text is answered and no model is asked.
+  'the digest endpoint is off or writes a digest': feature(
+    '/summarize-digest',
+    {
+      municipalityId: 'smoke',
+      period: { from: '2026-01-05', to: '2026-01-11' },
+      totals: { reported: 0, resolved: 0, open: 0, overdue: 0 },
+      previous: null,
+      medianHoursToResolve: null,
+      byCategory: [],
+      overdueIssues: [],
+      hotspots: [],
+    },
+    (answer) => typeof answer.headline?.en === 'string' && 'a headline',
+  ),
+
+  // The only candidate is too far away: ruled out before any photo is downloaded.
+  'the duplicate endpoint is off or rules out a distant issue': feature(
+    '/match-duplicate',
+    {
+      report: { category: 'pothole', title, photoUrls: [mediaLink('smoke')] },
+      candidates: [
+        {
+          issueId: 'smoke_far',
+          category: 'pothole',
+          title,
+          photoUrls: [mediaLink('smoke-far')],
+          distanceMeters: 5000,
+          ageHours: 24,
+          similarity: null,
+        },
+      ],
+    },
+    (answer) => answer.verdict === 'different' && answer.issueId === null && 'different',
+  ),
+
+  // The made-up photos cannot be downloaded: the answer is "cannot_tell", not an error.
+  'the resolution endpoint is off or says it cannot tell': feature(
+    '/verify-resolution',
+    {
+      category: 'pothole',
+      title,
+      beforePhotoUrls: [mediaLink('smoke-before')],
+      afterPhotoUrls: [mediaLink('smoke-after')],
+    },
+    (answer) => answer.verdict === 'cannot_tell' && 'cannot_tell',
+  ),
+
+  'the suggestion endpoint is off or suggests a category': feature(
+    '/suggest-category',
+    { description: report.description, locale: 'en' },
+    (answer) => answer.category === 'pothole' && 'pothole',
+  ),
+});
 
 for (const [name, check] of Object.entries(checks)) {
   try {
