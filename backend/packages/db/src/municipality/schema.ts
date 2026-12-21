@@ -194,6 +194,8 @@ export const issueMedia = pgTable(
   },
   (t) => [
     index('issue_media_issue_idx').on(t.issueId),
+    // Every stored photo has its own key; the daily orphan sweep looks keys up here.
+    uniqueIndex('issue_media_path_key').on(t.path),
     oneOf('issue_media_kind_valid', t.kind, MEDIA_KINDS),
   ],
 );

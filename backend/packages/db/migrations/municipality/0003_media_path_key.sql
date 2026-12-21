@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "issue_media_path_key" ON "issue_media" USING btree ("path");
