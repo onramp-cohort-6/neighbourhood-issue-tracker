@@ -21,6 +21,7 @@ describe('parseEnv', () => {
       AI_CACHE_TTL_SECONDS: 3600,
       AI_MAX_CONCURRENT_REQUESTS: 8,
       FEATURE_SUMMARIZE_DIGEST: false,
+      FEATURE_MATCH_DUPLICATE: false,
       LOG_LEVEL: 'info',
     });
   });
@@ -44,6 +45,24 @@ describe('parseEnv', () => {
     for (const unclear of ['1', 'yes', 'TRUE']) {
       expect(() => digest(unclear)).toThrow(/FEATURE_SUMMARIZE_DIGEST/);
     }
+  });
+
+  it('has a switch of its own for each endpoint beyond contract v1', () => {
+    const env = parseEnv({ CIVIC_AI_TOKEN: TOKEN, FEATURE_MATCH_DUPLICATE: 'true' });
+    expect(env.FEATURE_MATCH_DUPLICATE).toBe(true);
+    expect(env.FEATURE_SUMMARIZE_DIGEST).toBe(false);
+  });
+
+  it('has no similarity floor unless one is set, and takes one between -1 and 1', () => {
+    const floor = (value?: string) =>
+      parseEnv({ CIVIC_AI_TOKEN: TOKEN, DUPLICATE_SIMILARITY_FLOOR: value })
+        .DUPLICATE_SIMILARITY_FLOOR;
+    expect(floor()).toBeUndefined();
+    // An empty line in the .env file means "not set", not 0.
+    expect(floor('')).toBeUndefined();
+    expect(floor('0.55')).toBe(0.55);
+    expect(() => floor('1.2')).toThrow(/DUPLICATE_SIMILARITY_FLOOR/);
+    expect(() => floor('high')).toThrow(/DUPLICATE_SIMILARITY_FLOOR/);
   });
 
   it('reduces the allowed photo addresses to their origins', () => {

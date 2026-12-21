@@ -1,9 +1,14 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  matchDuplicateRequestSchema,
+  matchDuplicateResponseSchema,
+} from '../contract/match-duplicate.js';
+import {
   summarizeDigestRequestSchema,
   summarizeDigestResponseSchema,
 } from '../contract/summarize-digest.js';
 import type { DigestWriter } from '../ports/digest-writer.js';
+import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
 import { contractRoute } from './contract-routes.js';
 
 /**
@@ -17,16 +22,18 @@ import { contractRoute } from './contract-routes.js';
  */
 export const FEATURE_ENDPOINTS = {
   summarizeDigest: '/summarize-digest',
+  matchDuplicate: '/match-duplicate',
 } as const;
 
 /** What is switched on. A feature that is missing here has no route. */
 export interface Features {
   digest?: DigestWriter;
+  duplicates?: DuplicateMatcher;
 }
 
 export function featureRoutes(features: Features): FastifyPluginAsync {
   return async (scope) => {
-    const { digest } = features;
+    const { digest, duplicates } = features;
     if (digest) {
       contractRoute(
         scope,
@@ -34,6 +41,15 @@ export function featureRoutes(features: Features): FastifyPluginAsync {
         summarizeDigestRequestSchema,
         summarizeDigestResponseSchema,
         (request) => digest.summarizeDigest(request),
+      );
+    }
+    if (duplicates) {
+      contractRoute(
+        scope,
+        FEATURE_ENDPOINTS.matchDuplicate,
+        matchDuplicateRequestSchema,
+        matchDuplicateResponseSchema,
+        (request) => duplicates.matchDuplicate(request),
       );
     }
   };

@@ -1,0 +1,215 @@
+{
+  "suite": "duplicate-photos",
+  "date": "2026-12-21",
+  "target": {
+    "model": "google/gemini-3.8-flash",
+    "promptVersion": "match-duplicate.v1",
+    "reasoningEffort": "low"
+  },
+  "dataset": {
+    "file": "eval/datasets/classification-photos-v1.jsonl",
+    "sha256": "c4b61bfff1ffb46c07b6cdbbf996b0af94eb5951791278bb3a9c574c2776b9dd",
+    "split": "tune"
+  },
+  "pairs": {
+    "same": 8,
+    "different": 8
+  },
+  "verdicts": {
+    "same": {
+      "same": 8,
+      "unsure": 0,
+      "different": 0,
+      "noAnswer": 0
+    },
+    "different": {
+      "same": 0,
+      "unsure": 0,
+      "different": 8,
+      "noAnswer": 0
+    }
+  },
+  "latencyMs": {
+    "p50": 3983,
+    "max": 5568
+  },
+  "costUsd": 0.03807525,
+  "rows": [
+    {
+      "kind": "same",
+      "a": "photo-pothole-1718219",
+      "b": "photo-pothole-1718219",
+      "answer": {
+        "verdict": "same",
+        "confidence": 1
+      },
+      "evidence": "Both photos show the exact same pothole with identical interior structure, water puddle shape, painted road markings, and a black ski glove placed above it.",
+      "latencyMs": 5033
+    },
+    {
+      "kind": "same",
+      "a": "photo-road-damage-156854517",
+      "b": "photo-road-damage-156854517",
+      "answer": {
+        "verdict": "same",
+        "confidence": 0.99
+      },
+      "evidence": "Both photos show the exact same Y-shaped asphalt crack pattern down to every individual pebble and fissure, with photo B being a cropped and slightly rotated version of the same crack.",
+      "latencyMs": 4201
+    },
+    {
+      "kind": "same",
+      "a": "photo-streetlight-188999095",
+      "b": "photo-streetlight-188999095",
+      "answer": {
+        "verdict": "same",
+        "confidence": 1
+      },
+      "evidence": "Photo B is simply a slightly tilted and cropped version of the exact same photograph as photo A, showing identical cloud patterns, tree branches, streetlight pole, and background houses.",
+      "latencyMs": 4106
+    },
+    {
+      "kind": "same",
+      "a": "photo-garbage-182218932",
+      "b": "photo-garbage-182218932",
+      "answer": {
+        "verdict": "same",
+        "confidence": 1
+      },
+      "evidence": "Both reports show the exact same scene, including identical graffiti on the concrete wall, the same overflowing dumpster with an animal inside, parked cars, and background scaffolding.",
+      "latencyMs": 5568
+    },
+    {
+      "kind": "same",
+      "a": "photo-water-leak-86792090",
+      "b": "photo-water-leak-86792090",
+      "answer": {
+        "verdict": "same",
+        "confidence": 1
+      },
+      "evidence": "Both photos show the exact same street flooding scene, including the identical yellow car (license DMM18), wheelie bins, and houses in the background.",
+      "latencyMs": 2969
+    },
+    {
+      "kind": "same",
+      "a": "photo-sidewalk-151036290",
+      "b": "photo-sidewalk-151036290",
+      "answer": {
+        "verdict": "same",
+        "confidence": 0.99
+      },
+      "evidence": "Both photos show the exact same damaged sidewalk, including identical yellow paving tiles, concrete cracks, utility cover, and rubble pattern.",
+      "latencyMs": 3147
+    },
+    {
+      "kind": "same",
+      "a": "photo-traffic-sign-171911112",
+      "b": "photo-traffic-sign-171911112",
+      "answer": {
+        "verdict": "same",
+        "confidence": 1
+      },
+      "evidence": "Both photos show the exact same damaged 'Blackfort Road' street sign tilted into the grass verge next to the roadway, with identical background foliage and road layout.",
+      "latencyMs": 3825
+    },
+    {
+      "kind": "same",
+      "a": "photo-fallen-tree-72954526",
+      "b": "photo-fallen-tree-72954526",
+      "answer": {
+        "verdict": "same",
+        "confidence": 0.99
+      },
+      "evidence": "Both photos show the exact same fallen tree uprooted within its wooden planter box, in front of an identical red brick wall and black pole.",
+      "latencyMs": 4521
+    },
+    {
+      "kind": "different",
+      "a": "photo-pothole-1718219",
+      "b": "photo-pothole-121111962",
+      "answer": {
+        "verdict": "different",
+        "confidence": 0.99
+      },
+      "evidence": "Report A shows a small shallow pothole on asphalt marked with painted white road lines, while report B shows a massive deep sinkhole with asphalt collapsed into a void and no road markings.",
+      "latencyMs": 3292
+    },
+    {
+      "kind": "different",
+      "a": "photo-pothole-1718219",
+      "b": "photo-pothole-35222679",
+      "answer": {
+        "verdict": "different",
+        "confidence": 0.99
+      },
+      "evidence": "Report A shows a shallow puddle-filled pothole next to painted white road markings, while Report B shows a deep hole/sinkhole with an orange traffic delineator post stuck inside and no road markings nearby.",
+      "latencyMs": 3559
+    },
+    {
+      "kind": "different",
+      "a": "photo-pothole-1718219",
+      "b": "photo-road-damage-156854517",
+      "answer": {
+        "verdict": "different",
+        "confidence": 0.99
+      },
+      "evidence": "Report A shows a deep, water-filled pothole near white road paint, whereas report B shows dry surface asphalt cracking with no crater.",
+      "latencyMs": 4813
+    },
+    {
+      "kind": "different",
+      "a": "photo-pothole-1718219",
+      "b": "photo-road-damage-133470903",
+      "answer": {
+        "verdict": "different",
+        "confidence": 1
+      },
+      "evidence": "Report A shows a single pothole in asphalt road pavement marked with white paint lines, while Report B shows severe flood and mud damage along a path next to a wooden fence in a desert landscape.",
+      "latencyMs": 3413
+    },
+    {
+      "kind": "different",
+      "a": "photo-pothole-1718219",
+      "b": "photo-sidewalk-151036290",
+      "answer": {
+        "verdict": "different",
+        "confidence": 1
+      },
+      "evidence": "Report A shows a deep pothole in asphalt road surface marked with white lines, while report B shows damaged sidewalk tiles next to a tree base and a blue building wall.",
+      "latencyMs": 3462
+    },
+    {
+      "kind": "different",
+      "a": "photo-pothole-1718219",
+      "b": "photo-sidewalk-129642278",
+      "answer": {
+        "verdict": "different",
+        "confidence": 1
+      },
+      "evidence": "Report A shows a deep pothole in asphalt road surface near painted white lines. Report B shows broken and buckled sidewalk paving slabs around a tree trunk next to a curb.",
+      "latencyMs": 3983
+    },
+    {
+      "kind": "different",
+      "a": "photo-pothole-1718219",
+      "b": "photo-sidewalk-129642216",
+      "answer": {
+        "verdict": "different",
+        "confidence": 1
+      },
+      "evidence": "Report A shows a pothole in an asphalt road with painted road markings, while Report B shows displaced sidewalk pavers next to a tree trunk.",
+      "latencyMs": 3668
+    },
+    {
+      "kind": "different",
+      "a": "photo-pothole-121111962",
+      "b": "photo-pothole-35222679",
+      "answer": {
+        "verdict": "different",
+        "confidence": 0.98
+      },
+      "evidence": "The sinkholes differ significantly in shape, size, and internal structure: report A shows a large, wide asphalt collapse next to a white plastic barrier, whereas report B shows a much smaller hole marked with an orange delineator post.",
+      "latencyMs": 4520
+    }
+  ]
+}
