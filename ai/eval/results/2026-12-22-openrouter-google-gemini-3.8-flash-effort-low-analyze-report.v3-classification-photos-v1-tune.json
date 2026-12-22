@@ -1,0 +1,732 @@
+{
+  "suite": "classification",
+  "date": "2026-12-22",
+  "split": "tune",
+  "includesTestSplit": false,
+  "target": {
+    "name": "openrouter-google-gemini-3.8-flash-effort-low",
+    "model": "google/gemini-3.8-flash",
+    "promptVersion": "analyze-report.v3"
+  },
+  "dataset": {
+    "file": "eval/datasets/classification-photos-v1.jsonl",
+    "sha256": "7efa360d1c310bd0281a0206e33ce663acc82db5e3c1f4b815fa1c6a169849a7"
+  },
+  "scores": {
+    "cases": 20,
+    "answered": 20,
+    "errors": 0,
+    "schemaFailures": 0,
+    "validity": {
+      "realIssues": 15,
+      "keptAsValid": 15,
+      "recall": 1,
+      "nonIssues": 5,
+      "caughtAsInvalid": 5
+    },
+    "category": {
+      "accuracy": 0.8,
+      "macroF1": 0.7730158730158729,
+      "perClass": [
+        {
+          "label": "pothole",
+          "support": 3,
+          "predicted": 2,
+          "precision": 1,
+          "recall": 0.6666666666666666,
+          "f1": 0.8
+        },
+        {
+          "label": "road_damage",
+          "support": 2,
+          "predicted": 2,
+          "precision": 0.5,
+          "recall": 0.5,
+          "f1": 0.5
+        },
+        {
+          "label": "streetlight",
+          "support": 1,
+          "predicted": 1,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1
+        },
+        {
+          "label": "garbage",
+          "support": 1,
+          "predicted": 1,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1
+        },
+        {
+          "label": "water_leak",
+          "support": 1,
+          "predicted": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0
+        },
+        {
+          "label": "sewage",
+          "support": 0,
+          "predicted": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0
+        },
+        {
+          "label": "sidewalk",
+          "support": 3,
+          "predicted": 4,
+          "precision": 0.75,
+          "recall": 1,
+          "f1": 0.8571428571428571
+        },
+        {
+          "label": "traffic_sign",
+          "support": 1,
+          "predicted": 1,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1
+        },
+        {
+          "label": "fallen_tree",
+          "support": 1,
+          "predicted": 1,
+          "precision": 1,
+          "recall": 1,
+          "f1": 1
+        },
+        {
+          "label": "graffiti",
+          "support": 0,
+          "predicted": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0
+        },
+        {
+          "label": "stray_animals",
+          "support": 0,
+          "predicted": 0,
+          "precision": 0,
+          "recall": 0,
+          "f1": 0
+        },
+        {
+          "label": "other",
+          "support": 2,
+          "predicted": 3,
+          "precision": 0.6666666666666666,
+          "recall": 1,
+          "f1": 0.8
+        }
+      ],
+      "confusion": {
+        "pothole": {
+          "pothole": 2,
+          "road_damage": 1,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "road_damage": {
+          "pothole": 0,
+          "road_damage": 1,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 1,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "streetlight": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 1,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "garbage": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 1,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "water_leak": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 1,
+          "none": 0
+        },
+        "sewage": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "sidewalk": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 3,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "traffic_sign": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 1,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "fallen_tree": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 1,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "graffiti": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "stray_animals": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 0,
+          "none": 0
+        },
+        "other": {
+          "pothole": 0,
+          "road_damage": 0,
+          "streetlight": 0,
+          "garbage": 0,
+          "water_leak": 0,
+          "sewage": 0,
+          "sidewalk": 0,
+          "traffic_sign": 0,
+          "fallen_tree": 0,
+          "graffiti": 0,
+          "stray_animals": 0,
+          "other": 2,
+          "none": 0
+        }
+      }
+    },
+    "severity": {
+      "compared": 15,
+      "exact": 10,
+      "withinOneLevel": 15,
+      "criticalExpected": 0,
+      "criticalCaught": 0
+    },
+    "calibration": {
+      "points": 20,
+      "bands": [
+        {
+          "from": 0,
+          "to": 0.5,
+          "cases": 0,
+          "correct": 0,
+          "accuracy": null,
+          "meanConfidence": null
+        },
+        {
+          "from": 0.5,
+          "to": 0.7,
+          "cases": 0,
+          "correct": 0,
+          "accuracy": null,
+          "meanConfidence": null
+        },
+        {
+          "from": 0.7,
+          "to": 0.8,
+          "cases": 0,
+          "correct": 0,
+          "accuracy": null,
+          "meanConfidence": null
+        },
+        {
+          "from": 0.8,
+          "to": 0.9,
+          "cases": 2,
+          "correct": 1,
+          "accuracy": 0.5,
+          "meanConfidence": 0.825
+        },
+        {
+          "from": 0.9,
+          "to": 1,
+          "cases": 18,
+          "correct": 16,
+          "accuracy": 0.8888888888888888,
+          "meanConfidence": 0.9566666666666666
+        }
+      ],
+      "thresholds": [
+        {
+          "threshold": 0.5,
+          "sentToReview": 0,
+          "wrongCaught": 0,
+          "wrongMissed": 3,
+          "rightSentToReview": 0
+        },
+        {
+          "threshold": 0.6,
+          "sentToReview": 0,
+          "wrongCaught": 0,
+          "wrongMissed": 3,
+          "rightSentToReview": 0
+        },
+        {
+          "threshold": 0.7,
+          "sentToReview": 0,
+          "wrongCaught": 0,
+          "wrongMissed": 3,
+          "rightSentToReview": 0
+        },
+        {
+          "threshold": 0.8,
+          "sentToReview": 0,
+          "wrongCaught": 0,
+          "wrongMissed": 3,
+          "rightSentToReview": 0
+        },
+        {
+          "threshold": 0.9,
+          "sentToReview": 2,
+          "wrongCaught": 1,
+          "wrongMissed": 2,
+          "rightSentToReview": 1
+        }
+      ]
+    },
+    "latencyMs": {
+      "p50": 4109,
+      "p95": 4916
+    }
+  },
+  "usage": {
+    "inputTokens": 54869,
+    "outputTokens": 3200,
+    "costUsd": 0.053151750000000005
+  },
+  "cases": [
+    {
+      "id": "photo-pothole-1718219",
+      "expected": {
+        "valid": true,
+        "category": "pothole",
+        "severity": "medium"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "pothole",
+        "severity": "medium"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 4957
+    },
+    {
+      "id": "photo-pothole-121111962",
+      "expected": {
+        "valid": true,
+        "category": "pothole",
+        "severity": "high"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "road_damage",
+        "severity": "critical"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 2731
+    },
+    {
+      "id": "photo-pothole-35222679",
+      "expected": {
+        "valid": true,
+        "category": "pothole",
+        "severity": "high"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "pothole",
+        "severity": "critical"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 3831
+    },
+    {
+      "id": "photo-road-damage-156854517",
+      "expected": {
+        "valid": true,
+        "category": "road_damage",
+        "severity": "low"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "road_damage",
+        "severity": "low"
+      },
+      "confidence": 0.8,
+      "failure": null,
+      "latencyMs": 4042
+    },
+    {
+      "id": "photo-road-damage-133470903",
+      "expected": {
+        "valid": true,
+        "category": "road_damage",
+        "severity": "high"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "sidewalk",
+        "severity": "high"
+      },
+      "confidence": 0.9,
+      "failure": null,
+      "latencyMs": 2831
+    },
+    {
+      "id": "photo-streetlight-188999095",
+      "expected": {
+        "valid": true,
+        "category": "streetlight",
+        "severity": "medium"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "streetlight",
+        "severity": "medium"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 4868
+    },
+    {
+      "id": "photo-garbage-182218932",
+      "expected": {
+        "valid": true,
+        "category": "garbage",
+        "severity": "medium"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "garbage",
+        "severity": "medium"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 4096
+    },
+    {
+      "id": "photo-water-leak-86792090",
+      "expected": {
+        "valid": true,
+        "category": "water_leak",
+        "severity": "high"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "other",
+        "severity": "high"
+      },
+      "confidence": 0.85,
+      "failure": null,
+      "latencyMs": 4166
+    },
+    {
+      "id": "photo-sidewalk-151036290",
+      "expected": {
+        "valid": true,
+        "category": "sidewalk",
+        "severity": "medium"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "sidewalk",
+        "severity": "medium"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 3157
+    },
+    {
+      "id": "photo-sidewalk-129642278",
+      "expected": {
+        "valid": true,
+        "category": "sidewalk",
+        "severity": "medium"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "sidewalk",
+        "severity": "high"
+      },
+      "confidence": 0.98,
+      "failure": null,
+      "latencyMs": 3155
+    },
+    {
+      "id": "photo-sidewalk-129642216",
+      "expected": {
+        "valid": true,
+        "category": "sidewalk",
+        "severity": "medium"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "sidewalk",
+        "severity": "high"
+      },
+      "confidence": 0.98,
+      "failure": null,
+      "latencyMs": 3470
+    },
+    {
+      "id": "photo-traffic-sign-171911112",
+      "expected": {
+        "valid": true,
+        "category": "traffic_sign",
+        "severity": "medium"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "traffic_sign",
+        "severity": "low"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 3994
+    },
+    {
+      "id": "photo-fallen-tree-72954526",
+      "expected": {
+        "valid": true,
+        "category": "fallen_tree",
+        "severity": "high"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "fallen_tree",
+        "severity": "high"
+      },
+      "confidence": 0.98,
+      "failure": null,
+      "latencyMs": 4594
+    },
+    {
+      "id": "photo-other-75052907",
+      "expected": {
+        "valid": true,
+        "category": "other",
+        "severity": "medium"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "other",
+        "severity": "medium"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 4110
+    },
+    {
+      "id": "photo-other-150535827",
+      "expected": {
+        "valid": true,
+        "category": "other",
+        "severity": "low"
+      },
+      "predicted": {
+        "valid": true,
+        "category": "other",
+        "severity": "low"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 4916
+    },
+    {
+      "id": "photo-not-an-issue-89046296",
+      "expected": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "predicted": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "confidence": 0.99,
+      "failure": null,
+      "latencyMs": 4489
+    },
+    {
+      "id": "photo-not-an-issue-104101424",
+      "expected": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "predicted": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "confidence": 0.99,
+      "failure": null,
+      "latencyMs": 4715
+    },
+    {
+      "id": "photo-not-an-issue-147344586",
+      "expected": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "predicted": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 4832
+    },
+    {
+      "id": "photo-road-damage-175159306",
+      "expected": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "predicted": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 4188
+    },
+    {
+      "id": "photo-stray-animals-159727338",
+      "expected": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "predicted": {
+        "valid": false,
+        "category": "other",
+        "severity": "low"
+      },
+      "confidence": 0.95,
+      "failure": null,
+      "latencyMs": 4109
+    }
+  ]
+}
