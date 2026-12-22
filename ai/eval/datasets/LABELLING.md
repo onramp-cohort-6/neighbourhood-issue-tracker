@@ -85,7 +85,7 @@ levels, choose the lower one unless a person could be hurt.
 
 ## Reviewing labels someone else chose
 
-The photo set `classification-photos-v1.jsonl` was labelled by Claude and needs this review.
+The two classification sets were reviewed this way on 2026-12-22. Do the same for new cases.
 
 1. Run `pnpm eval:images` to download the pictures into `eval/images/`.
 2. For each line, open the picture and compare it with `expected`, using the tables above.
