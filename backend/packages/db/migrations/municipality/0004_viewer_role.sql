@@ -1,0 +1,2 @@
+ALTER TABLE "staff" DROP CONSTRAINT "staff_role_valid";--> statement-breakpoint
+ALTER TABLE "staff" ADD CONSTRAINT "staff_role_valid" CHECK ("staff"."role" in ('field_officer', 'municipality_manager', 'viewer'));
