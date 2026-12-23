@@ -278,6 +278,48 @@ describe('Staff issues (e2e)', () => {
     await request(http).get(`/v1/staff/issues/${id}`).set(as('roads')).expect(404);
   });
 
+  it('lets staff correct the category and severity, clearing the review flag', async () => {
+    const id = await newIssue();
+    await db
+      .update(issue)
+      .set({ needsReview: true })
+      .where(inArray(issue.id, [id]));
+
+    const empty = await request(http)
+      .patch(`/v1/staff/issues/${id}/classification`)
+      .set(as('roads'))
+      .send({ version: 1 })
+      .expect(400);
+    expect(empty.body.error.code).toBe('VALIDATION_FAILED');
+
+    const fixed = await request(http)
+      .patch(`/v1/staff/issues/${id}/classification`)
+      .set(as('roads'))
+      .send({ severity: 'critical', version: 1 })
+      .expect(200);
+    expect(fixed.body).toMatchObject({
+      category: 'pothole',
+      severity: 'critical',
+      needsReview: false,
+      version: 2,
+    });
+    expect(fixed.body.history[0]).toMatchObject({ type: 'classified', actorType: 'staff' });
+
+    const stale = await request(http)
+      .patch(`/v1/staff/issues/${id}/classification`)
+      .set(as('manager'))
+      .send({ category: 'sidewalk', version: 1 })
+      .expect(409);
+    expect(stale.body.error.code).toBe('VERSION_CONFLICT');
+
+    // An officer of another team cannot see it, so cannot change it.
+    await request(http)
+      .patch(`/v1/staff/issues/${id}/classification`)
+      .set(as('lighting'))
+      .send({ category: 'sidewalk', version: 2 })
+      .expect(404);
+  });
+
   it('gives dashboard numbers with every status present', async () => {
     const summary = await request(http)
       .get('/v1/staff/dashboard/summary')

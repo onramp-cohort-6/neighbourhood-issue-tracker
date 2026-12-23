@@ -9,6 +9,7 @@ import {
   toPage,
   type AssignBody,
   type ChangeStatusBody,
+  type ClassifyBody,
   type DashboardSummary,
   type IssueDetail,
   type IssueListQuery,
@@ -215,6 +216,48 @@ export class IssuesService {
           data: {
             fieldRoleId: body.fieldRoleId === undefined ? current.fieldRoleId : body.fieldRoleId,
             assigneeId: body.assigneeId === undefined ? current.assigneeId : body.assigneeId,
+          },
+        },
+      ]);
+    });
+
+    await this.jobs.requestIndexSync(staff.municipalityId);
+    return this.detail(db, issueId, scope, staff.role as StaffRole);
+  }
+
+  /**
+   * Staff correct the category or severity the AI chose. The issue no longer needs
+   * review, and the history keeps what the AI had said. Routing is not changed: a
+   * manager moves the issue with the assignment endpoint if needed.
+   */
+  async classify(
+    caller: StaffPrincipal,
+    issueId: string,
+    body: ClassifyBody,
+  ): Promise<IssueDetail> {
+    const { db, staff, scope } = await this.context(caller);
+
+    await db.transaction(async (tx) => {
+      const current = await this.repo.find(tx, issueId, scope);
+      if (!current) throw notFound();
+      this.checkVersion(current, body.version);
+      const category = body.category ?? current.category;
+      const severity = body.severity ?? current.severity;
+      const applied = await this.repo.updateIfVersion(tx, issueId, body.version, {
+        category,
+        severity,
+        needsReview: false,
+      });
+      if (!applied) throw conflict(body.version);
+      await recordIssueChange(tx, issueId, [
+        {
+          type: 'classified',
+          actorType: 'staff',
+          actorId: staff.accountId,
+          data: {
+            category,
+            severity,
+            previous: { category: current.category, severity: current.severity },
           },
         },
       ]);

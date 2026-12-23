@@ -19,6 +19,7 @@ import {
   REPORT_PHOTO_MAX_COUNT,
   assignBodySchema,
   changeStatusBodySchema,
+  classifyBodySchema,
   dashboardSummarySchema,
   issueDetailSchema,
   issueIdParamsSchema,
@@ -28,6 +29,7 @@ import {
   resolveIssueFieldsSchema,
   type AssignBody,
   type ChangeStatusBody,
+  type ClassifyBody,
   type DashboardSummary,
   type IssueDetail,
   type IssueListQuery,
@@ -285,5 +287,37 @@ export class IssuesController {
     @Body(new ZodValidationPipe(assignBodySchema)) body: AssignBody,
   ): Promise<IssueDetail> {
     return this.issues.assign(staff, params.issueId, body);
+  }
+
+  @Patch('issues/:issueId/classification')
+  @ApiDoc({
+    summary: 'Correct category or severity',
+    description:
+      'Sets the category, the severity or both, when the AI got them wrong. The issue stops needing review (`needsReview: false`), and the history gets a `classified` entry by this staff member. Routing does not change.',
+    whenToUse:
+      'On an issue flagged `needsReview`, or whenever staff see the AI chose the wrong category or severity.',
+    usedBy: ['staff-dashboard'],
+    access: [...MUNICIPAL_STAFF],
+    params: issueIdParamsSchema,
+    body: classifyBodySchema,
+    response: {
+      description: 'The issue after the change.',
+      schema: issueDetailSchema,
+      example: { ...DETAIL_EXAMPLE, severity: 'critical', version: 4 },
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue, or one the caller may not see.' },
+      { code: 'VERSION_CONFLICT', when: 'Someone changed the issue since you read it.' },
+    ],
+    notes: [
+      'To send the issue to another team after a category change, use the assignment endpoint.',
+    ],
+  })
+  classify(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Body(new ZodValidationPipe(classifyBodySchema)) body: ClassifyBody,
+  ): Promise<IssueDetail> {
+    return this.issues.classify(staff, params.issueId, body);
   }
 }
