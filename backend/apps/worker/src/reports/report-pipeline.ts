@@ -179,6 +179,9 @@ export class ReportPipeline {
         }
       }
 
+      // A report that tries to give the model orders may have steered its answer.
+      const suspicious = analysis.ok && analysis.instructionsInInput === true;
+      const writtenIn = (analysis.ok && analysis.detectedLocale) || row.locale;
       const fallbackTitle = Object.fromEntries(
         CORE_LOCALES.map((locale) => [locale, UNCLASSIFIED_TITLE[locale](row.refCode)]),
       );
@@ -196,11 +199,12 @@ export class ReportPipeline {
             ? { [row.locale]: row.description }
             : null,
         descriptionMachineTranslated: analysis.ok
-          ? Object.keys(analysis.description ?? {}).filter((locale) => locale !== row.locale)
+          ? Object.keys(analysis.description ?? {}).filter((locale) => locale !== writtenIn)
           : [],
         location,
         fieldRoleId,
-        needsReview: !analysis.ok,
+        needsReview: !analysis.ok || suspicious,
+        hazards: analysis.ok && analysis.valid ? (analysis.hazards ?? []) : [],
         reportedAt: row.createdAt,
         photos: row.photos,
         events:
@@ -219,7 +223,13 @@ export class ReportPipeline {
                   {
                     type: 'classified',
                     actorType: 'system',
-                    data: { category: analysis.category, confidence: analysis.confidence },
+                    data: {
+                      category: analysis.category,
+                      confidence: analysis.confidence,
+                      ...(analysis.hazards?.length ? { hazards: analysis.hazards } : {}),
+                      ...(analysis.meta ? { ai: analysis.meta } : {}),
+                      ...(suspicious ? { reason: 'INSTRUCTIONS_IN_INPUT' } : {}),
+                    },
                   },
                 ]
               : [{ type: 'note', actorType: 'system', data: { reason: 'CLASSIFICATION_FAILED' } }],

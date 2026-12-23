@@ -44,7 +44,10 @@ export class HttpCivicAI implements CivicAI, Translator {
       location: report.location,
     };
     const answer = await this.call(AI_ENDPOINTS.analyzeReport, body, analyzeReportResponseSchema);
-    return answer.ok ? { ok: true, ...answer.value } : { ok: false, reason: answer.reason };
+    if (!answer.ok) return { ok: false, reason: answer.reason };
+    // The vector is checked by the contract but not stored yet.
+    const { embedding: _embedding, ...analysis } = answer.value;
+    return { ok: true, ...analysis };
   }
 
   async matchFieldRole(
