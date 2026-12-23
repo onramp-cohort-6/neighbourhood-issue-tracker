@@ -21,6 +21,7 @@ export * from './env.js';
 export * from './ids.js';
 export * from './issues/issue-writes.js';
 export * from './issues/issue-priority.js';
+export * from './issues/issue-transfer.js';
 export * from './keyset.js';
 export * from './localized.js';
 export * from './media-url.js';
