@@ -1,9 +1,39 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, latLngOf, mainSchema, sql, type MainDb } from '@nit/db';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  latLngOf,
+  mainSchema,
+  municipalitySchema,
+  sql,
+  type MainDb,
+  type MunicipalityDb,
+} from '@nit/db';
 import { ISSUE_STATUSES, PUBLIC_STATUSES, isOpen, type MapQuery } from '@nit/shared';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { issueIndex, municipality } = mainSchema;
+const { issueEvent, issueMedia } = municipalitySchema;
+
+const PUBLIC_COLUMNS = {
+  id: issueIndex.issueId,
+  municipalityId: issueIndex.municipalityId,
+  refCode: issueIndex.refCode,
+  status: issueIndex.status,
+  category: issueIndex.category,
+  severity: issueIndex.severity,
+  titleEn: issueIndex.titleEn,
+  titleAr: issueIndex.titleAr,
+  titleFr: issueIndex.titleFr,
+  titleI18n: issueIndex.titleI18n,
+  ...latLngOf(issueIndex.location),
+  upvoteCount: issueIndex.upvoteCount,
+  reportedAt: issueIndex.reportedAt,
+};
 const OPEN = ISSUE_STATUSES.filter(isOpen);
 
 /**
@@ -18,21 +48,7 @@ export class OverviewRepository {
   async inBox(query: MapQuery, limit: number) {
     const { minLng, minLat, maxLng, maxLat } = query.bbox;
     return this.db
-      .select({
-        id: issueIndex.issueId,
-        municipalityId: issueIndex.municipalityId,
-        refCode: issueIndex.refCode,
-        status: issueIndex.status,
-        category: issueIndex.category,
-        severity: issueIndex.severity,
-        titleEn: issueIndex.titleEn,
-        titleAr: issueIndex.titleAr,
-        titleFr: issueIndex.titleFr,
-        titleI18n: issueIndex.titleI18n,
-        ...latLngOf(issueIndex.location),
-        upvoteCount: issueIndex.upvoteCount,
-        reportedAt: issueIndex.reportedAt,
-      })
+      .select(PUBLIC_COLUMNS)
       .from(issueIndex)
       .where(
         and(
@@ -44,6 +60,35 @@ export class OverviewRepository {
       )
       .orderBy(desc(issueIndex.reportedAt))
       .limit(limit + 1);
+  }
+
+  /** One issue the public may see (never rejected or duplicate), or null. */
+  async findPublic(issueId: string) {
+    const [row] = await this.db
+      .select({ ...PUBLIC_COLUMNS, resolvedAt: issueIndex.resolvedAt })
+      .from(issueIndex)
+      .where(and(eq(issueIndex.issueId, issueId), inArray(issueIndex.status, [...PUBLIC_STATUSES])))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** The statuses an issue reached, oldest first (from its municipality's database). */
+  async statusTimeline(db: MunicipalityDb, issueId: string, limit = 50) {
+    return db
+      .select({ status: issueEvent.toStatus, at: issueEvent.createdAt })
+      .from(issueEvent)
+      .where(and(eq(issueEvent.issueId, issueId), isNotNull(issueEvent.toStatus)))
+      .orderBy(asc(issueEvent.id))
+      .limit(limit);
+  }
+
+  /** Photos staff took of the fix. Residents' report photos are never public. */
+  async resolutionPhotos(db: MunicipalityDb, issueId: string) {
+    return db
+      .select({ path: issueMedia.path, contentType: issueMedia.contentType })
+      .from(issueMedia)
+      .where(and(eq(issueMedia.issueId, issueId), eq(issueMedia.kind, 'resolution')))
+      .orderBy(asc(issueMedia.createdAt), asc(issueMedia.id));
   }
 
   /** Per active municipality: open, needing review, resolved lately, oldest open. */

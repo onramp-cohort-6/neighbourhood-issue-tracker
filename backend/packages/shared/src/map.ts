@@ -70,6 +70,18 @@ export const mapIssueSchema = z.object({
 });
 export type MapIssue = z.infer<typeof mapIssueSchema>;
 
+/** One public issue: what the map shows, plus how it moved and the photos of the fix. */
+export const publicIssueSchema = mapIssueSchema.extend({
+  resolvedAt: z.iso.datetime().nullable(),
+  timeline: z
+    .array(z.object({ status: z.enum(ISSUE_STATUSES), at: z.iso.datetime() }))
+    .describe('Every status the issue reached, oldest first. No names, notes or staff.'),
+  resolutionPhotos: z
+    .array(z.object({ url: z.string(), contentType: z.string() }))
+    .describe('Photos staff took of the fix, as links that expire after one hour.'),
+});
+export type PublicIssue = z.infer<typeof publicIssueSchema>;
+
 export const mapResponseSchema = z.object({
   items: z.array(mapIssueSchema).describe(`Newest first, at most ${MAP_MAX_ITEMS}.`),
   truncated: z.boolean().describe('True when more issues are in the area: zoom in to see them.'),

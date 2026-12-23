@@ -52,6 +52,7 @@ describe('OpenAPI documentation (e2e)', () => {
       'GET /v1/geo/resolve',
       'GET /v1/health',
       'GET /v1/health/ready',
+      'GET /v1/issues/{issueId}',
       'GET /v1/map/issues',
       'GET /v1/media/{path}',
       'GET /v1/municipalities',
