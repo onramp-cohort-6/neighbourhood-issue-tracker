@@ -53,6 +53,7 @@ export const ISSUE_EVENT_REASONS = [
   'NOT_CIVIC',
   'CLASSIFICATION_FAILED',
   'INSTRUCTIONS_IN_INPUT',
+  'TRANSFERRED',
 ] as const;
 export type IssueEventReason = (typeof ISSUE_EVENT_REASONS)[number];
 
@@ -136,7 +137,7 @@ export const issueEventSchema = z.object({
     .enum(ISSUE_EVENT_REASONS)
     .nullable()
     .describe(
-      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. Show your own text for each.',
+      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `TRANSFERRED`: another municipality passed the issue on to this one. Show your own text for each.',
     ),
   at: z.iso.datetime(),
 });
@@ -229,6 +230,25 @@ export const mergeBodySchema = z
   })
   .strict();
 export type MergeBody = z.infer<typeof mergeBodySchema>;
+
+export const transferBodySchema = z
+  .object({
+    toMunicipalityId: z
+      .string()
+      .min(1)
+      .describe('The municipality that should handle the issue, from `GET /v1/municipalities`.'),
+    version: z.number().int().min(1).describe('The `version` you last read of this issue.'),
+    note: z.string().trim().min(1).max(NOTE_MAX_LENGTH).optional(),
+  })
+  .strict();
+export type TransferBody = z.infer<typeof transferBodySchema>;
+
+export const transferResultSchema = z.object({
+  issueId: idSchema('issue').describe('Unchanged: the issue keeps its ID.'),
+  refCode: refCode.describe('Unchanged: residents keep the code they were given.'),
+  municipalityId: z.string().describe('The municipality that now has the issue.'),
+});
+export type TransferResult = z.infer<typeof transferResultSchema>;
 
 export const assignBodySchema = z
   .object({

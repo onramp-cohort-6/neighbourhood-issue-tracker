@@ -403,6 +403,20 @@ that cannot reach storage reports itself as not ready (503) and gets no traffic.
 `cleanup` job deletes photos older than 24 hours that no report or issue points to, left behind
 when a save failed; if any municipality database cannot be read, it deletes nothing.
 
+## Moving an issue to another municipality
+
+A report can reach the wrong municipality (boundaries overlap, or the pin was a street
+off). A manager hands the issue over with `POST /v1/staff/issues/{id}/transfer`.
+
+- The issue **moves**: same ID, reference code, photos, supporters and history. In the
+  other municipality it is `reported` again, without a team or an assignee.
+- It is the one request that writes to a municipality database other than the caller's.
+  It writes only the issue the caller gives away, and reads nothing back.
+- Three databases, no shared transaction. `transferIssue` (packages/db) orders the steps
+  so a crash never loses the issue: copy to the target, move the reports and the index
+  row in main, then delete from the source. Until the last step the source still has the
+  issue, and transferring again finishes the job (the copy is skipped by ID).
+
 ## Priority
 
 Each issue has a priority score from 0 to 100, so staff can sort the list by what to look
