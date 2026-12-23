@@ -83,6 +83,7 @@ describe('OpenAPI documentation (e2e)', () => {
       'POST /v1/staff/issues/{issueId}/merge',
       'POST /v1/staff/issues/{issueId}/resolve',
       'POST /v1/staff/issues/{issueId}/status',
+      'POST /v1/staff/issues/{issueId}/transfer',
       'POST /v1/staff/members',
       'POST /v1/staff/members/{accountId}/setup-link',
     ]);

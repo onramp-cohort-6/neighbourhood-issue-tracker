@@ -23,6 +23,8 @@ import {
   changeStatusBodySchema,
   classifyBodySchema,
   mergeBodySchema,
+  transferBodySchema,
+  transferResultSchema,
   dashboardSummarySchema,
   issueDetailSchema,
   issueIdParamsSchema,
@@ -34,6 +36,8 @@ import {
   type ChangeStatusBody,
   type ClassifyBody,
   type MergeBody,
+  type TransferBody,
+  type TransferResult,
   type DashboardSummary,
   type IssueDetail,
   type IssueListQuery,
@@ -50,6 +54,7 @@ import {
   PHOTOS_FIELD,
   PhotoUploadInterceptor,
 } from '../../common/upload/photo-upload.interceptor.js';
+import { IssueTransferService } from './issue-transfer.service.js';
 import { IssuesService } from './issues.service.js';
 
 const MUNICIPAL_STAFF = MUNICIPAL_WRITE_ROLES;
@@ -117,7 +122,10 @@ const VISIBILITY =
 @ApiTags('staff: issues')
 @Controller('staff')
 export class IssuesController {
-  constructor(@Inject(IssuesService) private readonly issues: IssuesService) {}
+  constructor(
+    @Inject(IssuesService) private readonly issues: IssuesService,
+    @Inject(IssueTransferService) private readonly transfers: IssueTransferService,
+  ) {}
 
   @Get('issues')
   @ApiDoc({
@@ -233,6 +241,48 @@ export class IssuesController {
     @Body(new ZodValidationPipe(changeStatusBodySchema)) body: ChangeStatusBody,
   ): Promise<IssueDetail> {
     return this.issues.changeStatus(staff, params.issueId, body);
+  }
+
+  @Post('issues/:issueId/transfer')
+  @HttpCode(200)
+  @ApiDoc({
+    summary: 'Hand an issue to another municipality',
+    description:
+      'Moves an open issue to another municipality, for a report that reached the wrong one. The issue keeps its ID, reference code, photos, supporters and history, and the residents who reported it keep following it in "My reports". In the other municipality it starts again as `reported`, without a team or an assignee. It leaves this municipality: its staff can no longer open it.',
+    whenToUse:
+      'When a manager sees the problem is not in their area. Offer the municipalities of `GET /v1/municipalities`, without their own. Ask for confirmation: only the other municipality can send it back.',
+    usedBy: ['staff-dashboard'],
+    access: ['municipality_manager'],
+    params: issueIdParamsSchema,
+    body: transferBodySchema,
+    response: {
+      description: 'Where the issue is now. Remove it from the list on screen.',
+      schema: transferResultSchema,
+      example: {
+        issueId: DETAIL_EXAMPLE.id,
+        refCode: DETAIL_EXAMPLE.refCode,
+        municipalityId: 'mun_01jf3k8q2m7x9v4t6r1p0s5n8b',
+      },
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue in this municipality.' },
+      {
+        code: 'INVALID_TRANSITION',
+        when: 'The issue is closed (resolved, rejected or a duplicate). `details.reason` is `ISSUE_CLOSED`.',
+      },
+      { code: 'VERSION_CONFLICT', when: 'Someone changed the issue since you read it.' },
+    ],
+    notes: [
+      'A `toMunicipalityId` that is this municipality, unknown or not active is a VALIDATION_FAILED on `toMunicipalityId` with `INVALID_VALUE`.',
+      'The history of the issue gains an entry with the reason code `TRANSFERRED`.',
+    ],
+  })
+  transfer(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Body(new ZodValidationPipe(transferBodySchema)) body: TransferBody,
+  ): Promise<TransferResult> {
+    return this.transfers.transfer(staff, params.issueId, body);
   }
 
   @Post('issues/:issueId/merge')
