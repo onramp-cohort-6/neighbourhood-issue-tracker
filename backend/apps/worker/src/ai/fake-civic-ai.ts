@@ -93,6 +93,11 @@ export class FakeCivicAI implements CivicAI {
     return roles.find((role) => role.categories.includes(issue.category))?.id ?? null;
   }
 
+  /** The stand-in has no opinion: duplicates are then matched by distance and category. */
+  async matchDuplicate(): Promise<null> {
+    return null;
+  }
+
   private asIs(report: ReportForAnalysis): LocalizedText | null {
     return report.description ? { [report.locale]: report.description } : null;
   }

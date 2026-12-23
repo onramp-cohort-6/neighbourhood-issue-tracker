@@ -3,15 +3,20 @@ import { signedMediaPath } from '@nit/db';
 import {
   AI_CONTRACT_VERSION,
   AI_ENDPOINTS,
+  AI_OPTIONAL_ENDPOINTS,
   CIVIC_AI_TIMEOUT_MS,
   analyzeReportResponseSchema,
+  matchDuplicateResponseSchema,
   matchFieldRoleResponseSchema,
   translateResponseSchema,
   type AnalyzeReportRequest,
   type CivicAI,
+  type DuplicateCandidate,
+  type DuplicateMatch,
   type FieldRoleCandidate,
   type IssueCategory,
   type LocalizedText,
+  type MatchDuplicateRequest,
   type MatchFieldRoleRequest,
   type ReportAnalysis,
   type ReportForAnalysis,
@@ -64,6 +69,52 @@ export class HttpCivicAI implements CivicAI, Translator {
     return answer.ok ? answer.value.fieldRoleId : null;
   }
 
+  async matchDuplicate(
+    report: {
+      category: IssueCategory;
+      title: LocalizedText;
+      sceneDescription?: string;
+      photoPaths: readonly string[];
+    },
+    candidates: readonly DuplicateCandidate[],
+  ): Promise<DuplicateMatch | null> {
+    const photos = (paths: readonly string[]) =>
+      paths.slice(0, PHOTOS_PER_SIDE).map((path) => this.photoUrl(path));
+    // The service compares photos, so a side without any cannot be compared.
+    const comparable = candidates.filter((candidate) => candidate.photoPaths.length > 0);
+    if (comparable.length === 0 || report.photoPaths.length === 0) return null;
+    const body = {
+      report: {
+        category: report.category,
+        title: report.title,
+        ...(report.sceneDescription ? { sceneDescription: report.sceneDescription } : {}),
+        photoUrls: photos(report.photoPaths),
+      },
+      candidates: comparable.map((candidate) => ({
+        issueId: candidate.issueId,
+        category: candidate.category,
+        title: candidate.title,
+        photoUrls: photos(candidate.photoPaths),
+        distanceMeters: candidate.distanceMeters,
+        ageHours: candidate.ageHours,
+        // No embeddings are stored yet.
+        similarity: null,
+      })),
+    } as MatchDuplicateRequest;
+    const answer = await this.call(
+      AI_OPTIONAL_ENDPOINTS.matchDuplicate,
+      body,
+      matchDuplicateResponseSchema,
+    );
+    if (!answer.ok) return null;
+    // An issue that was not among the candidates is not an answer.
+    const { verdict, issueId, confidence } = answer.value;
+    if (issueId !== null && !comparable.some((candidate) => candidate.issueId === issueId)) {
+      return null;
+    }
+    return { verdict, issueId, confidence };
+  }
+
   async translate(input: {
     text: string;
     from: string;
@@ -102,6 +153,9 @@ export class HttpCivicAI implements CivicAI, Translator {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(CIVIC_AI_TIMEOUT_MS),
       });
+      // An optional endpoint the service does not offer: expected, so not worth a warning.
+      if (response.status === 404 && OPTIONAL.has(endpoint))
+        return { ok: false, reason: 'not offered' };
       if (!response.ok) return this.fail(endpoint, `status ${response.status}`);
       const parsed = schema.safeParse(await response.json());
       if (!parsed.success) return this.fail(endpoint, 'answer does not match the contract');
@@ -116,6 +170,10 @@ export class HttpCivicAI implements CivicAI, Translator {
     return { ok: false, reason };
   }
 }
+
+/** The contract takes three photo links at most per report and per issue. */
+const PHOTOS_PER_SIDE = 3;
+const OPTIONAL = new Set<string>(Object.values(AI_OPTIONAL_ENDPOINTS));
 
 function withSlash(base: string): string {
   return base.endsWith('/') ? base : `${base}/`;

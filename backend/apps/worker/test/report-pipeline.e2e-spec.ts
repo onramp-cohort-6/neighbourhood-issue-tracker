@@ -17,7 +17,7 @@ import {
   type MunicipalityDb,
   findDuplicateCandidate,
 } from '@nit/db';
-import type { CivicAI } from '@nit/shared';
+import { DUPLICATE_AUTO_CONFIDENCE, type CivicAI } from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
@@ -151,6 +151,67 @@ describe('Report pipeline and index sync (e2e)', () => {
       .where(eq(issueEvent.issueId, orderedId))
       .orderBy(asc(issueEvent.id));
     expect(classified?.data).toMatchObject({ reason: 'INSTRUCTIONS_IN_INPUT' });
+  });
+
+  it("follows the AI's opinion on whether a nearby report is the same issue", async () => {
+    const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+    const spy = vi.spyOn(ai, 'matchDuplicate');
+    const point = randomPointInDemo();
+    const first = await run(await submit({ point, description: 'Broken street light' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const answerOnce = (verdict: 'same' | 'different' | 'unsure', confidence: number) =>
+      spy.mockImplementationOnce(async (_report, candidates) => {
+        // The first issue is among the open issues the AI is shown, with what it needs.
+        const shown = candidates.find((candidate) => candidate.issueId === firstId);
+        expect(shown).toMatchObject({ category: 'streetlight' });
+        expect(shown?.photoPaths).toHaveLength(1);
+        expect(shown?.distanceMeters).toBeGreaterThan(20);
+        return { verdict, issueId: verdict === 'different' ? null : firstId, confidence };
+      });
+
+    // Sure it is the same: a +1, even though the fixed rule would not match (other category).
+    answerOnce('same', 0.95);
+    const same = await run(await submit({ point: north(point, 40), description: 'Garbage' }));
+    expect(same).toMatchObject({ result: 'upvoted', issueId: firstId });
+    const upvotes = await tenantDb
+      .select()
+      .from(issueEvent)
+      .where(eq(issueEvent.issueId, firstId))
+      .orderBy(asc(issueEvent.id));
+    expect(upvotes.at(-1)).toMatchObject({ type: 'upvoted' });
+    expect(upvotes.at(-1)?.data).toMatchObject({ matchedBy: 'ai', confidence: 0.95 });
+
+    // Sure it is another one: its own issue, where the fixed rule would have merged them.
+    answerOnce('different', 0.9);
+    const different = await run(
+      await submit({ point: north(point, 50), description: 'Another street light' }),
+    );
+    expect(different).toMatchObject({ result: 'created' });
+
+    // Not sure, or "same" without enough confidence: its own issue, with a note for staff.
+    for (const [verdict, confidence] of [
+      ['unsure', 0.5],
+      ['same', DUPLICATE_AUTO_CONFIDENCE - 0.1],
+    ] as const) {
+      answerOnce(verdict, confidence);
+      const unsure = await run(
+        await submit({ point: north(point, 30), description: 'Sewage smell' }),
+      );
+      expect(unsure).toMatchObject({ result: 'created' });
+      const notes = await tenantDb
+        .select()
+        .from(issueEvent)
+        .where(eq(issueEvent.issueId, (unsure as { issueId: string }).issueId))
+        .orderBy(asc(issueEvent.id));
+      expect(notes.at(-1)?.data).toMatchObject({
+        reason: 'POSSIBLE_DUPLICATE',
+        possibleDuplicateOf: firstId,
+      });
+    }
+    spy.mockRestore();
+
+    const [row] = await tenantDb.select().from(issue).where(eq(issue.id, firstId));
+    expect(row?.upvoteCount).toBe(1);
   });
 
   it('adds a nearby report of the same thing as an upvote, not a new issue', async () => {
