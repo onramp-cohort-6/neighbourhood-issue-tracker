@@ -235,6 +235,7 @@ Defined in `packages/shared/src/roles.ts`:
 | `resident`             | Device ID only | Report, see own reports through a private link; 10 a day |
 | `field_officer`        | Account        | See tickets routed to their role; resolve with a photo   |
 | `municipality_manager` | Account        | Manage field officers and roles; weekly reports          |
+| `viewer`               | Account        | Read every issue of their municipality; change nothing   |
 | `master_admin`         | Account        | Everything, across municipalities                        |
 
 Enforcement is one global guard. Every route declares its access in its `ApiDoc` (`public`,

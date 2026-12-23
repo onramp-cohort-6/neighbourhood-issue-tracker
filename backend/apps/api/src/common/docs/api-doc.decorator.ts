@@ -55,6 +55,7 @@ export type Client = keyof typeof CLIENTS;
 const ROLE_LABELS: Record<StaffRole, string> = {
   field_officer: 'Field officer',
   municipality_manager: 'Municipality manager',
+  viewer: 'Viewer (read-only)',
   master_admin: 'Master admin',
 };
 

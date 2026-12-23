@@ -20,6 +20,7 @@ import {
   type IssueSummary,
   type Page,
   type ResolveIssueFields,
+  type TenantScopedRole,
   DAY_MS,
 } from '@nit/shared';
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
@@ -39,7 +40,7 @@ import {
   type IssueSummaryRow,
 } from './issues.repository.js';
 
-type StaffRole = 'field_officer' | 'municipality_manager';
+type StaffRole = TenantScopedRole;
 
 const notFound = () => new AppError('NOT_FOUND', 'Issue not found');
 

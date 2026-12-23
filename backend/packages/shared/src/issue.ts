@@ -3,6 +3,7 @@ import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_STATUSES, allowedTransitions, type IssueStatus } from './issue-status.js';
 import { localizedTextSchema, type CoreLocale } from './locale.js';
 import { pageQueryShape } from './pagination.js';
+import type { TenantScopedRole } from './roles.js';
 
 /**
  * ISSUES
@@ -233,10 +234,8 @@ export type ClassifyBody = z.infer<typeof classifyBodySchema>;
  */
 export const MANAGER_ONLY_TARGETS: readonly IssueStatus[] = ['rejected', 'duplicate'];
 
-export function staffAllowedTransitions(
-  role: 'field_officer' | 'municipality_manager',
-  from: IssueStatus,
-): IssueStatus[] {
+export function staffAllowedTransitions(role: TenantScopedRole, from: IssueStatus): IssueStatus[] {
+  if (role === 'viewer') return [];
   return allowedTransitions(from).filter(
     (to) => role === 'municipality_manager' || !MANAGER_ONLY_TARGETS.includes(to),
   );

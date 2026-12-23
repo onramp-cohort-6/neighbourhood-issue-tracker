@@ -19,6 +19,7 @@ import {
   type FieldRole,
   type StaffMember,
   type UpdateFieldRoleBody,
+  TENANT_SCOPED_ROLES,
 } from '@nit/shared';
 import { z } from 'zod';
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
@@ -64,7 +65,7 @@ export class TeamController {
     whenToUse:
       'To show team names next to issues (`fieldRoleId`), fill the team filter of the issue list, and on the team management screen.',
     usedBy: ['staff-dashboard'],
-    access: ['field_officer', 'municipality_manager'],
+    access: TENANT_SCOPED_ROLES,
     response: {
       description: 'All field roles, active and inactive. Short list, not paginated.',
       schema: z.object({ items: z.array(fieldRoleSchema) }),

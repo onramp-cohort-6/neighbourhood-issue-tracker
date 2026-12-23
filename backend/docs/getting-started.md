@@ -138,6 +138,7 @@ file.
 | ---------------------- | -------------------------- | --------------------------------------------------------------------- |
 | `admin@demo.test`      | Platform admin             | Add municipalities and their first manager, see the platform overview |
 | `manager@demo.test`    | Municipality manager       | Everything in the demo municipality: issues, teams, staff             |
+| `viewer@demo.test`     | Viewer (read-only)         | See every issue and the dashboard numbers; change nothing             |
 | `roads@demo.test`      | Field officer (roads)      | Work on the issues of their team                                      |
 | `lighting@demo.test`   | Field officer (lighting)   | Same, for street lighting                                             |
 | `sanitation@demo.test` | Field officer (sanitation) | Same, for sanitation                                                  |
