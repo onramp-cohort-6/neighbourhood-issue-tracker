@@ -137,7 +137,13 @@ function errorList(options: ApiDocOptions): { code: ErrorCode; when: string }[] 
     add('FORBIDDEN', 'Signed in, but the role is not one of the allowed roles.');
   }
   for (const error of options.errors ?? []) {
-    if (typeof error === 'string') add(error);
+    if (typeof error === 'string') {
+      add(error);
+      continue;
+    }
+    // A route-specific reason for an automatic code (e.g. FORBIDDEN) is added to it.
+    const existing = errors.find((listed) => listed.code === error.code);
+    if (existing) existing.when = `${existing.when} Also: ${error.when}`;
     else add(error.code, error.when);
   }
   add('INTERNAL');

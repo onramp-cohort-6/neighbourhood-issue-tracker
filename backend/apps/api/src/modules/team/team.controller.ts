@@ -239,6 +239,10 @@ export class TeamController {
     errors: [
       { code: 'NOT_FOUND', when: 'No such staff member in this municipality.' },
       { code: 'ACCOUNT_DISABLED', when: 'The person is deactivated: reactivate them first.' },
+      {
+        code: 'FORBIDDEN',
+        when: 'A password reset for another manager (`reason: PEER_ACCOUNT`): only the platform admin can send one.',
+      },
     ],
     notes: ['The password stays as it was until the link is used.'],
   })

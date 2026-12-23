@@ -260,7 +260,7 @@ export class IssuesService {
     scope: IssueScope;
   }> {
     const { db, staff } = await this.tenants.for(caller);
-    const member = await this.team.activeMember(db, staff.accountId);
+    const member = await this.team.activeMember(db, staff);
     const scope: IssueScope =
       staff.role === 'field_officer'
         ? { accountId: staff.accountId, fieldRoleId: member.fieldRoleId }

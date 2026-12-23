@@ -69,6 +69,9 @@ export class MediaController {
     response.setHeader('Content-Length', String(file.bytes));
     response.setHeader('Cache-Control', `private, max-age=${secondsLeft}, immutable`);
     response.setHeader('X-Content-Type-Options', 'nosniff');
+    // The dashboards and apps run on other origins; helmet's same-origin default would
+    // make browsers refuse the image. The signed link is what protects the photo.
+    response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     // Streamed from the bucket; a client that leaves early frees the storage connection.
     file.stream.on('error', () => response.destroy());
     response.on('close', () => file.stream.destroy());

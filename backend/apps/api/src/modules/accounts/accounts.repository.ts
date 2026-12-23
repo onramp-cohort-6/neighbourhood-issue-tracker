@@ -66,6 +66,26 @@ export class AccountsRepository {
       .where(eq(account.id, id));
   }
 
+  /** Updates an account and, when asked, ends its sessions: both or neither. */
+  async updateAndMaybeRevoke(
+    id: string,
+    set: { displayName?: string; role?: StaffRole; status?: AccountStatus },
+    revoke: boolean,
+  ): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(account)
+        .set({ ...set, updatedAt: sql`now()` })
+        .where(eq(account.id, id));
+      if (revoke) {
+        await tx
+          .update(authSession)
+          .set({ revokedAt: sql`now()` })
+          .where(and(eq(authSession.accountId, id), isNull(authSession.revokedAt)));
+      }
+    });
+  }
+
   /** Ends every session of an account, or every one but `keepSessionId`. */
   async revokeSessions(accountId: string, keepSessionId?: string): Promise<void> {
     await this.db
