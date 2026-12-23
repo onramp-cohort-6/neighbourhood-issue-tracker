@@ -4,6 +4,7 @@ import { ISSUE_STATUSES, allowedTransitions, type IssueStatus } from './issue-st
 import { localizedTextSchema, type CoreLocale } from './locale.js';
 import { pageQueryShape } from './pagination.js';
 import { PRIORITY_REASON_CODES } from './priority.js';
+import { RESOLUTION_VERDICTS } from './resolution.js';
 import type { TenantScopedRole } from './roles.js';
 
 /**
@@ -54,6 +55,7 @@ export const ISSUE_EVENT_REASONS = [
   'CLASSIFICATION_FAILED',
   'INSTRUCTIONS_IN_INPUT',
   'POSSIBLE_DUPLICATE',
+  'RESOLUTION_CHECK',
   'TRANSFERRED',
 ] as const;
 export type IssueEventReason = (typeof ISSUE_EVENT_REASONS)[number];
@@ -145,7 +147,7 @@ export const issueEventSchema = z.object({
     .enum(ISSUE_EVENT_REASONS)
     .nullable()
     .describe(
-      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `POSSIBLE_DUPLICATE`: the AI thinks this may be the issue in `possibleDuplicateOf`; a manager decides. `TRANSFERRED`: another municipality passed the issue on to this one. Show your own text for each.',
+      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `POSSIBLE_DUPLICATE`: the AI thinks this may be the issue in `possibleDuplicateOf`; a manager decides. `RESOLUTION_CHECK`: the AI opinion on the photos of the fix, in `resolutionCheck`. `TRANSFERRED`: another municipality passed the issue on to this one. Show your own text for each.',
     ),
   at: z.iso.datetime(),
 });
@@ -177,6 +179,15 @@ export const issueDetailSchema = issueSummarySchema.extend({
   duplicateOf: idSchema('issue')
     .nullable()
     .describe('When the status is `duplicate`: the issue it was merged into.'),
+  resolutionCheck: z
+    .object({
+      verdict: z.enum(RESOLUTION_VERDICTS),
+      confidence: z.number().min(0).max(1),
+    })
+    .nullable()
+    .describe(
+      'On a resolved issue: what the AI thinks the photos of the fix show, compared with the photos of the report. `resolved`, `partly_resolved`, `not_resolved`, `different_place` or `cannot_tell`. An opinion for the manager; it changes nothing. Null until the check has run, and when there is no AI.',
+    ),
   possibleDuplicateOf: idSchema('issue')
     .nullable()
     .describe(

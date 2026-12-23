@@ -12,6 +12,9 @@ import {
   type MainDb,
   type MunicipalityDb,
 } from '@nit/db';
+import { getQueueToken } from '@nestjs/bullmq';
+import { QUEUES } from '@nit/shared';
+import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
@@ -387,6 +390,29 @@ describe('Staff issues (e2e)', () => {
     photoUrls.push(resolved.body.media[0].url);
     const photo = await request(http).get(resolved.body.media[0].url).expect(200);
     expect(Buffer.compare(photo.body, JPEG)).toBe(0);
+
+    // The worker is asked for the AI's opinion on the photos; until it answers, none.
+    expect(resolved.body.resolutionCheck).toBeNull();
+    const jobs = app.get<Queue>(getQueueToken(QUEUES.verification));
+    const queued = await jobs.getJobs(['waiting', 'delayed', 'active', 'completed']);
+    expect(queued.filter((job) => job.data.issueId === id).map((job) => job.data)).toEqual([
+      { municipalityId: 'mun_demo', issueId: id },
+    ]);
+    // What the worker writes once the AI answered: an opinion, the issue stays resolved.
+    await db.insert(issueEvent).values({
+      issueId: id,
+      type: 'note',
+      actorType: 'system',
+      data: { reason: 'RESOLUTION_CHECK', verdict: 'not_resolved', confidence: 0.9 },
+    });
+    const checked = await request(http)
+      .get(`/v1/staff/issues/${id}`)
+      .set(as('manager'))
+      .expect(200);
+    expect(checked.body).toMatchObject({
+      status: 'resolved',
+      resolutionCheck: { verdict: 'not_resolved', confidence: 0.9 },
+    });
   });
 
   it('lets only a manager route and assign, to real staff only', async () => {

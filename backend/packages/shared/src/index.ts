@@ -15,6 +15,7 @@ export * from './priority.js';
 export * from './queues.js';
 export * from './redis.js';
 export * from './report.js';
+export * from './resolution.js';
 export * from './roles.js';
 export * from './staff.js';
 export * from './translation.js';

@@ -98,6 +98,11 @@ export class FakeCivicAI implements CivicAI {
     return null;
   }
 
+  /** The stand-in cannot look at photos, so it has no opinion on a fix. */
+  async verifyResolution(): Promise<null> {
+    return null;
+  }
+
   private asIs(report: ReportForAnalysis): LocalizedText | null {
     return report.description ? { [report.locale]: report.description } : null;
   }

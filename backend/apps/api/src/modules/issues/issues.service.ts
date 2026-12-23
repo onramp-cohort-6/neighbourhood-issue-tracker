@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import { localizedFrom, recordIssueChange, type MunicipalityDb } from '@nit/db';
 import {
   ISSUE_CATEGORIES,
@@ -23,6 +24,7 @@ import {
   type TenantScopedRole,
   DAY_MS,
   issuePriority,
+  RESOLUTION_VERDICTS,
 } from '@nit/shared';
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
@@ -44,6 +46,11 @@ import {
 type StaffRole = TenantScopedRole;
 
 const notFound = () => new AppError('NOT_FOUND', 'Issue not found');
+
+const resolutionCheckSchema = z.object({
+  verdict: z.enum(RESOLUTION_VERDICTS),
+  confidence: z.number().min(0).max(1),
+});
 
 function toSummary(row: IssueSummaryRow): IssueSummary {
   return {
@@ -199,6 +206,7 @@ export class IssuesService {
     }
 
     await this.jobs.requestIndexSync(staff.municipalityId);
+    await this.jobs.requestResolutionCheck(staff.municipalityId, issueId);
     return this.detail(db, issueId, scope, role);
   }
 
@@ -431,6 +439,7 @@ export class IssuesService {
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
       duplicateOf: row.status === 'duplicate' ? duplicateOf(history) : null,
+      resolutionCheck: row.status === 'resolved' ? resolutionCheck(history) : null,
       possibleDuplicateOf: isOpen(row.status) ? possibleDuplicateOf(history) : null,
       media: media.map((item) => ({
         id: item.id,
@@ -451,6 +460,22 @@ export class IssuesService {
       })),
     } as IssueDetail;
   }
+}
+
+/**
+ * The AI's opinion on the photos of the fix: the newest check, and only when it came
+ * after the issue was last resolved (a reopened and re-resolved issue gets a new one).
+ */
+function resolutionCheck(
+  history: { toStatus: string | null; data: Record<string, unknown> }[],
+): IssueDetail['resolutionCheck'] {
+  for (const event of history) {
+    if (event.toStatus === 'resolved') return null;
+    if (event.data.reason !== 'RESOLUTION_CHECK') continue;
+    const parsed = resolutionCheckSchema.safeParse(event.data);
+    return parsed.success ? parsed.data : null;
+  }
+  return null;
 }
 
 /** The open issue the AI suggested this one may repeat, from the newest such note. */

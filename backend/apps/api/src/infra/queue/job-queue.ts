@@ -11,7 +11,10 @@ import {
 import type { JobsOptions, Queue } from 'bullmq';
 
 type EnqueuedQueue =
-  typeof QUEUES.reportProcessing | typeof QUEUES.indexSync | typeof QUEUES.translation;
+  | typeof QUEUES.reportProcessing
+  | typeof QUEUES.indexSync
+  | typeof QUEUES.translation
+  | typeof QUEUES.verification;
 
 /**
  * Typed, checked enqueueing. A payload that does not match its queue's schema is a
@@ -26,11 +29,13 @@ export class JobQueue {
     @InjectQueue(QUEUES.reportProcessing) reportProcessing: Queue,
     @InjectQueue(QUEUES.indexSync) indexSync: Queue,
     @InjectQueue(QUEUES.translation) translation: Queue,
+    @InjectQueue(QUEUES.verification) verification: Queue,
   ) {
     this.queues = {
       [QUEUES.reportProcessing]: reportProcessing,
       [QUEUES.indexSync]: indexSync,
       [QUEUES.translation]: translation,
+      [QUEUES.verification]: verification,
     };
   }
 
@@ -56,6 +61,18 @@ export class JobQueue {
       // block the translation of a later edit.
       { deduplication: { id: translationJobId(municipalityId, id), ttl: 5_000 }, delay: 2_000 },
     );
+  }
+
+  /**
+   * Asks the worker for the AI's opinion on the photos of a fix. Never throws: the
+   * opinion is a nice-to-have, and the issue is resolved whether or not it arrives.
+   */
+  async requestResolutionCheck(municipalityId: string, issueId: string): Promise<void> {
+    try {
+      await this.add(QUEUES.verification, { municipalityId, issueId });
+    } catch (error) {
+      this.logger.warn(`Could not enqueue the resolution check of ${issueId}: ${String(error)}`);
+    }
   }
 
   /** Asks the worker to copy a municipality's issue changes to the index. */

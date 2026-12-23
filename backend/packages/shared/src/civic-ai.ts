@@ -1,6 +1,7 @@
 import type { Hazard } from './hazards.js';
 import type { IssueCategory, IssueSeverity } from './issue.js';
 import type { CoreLocale, LocalizedText, Locale } from './locale.js';
+import type { ResolutionVerdict } from './resolution.js';
 
 /**
  * THE AI CONTRACT
@@ -101,4 +102,14 @@ export interface CivicAI {
     },
     candidates: readonly DuplicateCandidate[],
   ): Promise<DuplicateMatch | null>;
+  /**
+   * Do the photos taken after the work show the reported problem fixed? An opinion
+   * only. Null when it cannot say (not offered, failed).
+   */
+  verifyResolution(input: {
+    category: IssueCategory;
+    title: LocalizedText;
+    beforePhotoPaths: readonly string[];
+    afterPhotoPaths: readonly string[];
+  }): Promise<{ verdict: ResolutionVerdict; confidence: number } | null>;
 }

@@ -31,7 +31,11 @@ export const JOB_PAYLOADS = {
   [QUEUES.notifications]: z.object({ issueId: idSchema('issue'), municipalityId: z.string() }),
   [QUEUES.sla]: z.object({}),
   [QUEUES.digest]: z.object({ municipalityId: z.string().optional() }),
-  [QUEUES.verification]: z.object({}),
+  /** Asks the AI whether the photos of a fix show the problem fixed. */
+  [QUEUES.verification]: z.object({
+    municipalityId: z.string().min(1),
+    issueId: idSchema('issue'),
+  }),
   [QUEUES.cleanup]: z.object({}),
   [QUEUES.translation]: z.union([
     /** Fills the missing languages of one issue or field role. */
