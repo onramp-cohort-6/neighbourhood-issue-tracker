@@ -20,6 +20,7 @@ import {
   assignBodySchema,
   changeStatusBodySchema,
   classifyBodySchema,
+  mergeBodySchema,
   dashboardSummarySchema,
   issueDetailSchema,
   issueIdParamsSchema,
@@ -30,6 +31,7 @@ import {
   type AssignBody,
   type ChangeStatusBody,
   type ClassifyBody,
+  type MergeBody,
   type DashboardSummary,
   type IssueDetail,
   type IssueListQuery,
@@ -72,6 +74,7 @@ const DETAIL_EXAMPLE = {
   description: { ar: 'حفرة كبيرة قرب الفرن', en: 'Big pothole near the bakery' },
   allowedTransitions: ['in_progress', 'rejected', 'duplicate'],
   resolvedAt: null,
+  duplicateOf: null,
   media: [
     {
       id: 'med_01jf3k8q2m7x9v4t6r1p0s5n8d',
@@ -198,7 +201,7 @@ export class IssuesController {
       { code: 'NOT_FOUND', when: 'No such issue, or the caller may not see it.' },
       {
         code: 'INVALID_TRANSITION',
-        when: `The move is not allowed now. \`details.allowed\` lists the moves that are. \`details.reason\`: \`RESOLVE_NEEDS_PHOTO\` (use the resolve endpoint) or \`REOPEN_WINDOW_PASSED\` (resolved more than ${REOPEN_WINDOW_DAYS} days ago).`,
+        when: `The move is not allowed now. \`details.allowed\` lists the moves that are. \`details.reason\`: \`RESOLVE_NEEDS_PHOTO\` (use the resolve endpoint), \`DUPLICATE_NEEDS_TARGET\` (use the merge endpoint) or \`REOPEN_WINDOW_PASSED\` (resolved more than ${REOPEN_WINDOW_DAYS} days ago).`,
       },
       {
         code: 'VERSION_CONFLICT',
@@ -216,6 +219,49 @@ export class IssuesController {
     @Body(new ZodValidationPipe(changeStatusBodySchema)) body: ChangeStatusBody,
   ): Promise<IssueDetail> {
     return this.issues.changeStatus(staff, params.issueId, body);
+  }
+
+  @Post('issues/:issueId/merge')
+  @HttpCode(200)
+  @ApiDoc({
+    summary: 'Close as a duplicate of another issue',
+    description:
+      'Closes this issue as `duplicate` of another open issue of the same municipality. The kept issue gains this issue\'s supporters and reports, so the residents who reported this one follow the kept issue in "My reports". `duplicateOf` on this issue names the kept one.',
+    whenToUse:
+      'When `duplicate` is in `allowedTransitions` and staff find the same problem was reported as another issue. The "duplicate" button calls this, not the status endpoint.',
+    usedBy: ['staff-dashboard'],
+    access: ['municipality_manager'],
+    params: issueIdParamsSchema,
+    body: mergeBodySchema,
+    response: {
+      description: 'This issue after the merge.',
+      schema: issueDetailSchema,
+      example: {
+        ...DETAIL_EXAMPLE,
+        status: 'duplicate',
+        allowedTransitions: [],
+        duplicateOf: 'iss_01jf3k8q2m7x9v4t6r1p0s5n9z',
+        version: 4,
+      },
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue in this municipality.' },
+      {
+        code: 'INVALID_TRANSITION',
+        when: 'This issue cannot be closed as a duplicate now. `details.allowed` lists the moves that are.',
+      },
+      { code: 'VERSION_CONFLICT', when: 'Someone changed the issue since you read it.' },
+    ],
+    notes: [
+      'An `intoIssueId` that is this issue, unknown, closed or in another municipality is a VALIDATION_FAILED on `intoIssueId` with `INVALID_VALUE`.',
+    ],
+  })
+  merge(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Body(new ZodValidationPipe(mergeBodySchema)) body: MergeBody,
+  ): Promise<IssueDetail> {
+    return this.issues.merge(staff, params.issueId, body);
   }
 
   @Post('issues/:issueId/resolve')

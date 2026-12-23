@@ -5,11 +5,13 @@ import {
   ISSUE_SEVERITIES,
   ISSUE_STATUSES,
   REOPEN_WINDOW_DAYS,
+  isOpen,
   staffAllowedTransitions,
   toPage,
   type AssignBody,
   type ChangeStatusBody,
   type ClassifyBody,
+  type MergeBody,
   type DashboardSummary,
   type IssueDetail,
   type IssueListQuery,
@@ -103,6 +105,12 @@ export class IssuesService {
   ): Promise<IssueDetail> {
     const { db, staff, scope } = await this.context(caller);
     const role = staff.role as StaffRole;
+    if (body.to === 'duplicate') {
+      throw new AppError('INVALID_TRANSITION', 'Close as duplicate through the merge endpoint', {
+        to: 'duplicate',
+        reason: 'DUPLICATE_NEEDS_TARGET',
+      });
+    }
     if (body.to === 'resolved') {
       throw new AppError(
         'INVALID_TRANSITION',
@@ -267,6 +275,62 @@ export class IssuesService {
     return this.detail(db, issueId, scope, staff.role as StaffRole);
   }
 
+  /**
+   * Closes an issue as a duplicate of another open one in the same municipality. The
+   * kept issue gains the duplicate's supporters (its count plus its first report) and
+   * its reports, so residents who reported the duplicate follow the kept issue in
+   * "My reports". Both get a history entry; the duplicate's records the kept issue.
+   */
+  async merge(caller: StaffPrincipal, issueId: string, body: MergeBody): Promise<IssueDetail> {
+    const { db, staff, scope } = await this.context(caller);
+    const role = staff.role as StaffRole;
+    if (body.intoIssueId === issueId) {
+      throw fieldError('intoIssueId', 'INVALID_VALUE', 'An issue cannot be merged into itself');
+    }
+
+    await db.transaction(async (tx) => {
+      const pair = await this.repo.lockPair(tx, [issueId, body.intoIssueId], scope);
+      const current = pair.get(issueId);
+      if (!current) throw notFound();
+      this.checkVersion(current, body.version);
+      this.checkMove(current, 'duplicate', role);
+      const kept = pair.get(body.intoIssueId);
+      if (!kept || !isOpen(kept.status)) {
+        throw fieldError('intoIssueId', 'INVALID_VALUE', 'No such open issue to merge into');
+      }
+
+      const applied = await this.repo.updateIfVersion(tx, issueId, body.version, {
+        status: 'duplicate',
+      });
+      if (!applied) throw conflict(body.version);
+      await this.repo.moveReports(tx, issueId, kept.id);
+      await this.repo.addUpvotes(tx, kept.id, current.upvoteCount + 1);
+      await recordIssueChange(tx, issueId, [
+        {
+          type: 'status_changed',
+          actorType: 'staff',
+          actorId: staff.accountId,
+          fromStatus: current.status,
+          toStatus: 'duplicate',
+          note: body.note ?? null,
+          data: { duplicateOf: kept.id },
+        },
+      ]);
+      await recordIssueChange(tx, kept.id, [
+        {
+          type: 'upvoted',
+          actorType: 'staff',
+          actorId: staff.accountId,
+          data: { mergedFrom: issueId, added: current.upvoteCount + 1 },
+        },
+      ]);
+    });
+
+    await this.repo.moveReportsInMain(issueId, body.intoIssueId);
+    await this.jobs.requestIndexSync(staff.municipalityId);
+    return this.detail(db, issueId, scope, role);
+  }
+
   async summary(caller: StaffPrincipal): Promise<DashboardSummary> {
     const { db, scope } = await this.context(caller);
     const { byStatus, byCategory, bySeverity, totals } = await this.repo.summary(db, scope);
@@ -356,6 +420,7 @@ export class IssuesService {
       description: Object.keys(description).length > 0 ? description : null,
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      duplicateOf: row.status === 'duplicate' ? duplicateOf(history) : null,
       media: media.map((item) => ({
         id: item.id,
         kind: item.kind,
@@ -375,6 +440,12 @@ export class IssuesService {
       })),
     } as IssueDetail;
   }
+}
+
+/** The issue this one was merged into: the newest entry that closed it as a duplicate. */
+function duplicateOf(history: { toStatus: string | null; data: Record<string, unknown> }[]) {
+  const merged = history.find((event) => event.toStatus === 'duplicate');
+  return typeof merged?.data.duplicateOf === 'string' ? merged.data.duplicateOf : null;
 }
 
 function conflict(sent: number, current?: number): AppError {

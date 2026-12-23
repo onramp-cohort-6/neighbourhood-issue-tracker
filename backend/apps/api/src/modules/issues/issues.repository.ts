@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   afterCursor,
   and,
@@ -7,10 +7,12 @@ import {
   eq,
   inArray,
   latLngOf,
+  mainSchema,
   municipalitySchema,
   newId,
   or,
   sql,
+  type MainDb,
   type MunicipalityDb,
   type MunicipalityExecutor,
   type MunicipalityTx,
@@ -24,8 +26,10 @@ import {
   type IssueSort,
   type IssueStatus,
 } from '@nit/shared';
+import { MAIN_DB } from '../../infra/database/database.module.js';
 
-const { issue, issueEvent, issueMedia } = municipalitySchema;
+const { issue, issueEvent, issueMedia, issueReport } = municipalitySchema;
+const { report } = mainSchema;
 
 /**
  * Which issues a caller may see. A field officer sees the issues routed to their field
@@ -90,6 +94,44 @@ function scopeCondition(scope: IssueScope): SQL | undefined {
 /** SQL for issues in one municipality database. */
 @Injectable()
 export class IssuesRepository {
+  constructor(@Inject(MAIN_DB) private readonly mainDb: MainDb) {}
+
+  /**
+   * Both issues of a merge, locked in ID order so two merges of the same pair in
+   * opposite directions cannot deadlock.
+   */
+  async lockPair(tx: MunicipalityTx, ids: [string, string], scope: IssueScope) {
+    const rows = await tx
+      .select(detailColumns)
+      .from(issue)
+      .where(and(inArray(issue.id, ids), scopeCondition(scope)))
+      .orderBy(asc(issue.id))
+      .for('update');
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  /** Moves the reports of one issue to another: in this database, then in the main one. */
+  async moveReports(tx: MunicipalityTx, fromId: string, toId: string): Promise<void> {
+    await tx.update(issueReport).set({ issueId: toId }).where(eq(issueReport.issueId, fromId));
+  }
+
+  /** "My reports" follows the kept issue. Run after the merge is committed. */
+  async moveReportsInMain(fromId: string, toId: string): Promise<void> {
+    await this.mainDb.update(report).set({ issueId: toId }).where(eq(report.issueId, fromId));
+  }
+
+  /** Bumps the kept issue's count by the merged issue's supporters and reports. */
+  async addUpvotes(tx: MunicipalityTx, id: string, count: number): Promise<void> {
+    await tx
+      .update(issue)
+      .set({
+        upvoteCount: sql`${issue.upvoteCount} + ${count}`,
+        version: sql`${issue.version} + 1`,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(issue.id, id));
+  }
+
   async list(db: MunicipalityDb, query: IssueListQuery, scope: IssueScope, accountId: string) {
     const sort = SORTS[query.sort];
     const conditions: (SQL | undefined)[] = [

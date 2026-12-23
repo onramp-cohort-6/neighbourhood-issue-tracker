@@ -138,6 +138,9 @@ export const issueDetailSchema = issueSummarySchema.extend({
   media: z.array(issueMediaSchema),
   history: z.array(issueEventSchema).describe('Newest first, at most 50 entries.'),
   resolvedAt: z.iso.datetime().nullable(),
+  duplicateOf: idSchema('issue')
+    .nullable()
+    .describe('When the status is `duplicate`: the issue it was merged into.'),
 });
 export type IssueDetail = z.infer<typeof issueDetailSchema>;
 
@@ -187,6 +190,15 @@ export const changeStatusBodySchema = z
   })
   .strict();
 export type ChangeStatusBody = z.infer<typeof changeStatusBodySchema>;
+
+export const mergeBodySchema = z
+  .object({
+    intoIssueId: idSchema('issue').describe('The issue to keep. Must be open.'),
+    version: z.number().int().min(1).describe('The `version` you last read of this issue.'),
+    note: z.string().trim().min(1).max(NOTE_MAX_LENGTH).optional(),
+  })
+  .strict();
+export type MergeBody = z.infer<typeof mergeBodySchema>;
 
 export const assignBodySchema = z
   .object({
