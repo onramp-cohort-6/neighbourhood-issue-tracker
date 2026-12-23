@@ -169,5 +169,7 @@ stay in the failed set for review.
 
 See the `backend-migration` notes in `backend-plan.md`. In short: edit the schema file,
 `pnpm db:generate`, remove the quotes drizzle-kit puts around `"geography(...)"`, review
-the SQL, `pnpm db:migrate`. Adding a category or status means a new migration, because
+the SQL, `pnpm db:migrate`. `pnpm db:generate` also stores each new snapshot
+(`migrations/*/meta/*_snapshot.json`) on one line: it is generated, nobody reviews it, and
+this way a schema change reads in a pull request as the SQL it is. Adding a category or status means a new migration, because
 the CHECK constraints list them.

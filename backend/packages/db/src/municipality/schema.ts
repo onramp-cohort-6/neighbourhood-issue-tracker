@@ -124,6 +124,10 @@ export const issue = pgTable(
     fieldRoleId: text('field_role_id').references(() => fieldRole.id),
     assigneeId: text('assignee_id').references(() => staff.accountId),
     upvoteCount: integer('upvote_count').notNull().default(0),
+    /** Hazard codes the AI saw in the report (HAZARDS in @nit/shared). Feed the priority. */
+    hazards: jsonb('hazards').$type<string[]>().notNull().default([]),
+    /** 0 to 100: which open issue to look at first. Recomputed when its inputs change. */
+    priorityScore: integer('priority_score').notNull().default(0),
     /** The AI could not classify it; staff should check category and severity. */
     needsReview: flag('needs_review', false),
     /** Optimistic locking: every update bumps it, a stale one gets VERSION_CONFLICT. */
@@ -138,6 +142,8 @@ export const issue = pgTable(
     index('issue_status_idx').on(t.status, t.id.desc()),
     index('issue_field_role_idx').on(t.fieldRoleId, t.status, t.id.desc()),
     index('issue_assignee_idx').on(t.assigneeId, t.status),
+    // The staff list sorted by priority.
+    index('issue_priority_idx').on(t.priorityScore.desc(), t.id.desc()),
     // Duplicate search only looks at open issues.
     index('issue_open_gix')
       .using('gist', t.location)
@@ -153,6 +159,7 @@ export const issue = pgTable(
     oneOf('issue_severity_valid', t.severity, ISSUE_SEVERITIES),
     check('issue_version_positive', sql`${t.version} > 0`),
     check('issue_upvotes_non_negative', sql`${t.upvoteCount} >= 0`),
+    check('issue_priority_range', sql`${t.priorityScore} between 0 and 100`),
   ],
 );
 
