@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { TenantDbProvider, pendingSyncLagSeconds, toLocalizedText } from '@nit/db';
+import { TenantDbProvider, localizedFrom, pendingSyncLagSeconds } from '@nit/db';
 import { MAP_MAX_ITEMS, type MapIssue, type MapQuery, type PlatformOverview } from '@nit/shared';
 import { ReportsService } from '../reports/reports.service.js';
 import { OverviewRepository } from './overview.repository.js';
@@ -26,12 +26,7 @@ export class OverviewService {
         status: row.status,
         category: row.category,
         severity: row.severity,
-        title: toLocalizedText({
-          en: row.titleEn,
-          ar: row.titleAr,
-          fr: row.titleFr,
-          i18n: row.titleI18n,
-        }),
+        title: localizedFrom(row, 'title'),
         location: { lat: row.lat, lng: row.lng },
         upvoteCount: row.upvoteCount,
         reportedAt: row.reportedAt.toISOString(),

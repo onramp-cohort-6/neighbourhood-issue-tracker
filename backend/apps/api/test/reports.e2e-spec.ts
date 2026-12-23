@@ -230,7 +230,11 @@ describe('Report intake (e2e)', () => {
     expect(ok.headers['content-type']).toBe('image/jpeg');
     expect(Buffer.compare(ok.body, JPEG)).toBe(0);
 
-    const tampered = signer.url(path).replace(/sig=./, 'sig=X');
+    // Change the signature's first character to a different one (replacing it with a
+    // fixed letter leaves the link valid whenever the signature starts with that letter).
+    const tampered = signer
+      .url(path)
+      .replace(/sig=(.)/, (_, first: string) => (first === 'A' ? 'sig=B' : 'sig=A'));
     await request(http).get(tampered).expect(404);
     const expired = signer.url(path, Date.now() - 2 * 3600_000);
     await request(http).get(expired).expect(404);

@@ -11,7 +11,7 @@ import {
   sql,
   type MainDb,
 } from '@nit/db';
-import { MUNICIPALITY_STATUSES } from '@nit/shared';
+import { MUNICIPALITY_STATUSES, hoursFromNow } from '@nit/shared';
 import { ENV, type Env } from '../config/env.js';
 import { MAIN_DB } from '../infra/infra.module.js';
 
@@ -58,8 +58,7 @@ export class OrphanPhotosService implements OnModuleDestroy {
    * folder of their own so they never touch other photos).
    */
   async sweep(options: { olderThan?: Date; prefixes?: readonly string[] } = {}): Promise<number> {
-    const olderThan =
-      options.olderThan ?? new Date(Date.now() - ORPHAN_PHOTO_GRACE_HOURS * 3_600_000);
+    const olderThan = options.olderThan ?? hoursFromNow(-ORPHAN_PHOTO_GRACE_HOURS);
     const prefixes = options.prefixes ?? PHOTO_FOLDERS.map((folder) => `${folder}/`);
     let removed = 0;
     for (const prefix of prefixes) {

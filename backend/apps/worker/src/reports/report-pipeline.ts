@@ -14,13 +14,15 @@ import {
   mainSchema,
   municipalitySchema,
   sql,
-  toLocalizedText,
+  localizedFrom,
   type MainDb,
   type MunicipalityDb,
   type Report,
 } from '@nit/db';
 import {
   CIVIC_AI_TIMEOUT_MS,
+  CORE_LOCALES,
+  UNCLASSIFIED_TITLE,
   REPORT_MAX_ATTEMPTS,
   REPORT_STUCK_AFTER_SECONDS,
   type CivicAI,
@@ -177,11 +179,9 @@ export class ReportPipeline {
         }
       }
 
-      const fallbackTitle = {
-        en: `Report ${row.refCode}`,
-        ar: `بلاغ ${row.refCode}`,
-        fr: `Signalement ${row.refCode}`,
-      };
+      const fallbackTitle = Object.fromEntries(
+        CORE_LOCALES.map((locale) => [locale, UNCLASSIFIED_TITLE[locale](row.refCode)]),
+      );
       const { issueId } = await createIssueFromReport(tx, {
         reportId: row.id,
         refCode: row.refCode,
@@ -211,8 +211,7 @@ export class ReportPipeline {
                   actorType: 'system',
                   fromStatus: 'reported',
                   toStatus: 'rejected',
-                  note: 'Not a civic issue (automatic check)',
-                  data: { confidence: analysis.confidence },
+                  data: { confidence: analysis.confidence, reason: 'NOT_CIVIC' },
                 },
               ]
             : analysis.ok
@@ -223,7 +222,7 @@ export class ReportPipeline {
                     data: { category: analysis.category, confidence: analysis.confidence },
                   },
                 ]
-              : [{ type: 'note', actorType: 'system', note: 'Automatic classification failed' }],
+              : [{ type: 'note', actorType: 'system', data: { reason: 'CLASSIFICATION_FAILED' } }],
       });
       return {
         result: analysis.ok && !analysis.valid ? ('rejected' as const) : ('created' as const),
@@ -267,18 +266,8 @@ export class ReportPipeline {
     if (roles.length === 0) return null;
     const candidates: FieldRoleCandidate[] = roles.map((role) => ({
       id: role.id,
-      name: toLocalizedText({
-        en: role.nameEn,
-        ar: role.nameAr,
-        fr: role.nameFr,
-        i18n: role.nameI18n,
-      }),
-      description: toLocalizedText({
-        en: role.descriptionEn,
-        ar: role.descriptionAr,
-        fr: role.descriptionFr,
-        i18n: role.descriptionI18n,
-      }),
+      name: localizedFrom(role, 'name'),
+      description: localizedFrom(role, 'description'),
       categories: role.categories,
     }));
     try {

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { newId, toLocalizedText, type MunicipalityDb, type StaffRow } from '@nit/db';
+import { localizedFrom, newId, type MunicipalityDb, type StaffRow } from '@nit/db';
 import type {
   CreateFieldRoleBody,
   CreateStaffBody,
@@ -21,13 +21,8 @@ import { TeamRepository, type FieldRoleWithCount } from './team.repository.js';
 function toFieldRole(row: FieldRoleWithCount): FieldRole {
   return {
     id: row.id,
-    name: toLocalizedText({ en: row.nameEn, ar: row.nameAr, fr: row.nameFr, i18n: row.nameI18n }),
-    description: toLocalizedText({
-      en: row.descriptionEn,
-      ar: row.descriptionAr,
-      fr: row.descriptionFr,
-      i18n: row.descriptionI18n,
-    }),
+    name: localizedFrom(row, 'name'),
+    description: localizedFrom(row, 'description'),
     categories: row.categories,
     active: row.active,
     memberCount: row.memberCount,

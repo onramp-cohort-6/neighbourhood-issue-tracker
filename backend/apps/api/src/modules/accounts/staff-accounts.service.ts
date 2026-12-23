@@ -8,6 +8,7 @@ import {
   type SetupLink,
   type StaffMember,
   type UpdateStaffBody,
+  hoursFromNow,
 } from '@nit/shared';
 import { AppError, fieldError } from '../../common/errors/app-error.js';
 import { ENV, type Env } from '../../config/env.js';
@@ -207,7 +208,7 @@ export class StaffAccountsService {
     const accountId = to.id;
     const id = newId('accountToken');
     const secret = newSetupSecret();
-    const expiresAt = new Date(Date.now() + ACCOUNT_TOKEN_TTL_HOURS[purpose] * 3_600_000);
+    const expiresAt = hoursFromNow(ACCOUNT_TOKEN_TTL_HOURS[purpose]);
     await this.accounts.replaceSetupToken({
       id,
       accountId,
