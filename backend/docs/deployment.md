@@ -1,0 +1,152 @@
+# Deploying the backend
+
+How to run the backend in production: what the images are, what has to run before a
+release, and the two ways to host it. For running it on your own computer, see
+[getting-started.md](getting-started.md).
+
+## What runs in production
+
+| Piece             | What it is                                                    | Reachable from outside |
+| ----------------- | ------------------------------------------------------------- | ---------------------- |
+| **API**           | `nit-api` image. Serves the REST API on port 3000.            | Yes, behind HTTPS      |
+| **Worker**        | `nit-worker` image. Runs the background jobs. No HTTP server. | No                     |
+| **Setup**         | The worker image running the migrations and the bucket setup. | No, runs then exits    |
+| **PostgreSQL 17** | With PostGIS and pgvector. The main and municipality DBs.     | No                     |
+| **Redis 7**       | Queues, rate limits, cache. Must keep its data on restart.    | No                     |
+| **Photo storage** | Any S3-compatible bucket: RustFS, AWS S3, Cloudflare R2, …    | No                     |
+
+The API can run as several copies behind a load balancer: it keeps no state of its own.
+Run **one** worker to start with; more copies are safe but only needed when the queues
+fall behind.
+
+## The images
+
+One `Dockerfile` builds both images. Run from the `backend/` folder:
+
+```bash
+docker build --build-arg APP=api    -t nit-api    .
+docker build --build-arg APP=worker -t nit-worker .
+```
+
+- They contain only the compiled code and production dependencies, on Node 22 Alpine,
+  and run as the unprivileged `node` user.
+- Both images also contain the migration and bucket commands, so the same image runs the
+  setup step.
+- Stopping a container lets running requests and jobs finish first.
+
+## Before every release: the setup step
+
+Run this once per release, **before** the new API and worker start, with the same settings
+as the API:
+
+```bash
+node packages/db/dist/cli/migrate.js        # main database, then every municipality database
+node packages/db/dist/cli/create-bucket.js  # creates the photo bucket if it is missing
+```
+
+Both are safe to run again. The migrations only add to the schema, so the old version
+keeps working while they run. If a migration fails, the command names the database and
+stops; fix it before starting the new version.
+
+Never run `db:seed` in production: it creates the demo municipality and demo accounts.
+
+## Option 1: everything on one server
+
+`docker-compose.prod.yml` runs the whole backend on a single server with Docker: database,
+Redis, RustFS, the setup step, the API and the worker. Only the API is published.
+
+1. Install Docker on the server and copy the repository's `backend/` folder to it (or clone
+   the repository).
+2. Create the settings file and fill in every `CHANGE_ME`:
+
+   ```bash
+   cp .env.production.example .env.production
+   openssl rand -hex 32   # run once per secret
+   openssl rand -hex 10   # S3_ACCESS_KEY_ID (20 characters)
+   openssl rand -hex 20   # S3_SECRET_ACCESS_KEY (40 characters)
+   ```
+
+   Use hex, not base64: a base64 password can contain `/` or `+`, and a `/` makes
+   `MAIN_DATABASE_URL` invalid, so the API and worker refuse to start.
+
+   The password in `MAIN_DATABASE_URL` must match `POSTGRES_PASSWORD`, and so must
+   `TENANT_DB_PASSWORD` here, because every database is on the same server.
+
+3. Start everything:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+   ```
+
+   The setup step runs first; the API and the worker start only if it succeeds.
+
+4. Check it: `curl http://localhost:3000/v1/health/ready` answers `"status": "ok"`.
+5. Put HTTPS in front of port 3000 (for example Caddy, Nginx or the hosting provider's
+   load balancer) and point your domain at it.
+
+**To release a new version:** pull the new code, then run the same `up -d --build` command.
+The setup step runs the new migrations before the new API and worker start.
+
+**Back up** the `pgdata` and `rustfsdata` volumes; they hold every report, account and
+photo. Redis (`redisdata`) only holds queued jobs and counters.
+
+## Option 2: managed services
+
+For a larger deployment, use the hosting provider's database, Redis and storage, and run
+only the two images (for example on Railway, Render, Fly.io, AWS ECS or Kubernetes):
+
+| Need          | Requirement                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| PostgreSQL 17 | The `postgis` and `vector` extensions. The user must be allowed to **create databases**: adding a municipality creates its database. |
+| Redis 7       | Persistence on (AOF), and the eviction policy `noeviction`, so queued jobs are never dropped.                                        |
+| Storage       | An S3-compatible bucket and a key limited to it (see [architecture.md](architecture.md#local-infrastructure--built)).                |
+
+Then:
+
+- run the **setup** step as a one-off job before each release (most providers call this a
+  release or pre-deploy command);
+- start the API with `node apps/api/dist/main.js` (the image's default) and give it a
+  health check on `/v1/health/ready`;
+- start the worker with the worker image's default command.
+
+## Settings
+
+Every setting is listed in `.env.production.example` with what it does. The ones that
+matter most:
+
+- **Secrets** (`DEVICE_ID_SECRET`, `JWT_SECRET`, `MEDIA_URL_SECRET`): long random values,
+  different from each other and from development. Keep them in the provider's secret
+  store. Changing one has side effects, listed in the example file.
+- **`CORS_ORIGINS`**: the dashboard addresses, or browsers will refuse to call the API.
+- **`PUBLIC_API_URL`**: the public HTTPS address of the API, used in the photo links the
+  API hands out.
+- **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set
+  `CIVIC_AI_TOKEN` (same `openssl rand -hex 32`) and `AI_PROVIDER`. With `stub` it answers
+  with fixed rules at no cost; with `openrouter` it also needs `OPENROUTER_API_KEY` and
+  `OPENROUTER_MODEL`, and spends at most `AI_DAILY_BUDGET_USD` a day. The worker reaches it
+  at `http://ai:8000`, and it downloads report photos from the API inside the network
+  (`http://api:3000`), so it needs no public address. When it is down or over budget,
+  reports are still routed, with a placeholder title, for staff to review.
+- **`STAFF_SETUP_URL`**: the dashboard page that opens invite and password-reset links.
+- **`NODE_ENV=production`**: the API then no longer creates the bucket by itself (the setup
+  step does), and the email stand-in stops writing email contents, such as setup links, to
+  the log.
+
+If a required setting is missing or wrong, the API or worker stops at start with
+`Invalid environment` and the name of the setting.
+
+## Health checks
+
+| Address                | Answers `200` when                                     | Use it for                   |
+| ---------------------- | ------------------------------------------------------ | ---------------------------- |
+| `GET /v1/health`       | The API process is running.                            | Restarting a stuck container |
+| `GET /v1/health/ready` | The API can reach the database, Redis and the storage. | Sending traffic to a copy    |
+
+The worker has no address; a stopped worker shows as jobs piling up in Redis.
+
+## Still to decide before going live
+
+- **Email provider:** invite and password-reset emails are only written to the log.
+- **Hosting:** where the team will deploy, which decides between option 1 and option 2.
+- **Swagger in production:** `/v1/docs` is public today. It holds no secrets, but the team
+  may want to hide it.

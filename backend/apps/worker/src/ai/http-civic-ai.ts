@@ -78,7 +78,7 @@ export class HttpCivicAI implements CivicAI, Translator {
   private photoUrl(path: string): string {
     return new URL(
       signedMediaPath(this.env.MEDIA_URL_SECRET as string, path),
-      this.env.PUBLIC_API_URL,
+      this.env.CIVIC_AI_PHOTO_BASE_URL ?? this.env.PUBLIC_API_URL,
     ).toString();
   }
 

@@ -8,9 +8,16 @@ const envSchema = z
     /** The AI service. Unset: a fake with fixed rules is used (development). */
     // An empty value in .env means "not set".
     CIVIC_AI_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
-    CIVIC_AI_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+    /** Shared with the AI service, which refuses tokens shorter than 16 characters. */
+    CIVIC_AI_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(16).optional()),
     /** Base URL of the API, for the photo links the AI service downloads. */
     PUBLIC_API_URL: z.url().default('http://localhost:3000'),
+    /**
+     * Where the AI service downloads photos from, when it reaches the API by another address
+     * than the public one (in docker-compose.prod.yml: http://api:3000, inside the network).
+     * Unset: PUBLIC_API_URL. The AI service's PHOTO_ALLOWED_ORIGINS must name the same origin.
+     */
+    CIVIC_AI_PHOTO_BASE_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
     /** Same secret as the API's: the worker signs photo links for the AI service. */
     MEDIA_URL_SECRET: z.string().min(32).optional(),
     /** The photo bucket, same settings as the API's: the worker removes orphaned photos. */

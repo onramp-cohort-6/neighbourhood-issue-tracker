@@ -23,6 +23,7 @@
     "db:generate": "pnpm --filter @nit/db generate",
     "db:migrate": "pnpm --filter @nit/db migrate",
     "db:seed": "pnpm --filter @nit/db seed",
+    "db:bucket": "pnpm --filter @nit/db bucket",
     "prepare": "git config core.hooksPath backend/.githooks || echo hooks-not-installed"
   },
   "devDependencies": {
