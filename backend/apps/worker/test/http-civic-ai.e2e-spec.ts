@@ -91,6 +91,47 @@ describe('HttpCivicAI against a stand-in AI service', () => {
     });
   });
 
+  it('asks whether a report is an open issue, and trusts only an answer about a candidate', async () => {
+    const candidate = {
+      issueId: 'iss_1',
+      category: 'pothole' as const,
+      title: { en: 'Pothole' },
+      photoPaths: ['reports/a.jpg', 'reports/b.jpg', 'reports/c.jpg', 'reports/d.jpg'],
+      distanceMeters: 12,
+      ageHours: 5,
+    };
+    const ask = () =>
+      ai.matchDuplicate(
+        { category: 'pothole', title: { en: 'Hole' }, photoPaths: ['reports/new.jpg'] },
+        [candidate, { ...candidate, issueId: 'iss_no_photo', photoPaths: [] }],
+      );
+
+    answer = { status: 200, body: { verdict: 'same', issueId: 'iss_1', confidence: 0.9 } };
+    expect(await ask()).toEqual({ verdict: 'same', issueId: 'iss_1', confidence: 0.9 });
+    expect(last?.path).toBe('/v1/match-duplicate');
+    // Three photo links at most, no candidate without photos, and no similarity yet.
+    expect(last?.body.candidates).toHaveLength(1);
+    expect(last?.body.candidates[0]).toMatchObject({ issueId: 'iss_1', similarity: null });
+    expect(last?.body.candidates[0].photoUrls).toHaveLength(3);
+    expect(last?.body.report.photoUrls[0]).toContain('/v1/media/reports/new.jpg?');
+
+    answer = { status: 200, body: { verdict: 'same', issueId: 'iss_other', confidence: 0.9 } };
+    expect(await ask()).toBeNull();
+    answer = { status: 200, body: { verdict: 'different', issueId: 'iss_1', confidence: 0.9 } };
+    expect(await ask()).toBeNull();
+    answer = { status: 404, body: {} };
+    expect(await ask()).toBeNull();
+
+    // Nothing to compare: the service is not asked.
+    last = undefined;
+    expect(
+      await ai.matchDuplicate({ category: 'pothole', title: { en: 'Hole' }, photoPaths: [] }, [
+        candidate,
+      ]),
+    ).toBeNull();
+    expect(last).toBeUndefined();
+  });
+
   it('builds photo links on CIVIC_AI_PHOTO_BASE_URL when the AI service reaches the API inside the network', async () => {
     const { port } = server.address() as AddressInfo;
     const internal = new HttpCivicAI({

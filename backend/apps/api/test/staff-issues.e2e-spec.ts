@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
 import { SEEDED, removePhotos, signIn, startApp } from './support/app.js';
 
-const { issue, issueReport, fieldRole, outbox, staff } = municipalitySchema;
+const { issue, issueEvent, issueReport, fieldRole, outbox, staff } = municipalitySchema;
 const { issueIndex } = mainSchema;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 
@@ -210,6 +210,35 @@ describe('Staff issues (e2e)', () => {
     // 20 for a medium severity, 15 for two weeks of waiting. The version is untouched.
     expect(row).toEqual({ score: 35, version: 1 });
     expect(await refreshOpenPriorities(db)).toBe(0);
+  });
+
+  it('shows the manager an issue the AI thinks may be the same, until it is closed', async () => {
+    const original = await newIssue();
+    const repeat = await newIssue();
+    await db.insert(issueEvent).values({
+      issueId: repeat,
+      type: 'note',
+      actorType: 'system',
+      data: { reason: 'POSSIBLE_DUPLICATE', possibleDuplicateOf: original, confidence: 0.6 },
+    });
+
+    const open = await request(http)
+      .get(`/v1/staff/issues/${repeat}`)
+      .set(as('manager'))
+      .expect(200);
+    expect(open.body.possibleDuplicateOf).toBe(original);
+    expect(open.body.history[0]).toMatchObject({ type: 'note', reason: 'POSSIBLE_DUPLICATE' });
+
+    const merged = await request(http)
+      .post(`/v1/staff/issues/${repeat}/merge`)
+      .set(as('manager'))
+      .send({ intoIssueId: original, version: 1 })
+      .expect(200);
+    expect(merged.body).toMatchObject({ duplicateOf: original, possibleDuplicateOf: null });
+    expect(
+      (await request(http).get(`/v1/staff/issues/${original}`).set(as('manager')).expect(200)).body
+        .possibleDuplicateOf,
+    ).toBeNull();
   });
 
   it('lets a manager see every issue, filtered', async () => {

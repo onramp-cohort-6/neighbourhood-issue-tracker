@@ -15,7 +15,7 @@ import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { MunicipalityDb } from '../client.js';
 import { newId } from '../ids.js';
 import { geoPoint, latLngOf } from '../keyset.js';
-import { toLocalizedColumns } from '../localized.js';
+import { localizedFrom, toLocalizedColumns } from '../localized.js';
 import { issue, issueEvent, issueMedia, issueReport, outbox } from '../municipality/schema.js';
 import { refreshIssuePriority } from './issue-priority.js';
 
@@ -240,7 +240,7 @@ export async function createIssueFromReport(
  */
 export async function addReportToIssue(
   tx: MunicipalityTx,
-  input: { issueId: string; reportId: string },
+  input: { issueId: string; reportId: string; data?: Record<string, unknown> },
 ): Promise<{ added: boolean }> {
   const inserted = await tx
     .insert(issueReport)
@@ -258,7 +258,11 @@ export async function addReportToIssue(
     })
     .where(eq(issue.id, input.issueId));
   await recordIssueChange(tx, input.issueId, [
-    { type: 'upvoted', actorType: 'resident', data: { reportId: input.reportId } },
+    {
+      type: 'upvoted',
+      actorType: 'resident',
+      data: { ...input.data, reportId: input.reportId },
+    },
   ]);
   return { added: true };
 }
@@ -336,6 +340,72 @@ export async function findDuplicateCandidate(
     .orderBy(sql`${issue.location} <-> ${point}`)
     .limit(1);
   return row?.id ?? null;
+}
+
+/**
+ * The open issues closest to a point, whatever their category, with what the AI needs to
+ * compare a new report with each: nearest first, within the duplicate radius and window.
+ */
+export async function findNearbyOpenIssues(
+  db: MunicipalityExecutor,
+  input: { location: { lat: number; lng: number }; limit: number; now?: Date },
+): Promise<
+  {
+    issueId: string;
+    category: IssueCategory;
+    title: LocalizedText;
+    photoPaths: string[];
+    distanceMeters: number;
+    ageHours: number;
+  }[]
+> {
+  const point = geoPoint(input.location);
+  const now = input.now ?? new Date();
+  const since = new Date(now.getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS);
+  const rows = await db
+    .select({
+      id: issue.id,
+      category: issue.category,
+      titleEn: issue.titleEn,
+      titleAr: issue.titleAr,
+      titleFr: issue.titleFr,
+      titleI18n: issue.titleI18n,
+      reportedAt: issue.reportedAt,
+      distance: sql<number>`ST_Distance(${issue.location}, ${point})`.mapWith(Number),
+    })
+    .from(issue)
+    .where(
+      and(
+        inArray(issue.status, ['reported', 'acknowledged', 'in_progress']),
+        gte(issue.reportedAt, since),
+        sql`ST_DWithin(${issue.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
+      ),
+    )
+    .orderBy(sql`${issue.location} <-> ${point}`)
+    .limit(input.limit);
+  if (rows.length === 0) return [];
+
+  const photos = await db
+    .select({ issueId: issueMedia.issueId, path: issueMedia.path })
+    .from(issueMedia)
+    .where(
+      and(
+        inArray(
+          issueMedia.issueId,
+          rows.map((row) => row.id),
+        ),
+        eq(issueMedia.kind, 'report'),
+      ),
+    )
+    .orderBy(issueMedia.createdAt, issueMedia.id);
+  return rows.map((row) => ({
+    issueId: row.id,
+    category: row.category,
+    title: localizedFrom(row, 'title'),
+    photoPaths: photos.filter((photo) => photo.issueId === row.id).map((photo) => photo.path),
+    distanceMeters: Math.round(row.distance * 10) / 10,
+    ageHours: Math.max(0, Math.round((now.getTime() - row.reportedAt.getTime()) / 360_000) / 10),
+  }));
 }
 
 /**

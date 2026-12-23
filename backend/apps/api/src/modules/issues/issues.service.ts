@@ -431,6 +431,7 @@ export class IssuesService {
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
       duplicateOf: row.status === 'duplicate' ? duplicateOf(history) : null,
+      possibleDuplicateOf: isOpen(row.status) ? possibleDuplicateOf(history) : null,
       media: media.map((item) => ({
         id: item.id,
         kind: item.kind,
@@ -450,6 +451,12 @@ export class IssuesService {
       })),
     } as IssueDetail;
   }
+}
+
+/** The open issue the AI suggested this one may repeat, from the newest such note. */
+function possibleDuplicateOf(history: { data: Record<string, unknown> }[]) {
+  const note = history.find((event) => event.data.reason === 'POSSIBLE_DUPLICATE');
+  return typeof note?.data.possibleDuplicateOf === 'string' ? note.data.possibleDuplicateOf : null;
 }
 
 /** The issue this one was merged into: the newest entry that closed it as a duplicate. */

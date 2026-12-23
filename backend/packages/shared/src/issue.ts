@@ -53,6 +53,7 @@ export const ISSUE_EVENT_REASONS = [
   'NOT_CIVIC',
   'CLASSIFICATION_FAILED',
   'INSTRUCTIONS_IN_INPUT',
+  'POSSIBLE_DUPLICATE',
 ] as const;
 export type IssueEventReason = (typeof ISSUE_EVENT_REASONS)[number];
 
@@ -73,6 +74,13 @@ export const UNCLASSIFIED_TITLE: Record<CoreLocale, (refCode: string) => string>
 /** Reports of the same category this close together, and this recent, are one issue. */
 export const DUPLICATE_RADIUS_METERS = 150;
 export const DUPLICATE_WINDOW_DAYS = 30;
+/** Open issues near a new report that the AI is asked to compare it with, nearest first. */
+export const DUPLICATE_MAX_CANDIDATES = 5;
+/**
+ * The AI saying "same issue" adds the report as a +1 only at this confidence or above.
+ * Below it, the report becomes its own issue with a suggestion for staff.
+ */
+export const DUPLICATE_AUTO_CONFIDENCE = 0.8;
 
 const refCode = z
   .string()
@@ -136,7 +144,7 @@ export const issueEventSchema = z.object({
     .enum(ISSUE_EVENT_REASONS)
     .nullable()
     .describe(
-      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. Show your own text for each.',
+      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `POSSIBLE_DUPLICATE`: the AI thinks this may be the issue in `possibleDuplicateOf`; a manager decides. Show your own text for each.',
     ),
   at: z.iso.datetime(),
 });
@@ -168,6 +176,11 @@ export const issueDetailSchema = issueSummarySchema.extend({
   duplicateOf: idSchema('issue')
     .nullable()
     .describe('When the status is `duplicate`: the issue it was merged into.'),
+  possibleDuplicateOf: idSchema('issue')
+    .nullable()
+    .describe(
+      'An open issue the AI thinks may be the same problem, without being sure. Offer the manager to compare the two and merge them. Null once merged, or when there is none.',
+    ),
 });
 export type IssueDetail = z.infer<typeof issueDetailSchema>;
 

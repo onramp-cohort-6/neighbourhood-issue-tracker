@@ -79,6 +79,7 @@ const DETAIL_EXAMPLE = {
   description: { ar: 'حفرة كبيرة قرب الفرن', en: 'Big pothole near the bakery' },
   allowedTransitions: ['in_progress', 'rejected', 'duplicate'],
   resolvedAt: null,
+  possibleDuplicateOf: null,
   hazards: ['traffic_hazard'],
   priorityReasons: [
     { code: 'life_safety_floor', points: 32 },

@@ -185,8 +185,15 @@ Response: `{ "verdict": "same", "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b", "co
 
 - `verdict` is `same`, `unsure` or `different`. `issueId` is null exactly when the
   verdict is `different`. An ID that was not among the candidates is ignored.
-- Only `same`, above the confidence the backend sets, adds the report to the issue as a
-  +1. `unsure` is shown to staff as a suggestion; a person decides.
+- `same` with a confidence of 0.8 or more adds the report to that issue as a +1.
+- `unsure`, or `same` below 0.8, makes the report its own issue with a note for the
+  manager (`possibleDuplicateOf`), who compares the two and merges them or not.
+- `different` makes the report its own issue, even when it is close to an open issue of
+  the same category.
+- The candidates are the five nearest open issues within 150 m, of any category, that
+  were reported in the last 30 days and have a photo.
+- No answer in time, a failure, or an issue that was not a candidate: the backend falls
+  back on its fixed rule (same category within 150 m).
 
 ### `POST /verify-resolution`
 
