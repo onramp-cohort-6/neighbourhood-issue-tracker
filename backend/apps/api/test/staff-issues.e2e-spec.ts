@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
 import { SEEDED, removePhotos, signIn, startApp } from './support/app.js';
 
-const { issue, fieldRole, outbox, staff } = municipalitySchema;
+const { issue, issueReport, fieldRole, outbox, staff } = municipalitySchema;
 const { issueIndex } = mainSchema;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 
@@ -318,6 +318,67 @@ describe('Staff issues (e2e)', () => {
       .set(as('lighting'))
       .send({ category: 'sidewalk', version: 2 })
       .expect(404);
+  });
+
+  it('merges a duplicate into the kept issue, moving its supporters and reports', async () => {
+    const dupe = await newIssue();
+    const kept = await newIssue();
+
+    const plain = await request(http)
+      .post(`/v1/staff/issues/${dupe}/status`)
+      .set(as('manager'))
+      .send({ to: 'duplicate', version: 1 })
+      .expect(422);
+    expect(plain.body.error.details.reason).toBe('DUPLICATE_NEEDS_TARGET');
+
+    await request(http)
+      .post(`/v1/staff/issues/${dupe}/merge`)
+      .set(as('roads'))
+      .send({ intoIssueId: kept, version: 1 })
+      .expect(403);
+    const self = await request(http)
+      .post(`/v1/staff/issues/${dupe}/merge`)
+      .set(as('manager'))
+      .send({ intoIssueId: dupe, version: 1 })
+      .expect(400);
+    expect(self.body.error.details.fields[0]).toMatchObject({
+      path: 'intoIssueId',
+      code: 'INVALID_VALUE',
+    });
+
+    const merged = await request(http)
+      .post(`/v1/staff/issues/${dupe}/merge`)
+      .set(as('manager'))
+      .send({ intoIssueId: kept, version: 1, note: 'Same pothole' })
+      .expect(200);
+    expect(merged.body).toMatchObject({
+      status: 'duplicate',
+      duplicateOf: kept,
+      allowedTransitions: [],
+      version: 2,
+    });
+    expect(merged.body.history[0]).toMatchObject({ toStatus: 'duplicate', note: 'Same pothole' });
+
+    const after = await request(http)
+      .get(`/v1/staff/issues/${kept}`)
+      .set(as('manager'))
+      .expect(200);
+    expect(after.body).toMatchObject({ upvoteCount: 1, version: 2, duplicateOf: null });
+    expect(after.body.history[0]).toMatchObject({ type: 'upvoted', actorType: 'staff' });
+    const reports = await db
+      .select({ issueId: issueReport.issueId })
+      .from(issueReport)
+      .where(inArray(issueReport.issueId, [dupe, kept]));
+    expect(reports.map((row) => row.issueId)).toEqual([kept, kept]);
+
+    // The duplicate is closed: nothing can be merged into it.
+    const third = await newIssue();
+    const intoClosed = await request(http)
+      .post(`/v1/staff/issues/${third}/merge`)
+      .set(as('manager'))
+      .send({ intoIssueId: dupe, version: 1 })
+      .expect(400);
+    expect(intoClosed.body.error.details.fields[0].path).toBe('intoIssueId');
   });
 
   it('gives dashboard numbers with every status present', async () => {
