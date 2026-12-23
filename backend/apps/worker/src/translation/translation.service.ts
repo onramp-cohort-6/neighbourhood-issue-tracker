@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   and,
+  desc,
   eq,
   gte,
   isNull,
@@ -178,11 +179,15 @@ export class TranslationService {
             or(isNull(issue.titleEn), isNull(issue.titleAr), isNull(issue.titleFr)),
           ),
         )
+        // Newest first (IDs sort by time): a few records the model keeps failing on
+        // cannot hold the batch and keep newer ones from ever being reached.
+        .orderBy(desc(issue.id))
         .limit(SWEEP_BATCH),
       db
         .select({ id: fieldRole.id })
         .from(fieldRole)
         .where(or(isNull(fieldRole.nameEn), isNull(fieldRole.nameAr), isNull(fieldRole.nameFr)))
+        .orderBy(desc(fieldRole.id))
         .limit(SWEEP_BATCH),
     ]);
     return [

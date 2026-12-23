@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { LRUCache } from 'lru-cache';
+import type { Pool } from 'pg';
 import {
   createMunicipalityDb,
   type MainDb,
@@ -42,6 +43,8 @@ export class TenantDbProvider {
   private readonly resolveSecret: SecretResolver;
   private readonly poolOptions: MunicipalityPoolOptions;
   private readonly handles: LRUCache<string, Promise<MunicipalityDbHandle>>;
+  /** Pools that left the cache but may still be held by a running job or request. */
+  private readonly retired = new Set<Pool>();
   private readonly statuses = new LRUCache<string, { status: MunicipalityStatus | null }>({
     max: 1000,
     ttl: STATUS_TTL_MS,
@@ -53,9 +56,11 @@ export class TenantDbProvider {
     this.poolOptions = options.pool ?? {};
     this.handles = new LRUCache({
       max: options.maxPools ?? 50,
-      // Runs on eviction, delete and clear: the pool never outlives its cache entry.
+      // Runs on eviction, delete and clear. The pool is not ended here: a job or request
+      // that got this database before the eviction may still be using it, and an ended
+      // pool refuses every query. Its idle connections close on their own instead.
       dispose: (handle) => {
-        void handle.then((h) => h.pool.end()).catch(() => undefined);
+        void handle.then((h) => this.retire(h.pool)).catch(() => undefined);
       },
     });
   }
@@ -109,9 +114,18 @@ export class TenantDbProvider {
   }
 
   async close(): Promise<void> {
-    const open = [...this.handles.values()];
+    const open = await Promise.allSettled([...this.handles.values()]);
     this.handles.clear();
-    await Promise.allSettled(open.map((handle) => handle.then((h) => h.pool.end())));
+    const pools = new Set(this.retired);
+    for (const result of open) if (result.status === 'fulfilled') pools.add(result.value.pool);
+    this.retired.clear();
+    await Promise.allSettled([...pools].map((pool) => pool.end()));
+  }
+
+  /** Keeps an evicted pool until it holds no connection, so shutdown can still end it. */
+  private retire(pool: Pool): void {
+    this.retired.add(pool);
+    for (const old of this.retired) if (old.totalCount === 0) this.retired.delete(old);
   }
 
   private async open(municipalityId: string): Promise<MunicipalityDbHandle> {

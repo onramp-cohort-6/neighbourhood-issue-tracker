@@ -37,16 +37,18 @@ export interface SyncResult {
   upserted: number;
   /** True when rows were left for the next run because `maxBatches` was reached. */
   more: boolean;
+  /** Issues the index refused (e.g. a value main does not accept yet): retried next run. */
+  failed: string[];
 }
 
 /** Copies pending outbox rows of one municipality into the issue index. */
 export async function syncIssueIndex(options: SyncOptions): Promise<SyncResult> {
   const batchSize = options.batchSize ?? 200;
   const maxBatches = options.maxBatches ?? 50;
-  const result: SyncResult = { published: 0, upserted: 0, more: false };
+  const result: SyncResult = { published: 0, upserted: 0, more: false, failed: [] };
 
   for (let batch = 0; batch < maxBatches; batch++) {
-    const { published, upserted } = await options.tenantDb.transaction(async (tx) => {
+    const { published, upserted, failed } = await options.tenantDb.transaction(async (tx) => {
       const rows = await tx
         .select({ id: outbox.id, topic: outbox.topic, payload: outbox.payload })
         .from(outbox)
@@ -54,7 +56,7 @@ export async function syncIssueIndex(options: SyncOptions): Promise<SyncResult> 
         .orderBy(asc(outbox.id))
         .limit(batchSize)
         .for('update', { skipLocked: true });
-      if (rows.length === 0) return { published: 0, upserted: 0 };
+      if (rows.length === 0) return { published: 0, upserted: 0, failed: [] as string[] };
 
       // Several changes to one issue in this batch: only the newest needs copying.
       const latest = new Map<string, IssueSnapshot>();
@@ -65,25 +67,63 @@ export async function syncIssueIndex(options: SyncOptions): Promise<SyncResult> 
         if (!seen || seen.version < snapshot.version) latest.set(snapshot.id, snapshot);
       }
 
-      await upsertIndex(options.mainDb, options.municipalityId, [...latest.values()]);
-      await tx
-        .update(outbox)
-        .set({ publishedAt: sql`now()` })
-        .where(
-          inArray(
-            outbox.id,
-            rows.map((row) => row.id),
-          ),
-        );
-      return { published: rows.length, upserted: latest.size };
+      const refused = await upsertEach(options.mainDb, options.municipalityId, [
+        ...latest.values(),
+      ]);
+      // Rows of a refused issue stay pending and are tried again; the rest move on, so
+      // one bad row can no longer hold back every later change of the municipality.
+      const done = rows.filter(
+        (row) =>
+          row.topic !== ISSUE_CHANGED_TOPIC ||
+          !refused.includes((row.payload as unknown as IssueSnapshot).id),
+      );
+      if (done.length > 0) {
+        await tx
+          .update(outbox)
+          .set({ publishedAt: sql`now()` })
+          .where(
+            inArray(
+              outbox.id,
+              done.map((row) => row.id),
+            ),
+          );
+      }
+      return { published: done.length, upserted: latest.size - refused.length, failed: refused };
     });
 
     result.published += published;
     result.upserted += upserted;
-    if (published < batchSize) return result;
+    for (const id of failed) if (!result.failed.includes(id)) result.failed.push(id);
+    // Stop on a short batch, or on one that only held rows that keep failing.
+    if (published === 0 || published + failed.length < batchSize) return result;
   }
   result.more = true;
   return result;
+}
+
+/**
+ * Upserts the batch in one statement; if the index refuses it, upserts one issue at a
+ * time to find the ones it refuses. Returns their IDs.
+ */
+async function upsertEach(
+  mainDb: MainDb,
+  municipalityId: string,
+  snapshots: readonly IssueSnapshot[],
+): Promise<string[]> {
+  try {
+    await upsertIndex(mainDb, municipalityId, snapshots);
+    return [];
+  } catch {
+    const failed: string[] = [];
+    for (const snapshot of snapshots) {
+      try {
+        await upsertIndex(mainDb, municipalityId, [snapshot]);
+      } catch {
+        failed.push(snapshot.id);
+      }
+    }
+    return failed;
+  }
 }
 
 async function upsertIndex(
