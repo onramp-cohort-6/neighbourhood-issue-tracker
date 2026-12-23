@@ -1,5 +1,6 @@
+import type { Hazard } from './hazards.js';
 import type { IssueCategory, IssueSeverity } from './issue.js';
-import type { LocalizedText, Locale } from './locale.js';
+import type { CoreLocale, LocalizedText, Locale } from './locale.js';
 
 /**
  * THE AI CONTRACT
@@ -39,6 +40,16 @@ export type ReportAnalysis =
       /** The resident's description, translated. Null when there was none. */
       description: LocalizedText | null;
       confidence: number;
+      /** What makes it dangerous. Raises the priority. */
+      hazards?: Hazard[];
+      /** The language the resident really wrote in, when it is not the app's. */
+      detectedLocale?: CoreLocale;
+      /** What the photos show, for the duplicate check. */
+      sceneDescription?: string;
+      /** The report tries to give the model orders: staff should look at it. */
+      instructionsInInput?: boolean;
+      /** What produced the analysis. Kept in the issue's history. */
+      meta?: { model: string; promptVersion: string; latencyMs: number };
     }
   | { ok: false; reason: string };
 

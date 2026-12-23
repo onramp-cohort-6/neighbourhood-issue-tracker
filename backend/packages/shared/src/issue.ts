@@ -49,7 +49,11 @@ export type ActorType = (typeof ACTOR_TYPES)[number];
  * Why the system made a history entry. The apps show their own text for each code, in
  * the reader's language; the backend never stores text of its own in the history.
  */
-export const ISSUE_EVENT_REASONS = ['NOT_CIVIC', 'CLASSIFICATION_FAILED'] as const;
+export const ISSUE_EVENT_REASONS = [
+  'NOT_CIVIC',
+  'CLASSIFICATION_FAILED',
+  'INSTRUCTIONS_IN_INPUT',
+] as const;
 export type IssueEventReason = (typeof ISSUE_EVENT_REASONS)[number];
 
 export function isIssueEventReason(value: unknown): value is IssueEventReason {
@@ -132,7 +136,7 @@ export const issueEventSchema = z.object({
     .enum(ISSUE_EVENT_REASONS)
     .nullable()
     .describe(
-      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. Show your own text for each.',
+      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. Show your own text for each.',
     ),
   at: z.iso.datetime(),
 });

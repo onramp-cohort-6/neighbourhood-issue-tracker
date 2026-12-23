@@ -82,6 +82,16 @@ it never costs the rest of the answer.
 | `embedding`           | `{ "model", "dimensions", "vector" }`: the issue as a vector. Read and checked, not stored yet.                                                                       |
 | `meta`                | `{ "model", "promptVersion", "latencyMs" }`: what produced the analysis. Kept in the issue's history.                                                                 |
 
+What the backend does with them:
+
+- `hazards` are stored on the issue and raise its priority; one that can kill (`traffic_hazard`,
+  `electrical`, `fire_risk`, `structural`) lifts the issue to at least 90 out of 100.
+- `instructionsInInput: true` marks the issue `needsReview`, with the reason
+  `INSTRUCTIONS_IN_INPUT` in its history.
+- `detectedLocale` tells which language of the description the resident wrote, so the
+  others are marked as machine translations.
+- `meta` and `hazards` are kept in the issue's `classified` history entry.
+
 ## `POST /match-field-role`
 
 Which team should handle this issue? Called after `/analyze-report`, only when the

@@ -17,7 +17,8 @@ import {
   type MunicipalityDb,
   findDuplicateCandidate,
 } from '@nit/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CivicAI } from '@nit/shared';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
 import { ReportPipeline } from '../src/reports/report-pipeline.js';
@@ -104,6 +105,52 @@ describe('Report pipeline and index sync (e2e)', () => {
 
     const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
     expect(stored).toMatchObject({ status: 'routed', issueId, attempts: 1, lastError: null });
+  });
+
+  it('keeps the hazards the AI saw, scores them, and flags a report that gives orders', async () => {
+    const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+    const analysis = {
+      ok: true as const,
+      valid: true,
+      category: 'streetlight' as const,
+      severity: 'low' as const,
+      title: { en: 'Exposed wires on a lamp post' },
+      description: null,
+      confidence: 0.9,
+      hazards: ['electrical' as const],
+      meta: { model: 'test-model', promptVersion: 'v9', latencyMs: 12 },
+    };
+    const spy = vi.spyOn(ai, 'analyzeReport');
+
+    spy.mockResolvedValueOnce(analysis);
+    const plain = await run(await submit({ point: randomPointInDemo() }));
+    spy.mockResolvedValueOnce({ ...analysis, hazards: [], instructionsInInput: true });
+    const ordered = await run(await submit({ point: randomPointInDemo() }));
+    spy.mockRestore();
+
+    const plainId = (plain as { issueId: string }).issueId;
+    const [row] = await tenantDb.select().from(issue).where(eq(issue.id, plainId));
+    // A low severity alone scores 10; a hazard that can kill lifts it to the floor.
+    expect(row).toMatchObject({ hazards: ['electrical'], priorityScore: 90, needsReview: false });
+    const events = await tenantDb
+      .select()
+      .from(issueEvent)
+      .where(eq(issueEvent.issueId, plainId))
+      .orderBy(asc(issueEvent.id));
+    expect(events[1]?.data).toMatchObject({
+      hazards: ['electrical'],
+      ai: { model: 'test-model', promptVersion: 'v9' },
+    });
+
+    const orderedId = (ordered as { issueId: string }).issueId;
+    const [flagged] = await tenantDb.select().from(issue).where(eq(issue.id, orderedId));
+    expect(flagged).toMatchObject({ needsReview: true, status: 'reported' });
+    const [, classified] = await tenantDb
+      .select()
+      .from(issueEvent)
+      .where(eq(issueEvent.issueId, orderedId))
+      .orderBy(asc(issueEvent.id));
+    expect(classified?.data).toMatchObject({ reason: 'INSTRUCTIONS_IN_INPUT' });
   });
 
   it('adds a nearby report of the same thing as an upvote, not a new issue', async () => {
