@@ -3,6 +3,7 @@ import { HAZARDS } from './hazards.js';
 import { REF_CODE_PATTERN } from './ids.js';
 import { ISSUE_CATEGORIES, ISSUE_SEVERITIES } from './issue.js';
 import { CORE_LOCALES, localizedTextSchema } from './locale.js';
+import { RESOLUTION_VERDICTS } from './resolution.js';
 
 /**
  * THE AI SERVICE CONTRACT (HTTP)
@@ -228,22 +229,6 @@ export const verifyResolutionRequestSchema = z.object({
   afterPhotoUrls: photoUrls.describe('Taken by the team as proof of the work.'),
 });
 export type VerifyResolutionRequest = z.infer<typeof verifyResolutionRequestSchema>;
-
-/**
- * - resolved: the same place, and the problem is gone
- * - partly_resolved: the same place; part is fixed and part remains
- * - not_resolved: the same place; the problem is there as before
- * - different_place: the photos of the fix do not show the place of the report
- * - cannot_tell: the photos allow no verdict. Never means "probably fine".
- */
-export const RESOLUTION_VERDICTS = [
-  'resolved',
-  'partly_resolved',
-  'not_resolved',
-  'different_place',
-  'cannot_tell',
-] as const;
-export type ResolutionVerdict = (typeof RESOLUTION_VERDICTS)[number];
 
 export const verifyResolutionResponseSchema = z.object({
   verdict: z.enum(RESOLUTION_VERDICTS),

@@ -80,6 +80,7 @@ const DETAIL_EXAMPLE = {
   allowedTransitions: ['in_progress', 'rejected', 'duplicate'],
   resolvedAt: null,
   possibleDuplicateOf: null,
+  resolutionCheck: null,
   hazards: ['traffic_hazard'],
   priorityReasons: [
     { code: 'life_safety_floor', points: 32 },
