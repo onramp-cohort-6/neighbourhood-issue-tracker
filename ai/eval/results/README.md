@@ -23,6 +23,7 @@ Category, validity and severity against labels. `classification-photos-v1` is ph
 | 2026-12-21 | google/gemini-3.8-flash, effort low, analyze-report.v3 | classification-photos-v1 | tune | 21 of 21 | 16 of 16 | 5 of 5 | 0.813 | 0.796 | 10 of 16 | 3.6 s / 5.1 s | $0.056 |
 | 2026-12-21 | google/gemini-3.8-flash, effort low, analyze-report.v3 | classification-photos-v1 | tune | 21 of 21 | 16 of 16 | 5 of 5 | 0.750 | 0.756 | 10 of 16 | 3.8 s / 5.0 s | $0.058 |
 | 2026-12-21 | google/gemini-3.8-flash, effort low, analyze-report.v3 | classification-seed | tune | 13 of 13 | 12 of 12 | 1 of 1 | 1.000 | 1.000 | 10 of 12 | 2.6 s / 3.8 s | $0.023 |
+| 2026-12-22 | google/gemini-3.8-flash, effort low, analyze-report.v3 | classification-photos-v1 | tune | 20 of 20 | 15 of 15 | 5 of 5 | 0.800 | 0.773 | 10 of 15 | 4.1 s / 4.9 s | $0.053 |
 
 ## How far the confidence of an analysis can be trusted
 
