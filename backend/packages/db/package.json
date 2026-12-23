@@ -17,7 +17,7 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "generate": "drizzle-kit generate --config drizzle.main.config.ts && drizzle-kit generate --config drizzle.municipality.config.ts",
+    "generate": "drizzle-kit generate --config drizzle.main.config.ts && drizzle-kit generate --config drizzle.municipality.config.ts && tsx src/cli/compact-snapshots.ts",
     "migrate": "tsx src/cli/migrate.ts",
     "seed": "tsx src/cli/seed.ts",
     "bucket": "tsx src/cli/create-bucket.ts",
