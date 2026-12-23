@@ -56,7 +56,7 @@ visible to staff:** the device behind a report.
 | Table          | Key points                                                                                                              |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `field_role`   | Multilingual name and description (the AI routes by them) and the categories it handles                                 |
-| `staff`        | `account_id` from the main DB, role (`field_officer` or `municipality_manager`), field role                             |
+| `staff`        | `account_id` from the main DB, role (`field_officer`, `municipality_manager` or `viewer`), field role                   |
 | `issue`        | Status, category, severity (codes, CHECKed), multilingual title and description, location, `version`                    |
 | `issue_report` | Every report behind an issue. `report_id` is the key, so one report can never count twice                               |
 | `issue_media`  | Photos: the resident's (`report`) and the proof of the fix (`resolution`); objects in the S3 bucket, keys here          |

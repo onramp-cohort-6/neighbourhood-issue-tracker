@@ -70,6 +70,7 @@ Each endpoint's **Access** line is one of:
 | \`resident\` | Anonymous reporter | Own reports, through a private link |
 | \`field_officer\` | Municipal staff assigned to a role (roads, electricity, ...) | Tickets routed to their role, in their municipality |
 | \`municipality_manager\` | Manages field officers and roles | Their municipality |
+| \`viewer\` | Municipal staff who only read (mayor, council member, auditor) | Every issue of their municipality, read-only |
 | \`master_admin\` | Platform owner | Every municipality |
 
 ## Messages are codes, not text

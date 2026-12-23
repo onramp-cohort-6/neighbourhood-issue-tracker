@@ -58,7 +58,8 @@ export class StaffAccountsService {
     municipalityId: string,
     body: CreateStaffBody,
   ): Promise<CreatedStaff> {
-    const fieldRoleId = body.role === 'municipality_manager' ? null : body.fieldRoleId;
+    // Only a field officer belongs to a team.
+    const fieldRoleId = body.role === 'field_officer' ? body.fieldRoleId : null;
     if (fieldRoleId && !(await this.rows.activeFieldRoleExists(db, fieldRoleId))) {
       throw fieldError('fieldRoleId', 'INVALID_VALUE', 'No such active field role');
     }
@@ -134,7 +135,7 @@ export class StaffAccountsService {
       });
     }
     let fieldRoleId = body.fieldRoleId === undefined ? row.fieldRoleId : body.fieldRoleId;
-    if (role === 'municipality_manager') fieldRoleId = null;
+    if (role !== 'field_officer') fieldRoleId = null;
     if (
       fieldRoleId &&
       fieldRoleId !== row.fieldRoleId &&

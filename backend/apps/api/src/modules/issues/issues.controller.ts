@@ -13,10 +13,12 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  MUNICIPAL_WRITE_ROLES,
   PHOTO_CONTENT_TYPES,
   REOPEN_WINDOW_DAYS,
   REPORT_PHOTO_MAX_BYTES,
   REPORT_PHOTO_MAX_COUNT,
+  TENANT_SCOPED_ROLES,
   assignBodySchema,
   changeStatusBodySchema,
   classifyBodySchema,
@@ -50,7 +52,9 @@ import {
 } from '../../common/upload/photo-upload.interceptor.js';
 import { IssuesService } from './issues.service.js';
 
-const MUNICIPAL_STAFF = ['field_officer', 'municipality_manager'] as const;
+const MUNICIPAL_STAFF = MUNICIPAL_WRITE_ROLES;
+/** Everyone who may read the municipality's issues: the staff who work on them, and viewers. */
+const MUNICIPAL_READERS = TENANT_SCOPED_ROLES;
 
 const SUMMARY_EXAMPLE = {
   id: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b',
@@ -98,7 +102,7 @@ const DETAIL_EXAMPLE = {
 };
 
 const VISIBILITY =
-  'Field officers see issues routed to their field role or assigned to them; managers see every issue of the municipality. An issue the caller may not see answers NOT_FOUND.';
+  'Field officers see issues routed to their field role or assigned to them; managers and viewers see every issue of the municipality. Viewers only read: every route that changes an issue answers FORBIDDEN to them. An issue the caller may not see answers NOT_FOUND.';
 
 @ApiTags('staff: issues')
 @Controller('staff')
@@ -111,7 +115,7 @@ export class IssuesController {
     description: `Issues of the caller's municipality, filtered and sorted. ${VISIBILITY}`,
     whenToUse: 'The main issue list of the staff dashboard, and its filters.',
     usedBy: ['staff-dashboard'],
-    access: MUNICIPAL_STAFF,
+    access: MUNICIPAL_READERS,
     query: issueListQuerySchema,
     response: {
       description: 'One page of issues.',
@@ -135,7 +139,7 @@ export class IssuesController {
     description: `Counts by status, category and severity, plus resolution speed. Covers what the caller can see: ${VISIBILITY}`,
     whenToUse: 'The cards and charts at the top of the staff dashboard.',
     usedBy: ['staff-dashboard'],
-    access: MUNICIPAL_STAFF,
+    access: MUNICIPAL_READERS,
     response: {
       description: 'The numbers.',
       schema: dashboardSummarySchema,
@@ -167,7 +171,7 @@ export class IssuesController {
       'Everything about an issue: description, photos (signed links), history, and which status buttons to show (`allowedTransitions`).',
     whenToUse: 'On the issue page. Reload it after a VERSION_CONFLICT.',
     usedBy: ['staff-dashboard'],
-    access: MUNICIPAL_STAFF,
+    access: MUNICIPAL_READERS,
     params: issueIdParamsSchema,
     response: { description: 'The issue.', schema: issueDetailSchema, example: DETAIL_EXAMPLE },
     errors: [{ code: 'NOT_FOUND', when: 'No such issue, or the caller may not see it.' }],

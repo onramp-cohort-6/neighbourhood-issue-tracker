@@ -93,6 +93,25 @@ describe('Staff accounts and passwords (e2e)', () => {
       .expect(200);
   });
 
+  it('invites a viewer without a team, and takes the team away from an officer made viewer', async () => {
+    const email = `viewer-${run}@e2e.test`;
+    const invited = await request(http)
+      .post('/v1/staff/members')
+      .set(manager)
+      .send({ email, displayName: 'Viewer', role: 'viewer', fieldRoleId: roadsRoleId })
+      .expect(201);
+    created.push(invited.body.member.id);
+    expect(invited.body.member).toMatchObject({ role: 'viewer', fieldRoleId: null });
+
+    const officer = await invite('officer-to-viewer');
+    const changed = await request(http)
+      .patch(`/v1/staff/members/${officer.member.id}`)
+      .set(manager)
+      .send({ role: 'viewer' })
+      .expect(200);
+    expect(changed.body).toMatchObject({ role: 'viewer', fieldRoleId: null });
+  });
+
   it('emails the setup link, and still invites when the email fails', async () => {
     const mailer = app.get(Mailer);
     const send = vi.spyOn(mailer, 'send');

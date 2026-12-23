@@ -37,7 +37,7 @@ describe('Staff issues (e2e)', () => {
     db = await app.get(TenantDbProvider).forMunicipality('mun_demo');
     const rows = await db.select({ id: fieldRole.id, name: fieldRole.nameEn }).from(fieldRole);
     roles = new Map(rows.map((row) => [row.name as string, row.id]));
-    for (const who of ['manager', 'roads', 'lighting', 'admin'] as const) {
+    for (const who of ['manager', 'viewer', 'roads', 'lighting', 'admin'] as const) {
       tokens[who] = (await signIn(app, SEEDED[who])).accessToken;
     }
   });
@@ -95,6 +95,55 @@ describe('Staff issues (e2e)', () => {
       .set(as('roads'))
       .expect(404);
     expect(hidden.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('lets a viewer read every issue and change nothing', async () => {
+    const roads = await newIssue();
+    const lighting = await newIssue('Street lighting');
+
+    const list = await request(http)
+      .get('/v1/staff/issues')
+      .query({ limit: 100 })
+      .set(as('viewer'))
+      .expect(200);
+    const ids = list.body.items.map((item: { id: string }) => item.id);
+    expect(ids).toEqual(expect.arrayContaining([roads, lighting]));
+
+    const detail = await request(http)
+      .get(`/v1/staff/issues/${roads}`)
+      .set(as('viewer'))
+      .expect(200);
+    // Nothing to offer: the dashboard hides every action button for a viewer.
+    expect(detail.body.allowedTransitions).toEqual([]);
+    await request(http).get('/v1/staff/dashboard/summary').set(as('viewer')).expect(200);
+    await request(http).get('/v1/staff/field-roles').set(as('viewer')).expect(200);
+
+    const version = detail.body.version;
+    const refused = [
+      request(http).post(`/v1/staff/issues/${roads}/status`).send({ to: 'acknowledged', version }),
+      request(http).post(`/v1/staff/issues/${roads}/resolve`).field('note', 'x'),
+      request(http)
+        .post(`/v1/staff/issues/${roads}/merge`)
+        .send({ intoIssueId: lighting, version }),
+      request(http)
+        .patch(`/v1/staff/issues/${roads}/assignment`)
+        .send({ fieldRoleId: roles.get('Street lighting'), version }),
+      request(http)
+        .patch(`/v1/staff/issues/${roads}/classification`)
+        .send({ severity: 'high', version }),
+      request(http).get('/v1/staff/members'),
+      request(http).post('/v1/staff/field-roles').send({}),
+    ];
+    for (const call of refused) {
+      const response = await call.set(as('viewer')).expect(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
+    }
+
+    const after = await request(http)
+      .get(`/v1/staff/issues/${roads}`)
+      .set(as('viewer'))
+      .expect(200);
+    expect(after.body).toMatchObject({ status: 'reported', version });
   });
 
   it('lets a manager see every issue, filtered', async () => {

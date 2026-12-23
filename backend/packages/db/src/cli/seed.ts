@@ -81,11 +81,12 @@ const FIELD_ROLES: {
 const STAFF: {
   email: string;
   displayName: string;
-  role: 'master_admin' | 'municipality_manager' | 'field_officer';
+  role: 'master_admin' | 'municipality_manager' | 'field_officer' | 'viewer';
   fieldRole?: string;
 }[] = [
   { email: 'admin@demo.test', displayName: 'Platform Admin', role: 'master_admin' },
   { email: 'manager@demo.test', displayName: 'Demo Manager', role: 'municipality_manager' },
+  { email: 'viewer@demo.test', displayName: 'Demo Viewer', role: 'viewer' },
   {
     email: 'roads@demo.test',
     displayName: 'Roads Officer',

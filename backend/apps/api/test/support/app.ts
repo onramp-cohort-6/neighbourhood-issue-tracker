@@ -20,6 +20,7 @@ export async function startApp(): Promise<INestApplication> {
 export const SEEDED = {
   admin: 'admin@demo.test',
   manager: 'manager@demo.test',
+  viewer: 'viewer@demo.test',
   roads: 'roads@demo.test',
   lighting: 'lighting@demo.test',
   sanitation: 'sanitation@demo.test',

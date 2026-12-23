@@ -63,7 +63,7 @@ export const createStaffBodySchema = z
     fieldRoleId: idSchema('fieldRole')
       .nullable()
       .default(null)
-      .describe('The team of a field officer. Leave out for managers.'),
+      .describe('The team of a field officer. Ignored for managers and viewers.'),
   })
   .strict();
 export type CreateStaffBody = z.output<typeof createStaffBodySchema>;
