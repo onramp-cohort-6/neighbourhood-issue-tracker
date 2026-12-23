@@ -18,6 +18,7 @@ import { OverviewModule } from './modules/overview/overview.module.js';
 import { TeamModule } from './modules/team/team.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
+import { SupportModule } from './modules/support/support.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 
 /**
@@ -45,6 +46,7 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
     TeamModule,
     IssuesModule,
     OverviewModule,
+    SupportModule,
     AdminModule,
   ],
   // Enforces the access every route declares in its ApiDoc.

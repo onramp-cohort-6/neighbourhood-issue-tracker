@@ -81,6 +81,14 @@ export const publicIssueSchema = mapIssueSchema.extend({
     .describe('Photos staff took of the fix, as links that expire after one hour.'),
 });
 export type PublicIssue = z.infer<typeof publicIssueSchema>;
+export const supportResponseSchema = z.object({
+  issueId: idSchema('issue'),
+  upvoteCount: z.number().int(),
+  added: z
+    .boolean()
+    .describe('False when this device had already supported (or reported) the issue.'),
+});
+export type SupportResponse = z.infer<typeof supportResponseSchema>;
 
 export const mapResponseSchema = z.object({
   items: z.array(mapIssueSchema).describe(`Newest first, at most ${MAP_MAX_ITEMS}.`),
