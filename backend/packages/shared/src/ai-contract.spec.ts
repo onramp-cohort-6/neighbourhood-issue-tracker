@@ -1,0 +1,179 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import {
+  AI_ENDPOINTS,
+  AI_OPTIONAL_ENDPOINTS,
+  analyzeReportRequestSchema,
+  analyzeReportResponseSchema,
+  matchDuplicateRequestSchema,
+  matchDuplicateResponseSchema,
+  matchFieldRoleRequestSchema,
+  matchFieldRoleResponseSchema,
+  suggestCategoryRequestSchema,
+  suggestCategoryResponseSchema,
+  summarizeDigestRequestSchema,
+  summarizeDigestResponseSchema,
+  translateRequestSchema,
+  translateResponseSchema,
+  verifyResolutionRequestSchema,
+  verifyResolutionResponseSchema,
+} from './ai-contract.js';
+
+/**
+ * The AI service publishes what it accepts and answers in `ai/openapi.json`, generated
+ * from its own schemas. These tests hold the backend's contract against that file, so
+ * the two sides cannot drift apart without a test saying so.
+ */
+const OPENAPI_PATH = fileURLToPath(new URL('../../../../ai/openapi.json', import.meta.url));
+
+type Json = Record<string, unknown>;
+
+const CONTRACT: Record<string, { request: z.ZodType; response: z.ZodType }> = {
+  [AI_ENDPOINTS.analyzeReport]: {
+    request: analyzeReportRequestSchema,
+    response: analyzeReportResponseSchema,
+  },
+  [AI_ENDPOINTS.matchFieldRole]: {
+    request: matchFieldRoleRequestSchema,
+    response: matchFieldRoleResponseSchema,
+  },
+  [AI_ENDPOINTS.translate]: { request: translateRequestSchema, response: translateResponseSchema },
+  [AI_OPTIONAL_ENDPOINTS.matchDuplicate]: {
+    request: matchDuplicateRequestSchema,
+    response: matchDuplicateResponseSchema,
+  },
+  [AI_OPTIONAL_ENDPOINTS.verifyResolution]: {
+    request: verifyResolutionRequestSchema,
+    response: verifyResolutionResponseSchema,
+  },
+  [AI_OPTIONAL_ENDPOINTS.suggestCategory]: {
+    request: suggestCategoryRequestSchema,
+    response: suggestCategoryResponseSchema,
+  },
+  [AI_OPTIONAL_ENDPOINTS.summarizeDigest]: {
+    request: summarizeDigestRequestSchema,
+    response: summarizeDigestResponseSchema,
+  },
+};
+
+/** Property names and required names of an OpenAPI schema, following `$ref` and `allOf`. */
+function shape(document: Json, schema: Json): { properties: string[]; required: string[] } {
+  if (typeof schema.$ref === 'string') {
+    const name = schema.$ref.split('/').at(-1) as string;
+    const schemas = (document.components as Json).schemas as Record<string, Json>;
+    return shape(document, schemas[name] as Json);
+  }
+  if (Array.isArray(schema.allOf)) {
+    const parts = (schema.allOf as Json[]).map((part) => shape(document, part));
+    return {
+      properties: parts.flatMap((part) => part.properties),
+      required: parts.flatMap((part) => part.required),
+    };
+  }
+  return {
+    properties: Object.keys((schema.properties as Json | undefined) ?? {}),
+    required: (schema.required as string[] | undefined) ?? [],
+  };
+}
+
+function body(document: Json, operation: Json, where: 'request' | 'response'): Json {
+  const holder =
+    where === 'request'
+      ? (operation.requestBody as Json)
+      : ((operation.responses as Json)['200'] as Json);
+  return ((holder.content as Json)['application/json'] as Json).schema as Json;
+}
+
+function ours(schema: z.ZodType, io: 'input' | 'output') {
+  const json = z.toJSONSchema(schema, { io, unrepresentable: 'any' }) as Json;
+  return {
+    properties: Object.keys((json.properties as Json | undefined) ?? {}),
+    required: (json.required as string[] | undefined) ?? [],
+  };
+}
+
+describe.skipIf(!existsSync(OPENAPI_PATH))('AI contract against ai/openapi.json', () => {
+  const document = existsSync(OPENAPI_PATH)
+    ? (JSON.parse(readFileSync(OPENAPI_PATH, 'utf8')) as Json)
+    : {};
+  const paths = (document.paths ?? {}) as Record<string, { post?: Json }>;
+
+  it.each(Object.keys(CONTRACT))('%s is offered by the service', (endpoint) => {
+    expect(paths[endpoint]?.post).toBeDefined();
+  });
+
+  it.each(Object.entries(CONTRACT))(
+    '%s: the backend sends every field the service requires, and none it does not know',
+    (endpoint, { request }) => {
+      const theirs = shape(document, body(document, paths[endpoint]?.post as Json, 'request'));
+      const sent = ours(request, 'output');
+      expect(sent.properties).toEqual(expect.arrayContaining(theirs.required));
+      expect(theirs.properties).toEqual(expect.arrayContaining(sent.properties));
+    },
+  );
+
+  it.each(Object.entries(CONTRACT))(
+    '%s: the service answers every field the backend requires',
+    (endpoint, { response }) => {
+      const theirs = shape(document, body(document, paths[endpoint]?.post as Json, 'response'));
+      const read = ours(response, 'input');
+      expect(theirs.properties).toEqual(expect.arrayContaining(read.required));
+    },
+  );
+
+  it('reads every optional field the service adds to an analysis', () => {
+    const theirs = shape(
+      document,
+      body(document, paths[AI_ENDPOINTS.analyzeReport]?.post as Json, 'response'),
+    );
+    const read = ours(analyzeReportResponseSchema, 'input');
+    expect(read.properties).toEqual(expect.arrayContaining(theirs.properties));
+  });
+});
+
+describe('optional analysis fields', () => {
+  const answer = {
+    valid: true,
+    category: 'pothole',
+    severity: 'high',
+    title: { en: 'Pothole' },
+    description: null,
+    confidence: 0.9,
+  };
+
+  it('keeps the answer when an optional field is malformed', () => {
+    const parsed = analyzeReportResponseSchema.parse({
+      ...answer,
+      hazards: ['not_a_hazard'],
+      sceneDescription: 42,
+      meta: { model: 'm' },
+    });
+    expect(parsed).toMatchObject(answer);
+    expect(parsed.hazards).toBeUndefined();
+    expect(parsed.sceneDescription).toBeUndefined();
+    expect(parsed.meta).toBeUndefined();
+  });
+
+  it('reads the optional fields when they are well formed', () => {
+    const parsed = analyzeReportResponseSchema.parse({
+      ...answer,
+      hazards: ['traffic_hazard'],
+      instructionsInInput: true,
+    });
+    expect(parsed.hazards).toEqual(['traffic_hazard']);
+    expect(parsed.instructionsInInput).toBe(true);
+  });
+
+  it('names a candidate exactly when a duplicate verdict is not "different"', () => {
+    const base = { confidence: 0.8 };
+    expect(
+      matchDuplicateResponseSchema.safeParse({ ...base, verdict: 'same', issueId: null }).success,
+    ).toBe(false);
+    expect(
+      matchDuplicateResponseSchema.safeParse({ ...base, verdict: 'different', issueId: null })
+        .success,
+    ).toBe(true);
+  });
+});

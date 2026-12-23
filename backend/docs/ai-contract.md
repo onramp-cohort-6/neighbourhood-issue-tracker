@@ -70,6 +70,18 @@ Response:
   you can; the backend fills the rest through `/translate`.
 - `confidence` is 0 to 1. It is kept in the issue history, for staff and for tuning the model.
 
+Optional fields. Send any of them, or none. One that is malformed is dropped on its own;
+it never costs the rest of the answer.
+
+| Field                 | What it is                                                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hazards`             | What makes it dangerous, as codes: `traffic_hazard`, `pedestrian_hazard`, `electrical`, `flooding`, `fire_risk`, `health_sanitation`, `structural`, `blocked_access`. |
+| `detectedLocale`      | The language the resident really wrote in (`en`, `ar`, `fr`), when it is not the `locale` sent.                                                                       |
+| `sceneDescription`    | What the photos show, in one or two sentences (600 characters at most). The backend sends it back in `/match-duplicate`.                                              |
+| `instructionsInInput` | `true` when the report tries to give the model orders. Staff then review the issue.                                                                                   |
+| `embedding`           | `{ "model", "dimensions", "vector" }`: the issue as a vector. Read and checked, not stored yet.                                                                       |
+| `meta`                | `{ "model", "promptVersion", "latencyMs" }`: what produced the analysis. Kept in the issue's history.                                                                 |
+
 ## `POST /match-field-role`
 
 Which team should handle this issue? Called after `/analyze-report`, only when the
@@ -113,6 +125,102 @@ Response: `{ "translations": { "ar": "حفرة كبيرة", "fr": "Grand nid-de-
 - Translated languages are marked as machine-written; an admin can correct them, and a
   corrected language is never translated over again.
 
+## Optional endpoints
+
+A service may leave any of these out. Answer `404` for one you do not offer: the backend
+then does without it, and does not count that as a failure. They take the same headers
+as the three above.
+
+| Endpoint             | Without it, the backend                                          |
+| -------------------- | ---------------------------------------------------------------- |
+| `/match-duplicate`   | Matches duplicates by distance and category alone.               |
+| `/verify-resolution` | Records no opinion on the photos of a fix.                       |
+| `/suggest-category`  | Suggests a category from keywords.                               |
+| `/summarize-digest`  | Sends the weekly digest as figures, without the written summary. |
+
+### `POST /match-duplicate`
+
+Is this new report an issue that is already open? The backend finds the candidates: open
+issues of the same municipality close to the report. The service says which one, if any,
+shows the same physical problem.
+
+Request:
+
+```json
+{
+  "report": {
+    "category": "pothole",
+    "title": { "en": "Large pothole near the school" },
+    "sceneDescription": "A deep pothole in the right lane, in front of a school gate.",
+    "photoUrls": ["https://api.example.org/v1/media/reports/2026/12/abc.jpg?exp=...&sig=..."]
+  },
+  "candidates": [
+    {
+      "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b",
+      "category": "pothole",
+      "title": { "en": "Pothole by the school gate" },
+      "photoUrls": ["https://api.example.org/v1/media/reports/2026/12/def.jpg?exp=...&sig=..."],
+      "distanceMeters": 12.5,
+      "ageHours": 30,
+      "similarity": null
+    }
+  ]
+}
+```
+
+- Three photo links at most per report and per candidate, twenty candidates at most.
+- `similarity` is null for now: the backend does not store embeddings yet.
+
+Response: `{ "verdict": "same", "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b", "confidence": 0.93 }`
+
+- `verdict` is `same`, `unsure` or `different`. `issueId` is null exactly when the
+  verdict is `different`. An ID that was not among the candidates is ignored.
+- Only `same`, above the confidence the backend sets, adds the report to the issue as a
+  +1. `unsure` is shown to staff as a suggestion; a person decides.
+
+### `POST /verify-resolution`
+
+Do the photos taken after the work show the reported problem fixed? An opinion for a
+manager to read: it never changes an issue.
+
+Request: `{ "category": "pothole", "title": { "en": "..." }, "beforePhotoUrls": ["..."], "afterPhotoUrls": ["..."] }`
+
+Response: `{ "verdict": "resolved", "confidence": 0.88 }`
+
+`verdict` is one of `resolved`, `partly_resolved`, `not_resolved`, `different_place`,
+`cannot_tell`. `cannot_tell` never means "probably fine".
+
+### `POST /suggest-category`
+
+Which category is the resident describing, from the text alone, while the report form is
+still open? A suggestion only: the category of the issue still comes from
+`/analyze-report`, which sees the photos.
+
+Request: `{ "description": "في حفرة كبيرة بالطريق", "locale": "ar" }`
+
+Response: `{ "category": "pothole", "confidence": 0.8 }`, or `"category": null` when the
+text does not say enough.
+
+### `POST /summarize-digest`
+
+A municipality's week, in words. The backend computes every figure and sends it; the
+service only writes the sentences, and must not state a number it was not given.
+
+Request: `municipalityId`, `period` (`from` and `to`, both included), `totals`
+(`reported`, `resolved`, `open`, `overdue`), `previous` (or null), `medianHoursToResolve`
+(or null), `byCategory`, `overdueIssues` (20 at most) and `hotspots` (10 at most). The
+exact shape is `summarizeDigestRequestSchema`.
+
+Response: `headline`, `summary` and up to five `highlights`, each a text and the
+`refCodes` it speaks of. Every text is an object of language code to text.
+
+## Keeping the two sides in step
+
+`packages/shared/src/ai-contract.spec.ts` holds these schemas against `ai/openapi.json`,
+the file the AI service generates from its own schemas. The test fails when an endpoint
+is missing on either side, when the backend sends a field the service does not know, or
+when the service stops answering a field the backend requires.
+
 ## Testing your service against the backend
 
 1. Run the service from `ai/` (see `ai/.env.example`): `pnpm dev`, which listens on
@@ -126,4 +234,5 @@ Response: `{ "translations": { "ar": "حفرة كبيرة", "fr": "Grand nid-de-
 
 In production both run from `docker-compose.prod.yml`; see `docs/deployment.md`.
 
-The contract version goes up only when a change would break an existing service.
+The contract version goes up only when a change would break an existing service. It is
+still 1: every field and endpoint added since the first version is optional.
