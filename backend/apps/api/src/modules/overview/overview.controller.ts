@@ -1,13 +1,16 @@
-import { Controller, Get, Header, Inject, Query } from '@nestjs/common';
+import { Controller, Get, Header, Inject, Param, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
   MAP_MAX_ITEMS,
+  issueIdParamsSchema,
   mapQuerySchema,
   mapResponseSchema,
   platformOverviewSchema,
+  publicIssueSchema,
   type MapIssue,
   type MapQuery,
   type PlatformOverview,
+  type PublicIssue,
 } from '@nit/shared';
 import { ApiDoc } from '../../common/docs/api-doc.decorator.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -62,6 +65,59 @@ export class OverviewController {
     @Query(new ZodValidationPipe(mapQuerySchema)) query: MapQuery,
   ): Promise<{ items: MapIssue[]; truncated: boolean }> {
     return this.overviewService.map(query);
+  }
+
+  @Get('issues/:issueId')
+  @ApiTags('map')
+  @Header('Cache-Control', 'public, max-age=30')
+  @ApiDoc({
+    summary: 'One public issue',
+    description:
+      'What the map shows for one issue, plus every status it reached and the photos staff took of the fix. Rejected and duplicate issues are not public.',
+    whenToUse:
+      'When someone taps an issue on the map, or opens a shared link to it. A resident following their own report uses `GET /v1/reports/mine`.',
+    usedBy: ['resident-app', 'staff-dashboard'],
+    access: 'public',
+    params: issueIdParamsSchema,
+    response: {
+      description: 'The issue.',
+      schema: publicIssueSchema,
+      example: {
+        id: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b',
+        municipalityId: 'mun_demo',
+        refCode: '7K3Q-9XPA',
+        status: 'resolved',
+        category: 'streetlight',
+        severity: 'medium',
+        title: { en: 'Streetlight out', ar: 'عمود إنارة معطل' },
+        location: { lat: 33.981, lng: 35.632 },
+        upvoteCount: 2,
+        reportedAt: '2026-12-10T08:15:00.000Z',
+        resolvedAt: '2026-12-12T14:00:00.000Z',
+        timeline: [
+          { status: 'reported', at: '2026-12-10T08:15:00.000Z' },
+          { status: 'acknowledged', at: '2026-12-11T09:00:00.000Z' },
+          { status: 'resolved', at: '2026-12-12T14:00:00.000Z' },
+        ],
+        resolutionPhotos: [
+          {
+            url: '/v1/media/resolutions/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8d.jpg?exp=1765530000&sig=...',
+            contentType: 'image/jpeg',
+          },
+        ],
+      },
+    },
+    errors: [{ code: 'NOT_FOUND', when: 'No such issue, or it was rejected or is a duplicate.' }],
+    notes: [
+      INDEX_NOTE,
+      'Cached by browsers and proxies for 30 seconds.',
+      'No resident data is shown: no description, report photos or device. Staff names and notes are not shown either.',
+    ],
+  })
+  publicIssue(
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+  ): Promise<PublicIssue> {
+    return this.overviewService.publicIssue(params.issueId);
   }
 
   @Get('admin/overview')

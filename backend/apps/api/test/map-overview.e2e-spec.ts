@@ -123,6 +123,52 @@ describe('Public map and admin overview (e2e)', () => {
     expect(await idsIn({ bbox })).not.toContain(id);
   });
 
+  it('shows one public issue with its status timeline, never resident text', async () => {
+    const id = await newIssue();
+    await request(http).get(`/v1/issues/${id}`).expect(404); // not in the index yet
+    await sync();
+
+    const manager = (await signIn(app, SEEDED.manager)).accessToken;
+    await request(http)
+      .post(`/v1/staff/issues/${id}/status`)
+      .set('Authorization', `Bearer ${manager}`)
+      .send({ to: 'acknowledged', version: 1, note: 'Internal staff note' })
+      .expect(200);
+    await sync();
+
+    const response = await request(http).get(`/v1/issues/${id}`).expect(200);
+    expect(response.headers['cache-control']).toBe('public, max-age=30');
+    expect(response.body).toMatchObject({
+      id,
+      status: 'acknowledged',
+      title: { en: 'Map test light' },
+      resolvedAt: null,
+      resolutionPhotos: [],
+    });
+    expect(response.body.timeline.map((t: { status: string }) => t.status)).toEqual([
+      'reported',
+      'acknowledged',
+    ]);
+    const body = JSON.stringify(response.body);
+    expect(body).not.toContain('Private words');
+    expect(body).not.toContain('Internal staff note');
+  });
+
+  it('answers NOT_FOUND for a rejected issue and a malformed ID', async () => {
+    const id = await newIssue();
+    const manager = (await signIn(app, SEEDED.manager)).accessToken;
+    await request(http)
+      .post(`/v1/staff/issues/${id}/status`)
+      .set('Authorization', `Bearer ${manager}`)
+      .send({ to: 'rejected', version: 1 })
+      .expect(200);
+    await sync();
+    const rejected = await request(http).get(`/v1/issues/${id}`).expect(404);
+    expect(rejected.body.error.code).toBe('NOT_FOUND');
+    const bad = await request(http).get('/v1/issues/not-an-id').expect(400);
+    expect(bad.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
   it('refuses a malformed box or a non-public status with codes', async () => {
     const bad = await request(http)
       .get('/v1/map/issues')
