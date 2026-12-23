@@ -91,6 +91,9 @@ services:
       - '${API_PUBLISH_PORT:-3000}:3000'
     environment:
       API_PORT: '3000'
+      # Only for category suggestions while a resident types. The API answers from
+      # keywords when the AI service is down.
+      CIVIC_AI_URL: http://ai:8000
     healthcheck:
       test:
         [

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
+import { ISSUE_CATEGORIES } from './issue.js';
 import { ISSUE_STATUSES } from './issue-status.js';
-import { SUPPORTED_LOCALES } from './locale.js';
+import { CORE_LOCALES, SUPPORTED_LOCALES } from './locale.js';
 import { municipalitySummarySchema, type MunicipalitySummary } from './municipality.js';
 import { pageQueryShape } from './pagination.js';
 
@@ -76,3 +77,33 @@ export const myReportSchema = z.object({
 export type MyReport = z.infer<typeof myReportSchema>;
 
 export const myReportsQuerySchema = z.object(pageQueryShape).strict();
+
+/** Suggestions a device may ask for in a minute: enough for typing, too few to mine the AI. */
+export const CATEGORY_SUGGESTIONS_PER_MINUTE = 20;
+/** Below this, a suggestion is not worth showing; the form should suggest nothing. */
+export const CATEGORY_SUGGESTION_MIN_CONFIDENCE = 0.5;
+
+export const categorySuggestionBodySchema = z
+  .object({
+    description: z
+      .string()
+      .trim()
+      .min(3)
+      .max(REPORT_DESCRIPTION_MAX_LENGTH)
+      .meta({ description: 'What the resident has typed so far, in any language.' }),
+    locale: z
+      .enum(CORE_LOCALES)
+      .default('ar')
+      .meta({ description: "The app's language. The text may be in another one." }),
+  })
+  .strict();
+export type CategorySuggestionBody = z.output<typeof categorySuggestionBodySchema>;
+
+export const categorySuggestionSchema = z.object({
+  category: z
+    .enum(ISSUE_CATEGORIES)
+    .nullable()
+    .describe('The category to preselect, or null: the text does not say enough.'),
+  confidence: z.number().min(0).max(1).describe('How sure the suggestion is, 0 to 1.'),
+});
+export type CategorySuggestion = z.infer<typeof categorySuggestionSchema>;

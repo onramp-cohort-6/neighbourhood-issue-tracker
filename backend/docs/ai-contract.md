@@ -201,6 +201,10 @@ Request: `{ "description": "في حفرة كبيرة بالطريق", "locale": 
 Response: `{ "category": "pothole", "confidence": 0.8 }`, or `"category": null` when the
 text does not say enough.
 
+Called by the API, not the worker, behind `POST /v1/reports/category-suggestion`: a
+resident is typing, so the API waits 2.5 seconds at most and then answers from keywords.
+One device may ask 20 times a minute.
+
 ### `POST /summarize-digest`
 
 A municipality's week, in words. The backend computes every figure and sends it; the
