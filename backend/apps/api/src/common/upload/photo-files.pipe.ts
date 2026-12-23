@@ -1,6 +1,7 @@
 import type { PipeTransform } from '@nestjs/common';
 import { PHOTO_CONTENT_TYPES, REPORT_PHOTO_MAX_COUNT, type PhotoContentType } from '@nit/shared';
 import { detectImageType } from '../../infra/storage/image-type.js';
+import { stripMetadata } from '../../infra/storage/strip-metadata.js';
 import { AppError } from '../errors/app-error.js';
 import { PHOTOS_FIELD } from './photo-upload.interceptor.js';
 
@@ -12,6 +13,7 @@ export interface ValidatedPhoto {
 /**
  * Checks uploaded photos: how many, and that each really is a JPEG, PNG or WebP by its
  * content. The type comes from the bytes, never from the file name or the client.
+ * What it returns has no metadata left: no GPS position, device or owner (stripMetadata).
  *
  *   @UploadedFiles(new PhotoFilesPipe({ min: 1 })) photos: ValidatedPhoto[]
  */
@@ -45,7 +47,7 @@ export class PhotoFilesPipe implements PipeTransform<unknown, ValidatedPhoto[]> 
           accepted: [...PHOTO_CONTENT_TYPES],
         });
       }
-      return { bytes: file.buffer, contentType };
+      return { bytes: stripMetadata(file.buffer, contentType), contentType };
     });
   }
 }
