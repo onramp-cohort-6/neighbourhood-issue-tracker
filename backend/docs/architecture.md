@@ -403,6 +403,15 @@ that cannot reach storage reports itself as not ready (503) and gets no traffic.
 `cleanup` job deletes photos older than 24 hours that no report or issue points to, left behind
 when a save failed; if any municipality database cannot be read, it deletes nothing.
 
+## Photo privacy
+
+A phone writes into every photo where and when it was taken and on which device. Residents
+report anonymously and their photos show on the public map, so every upload passes through
+`stripMetadata` (apps/api, infra/storage) before it is stored: EXIF, XMP, IPTC, comments and
+anything appended after the image are removed, from JPEG, PNG and WebP. The pixels, the
+colour profile and a JPEG's orientation are kept, and nothing is recompressed. The report's
+position comes from the map pin, never from the photo.
+
 ## Moving an issue to another municipality
 
 A report can reach the wrong municipality (boundaries overlap, or the pin was a street

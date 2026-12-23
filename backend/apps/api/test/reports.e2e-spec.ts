@@ -220,6 +220,24 @@ describe('Report intake (e2e)', () => {
     expect(first.body.items[0]).toMatchObject({ status: 'received', issueStatus: null });
   });
 
+  it('stores a photo without the position and device its camera wrote in it', async () => {
+    const exif = Buffer.from('Exif\0\0MM\0*\0\0\0\x08\0\0GPS 33.8938N 35.5018E', 'latin1');
+    const withPosition = Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x00, exif.length + 2]),
+      exif,
+      Buffer.from([0xff, 0xdb, 0x00, 0x03, 0x01, 0xff, 0xda, 0x00, 0x02, 0x11, 0xff, 0xd9]),
+    ]);
+
+    const created = await send(await newDevice(), INSIDE, [withPosition]).expect(202);
+    const [stored] = await mainDb.select().from(report).where(eq(report.id, created.body.reportId));
+    const photo = stored!.photos[0]!;
+    const served = await request(http).get(app.get(MediaUrlSigner).url(photo.path)).expect(200);
+
+    expect(served.body.toString('latin1')).not.toContain('GPS');
+    expect(served.body.length).toBe(withPosition.length - exif.length - 4);
+    expect(photo.bytes).toBe(served.body.length);
+  });
+
   it('serves a photo only through a valid, unexpired signed link', async () => {
     const created = await send(await newDevice(), INSIDE, [JPEG]).expect(202);
     const [stored] = await mainDb.select().from(report).where(eq(report.id, created.body.reportId));
