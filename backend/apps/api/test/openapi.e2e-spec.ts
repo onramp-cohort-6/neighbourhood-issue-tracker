@@ -64,6 +64,7 @@ describe('OpenAPI documentation (e2e)', () => {
       'PATCH /v1/admin/municipalities/{municipalityId}',
       'PATCH /v1/staff/field-roles/{fieldRoleId}',
       'PATCH /v1/staff/issues/{issueId}/assignment',
+      'PATCH /v1/staff/issues/{issueId}/classification',
       'PATCH /v1/staff/members/{accountId}',
       'POST /v1/admin/accounts/{accountId}/setup-link',
       'POST /v1/admin/municipalities',

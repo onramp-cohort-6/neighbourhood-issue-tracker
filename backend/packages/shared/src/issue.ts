@@ -201,6 +201,19 @@ export const assignBodySchema = z
   });
 export type AssignBody = z.infer<typeof assignBodySchema>;
 
+export const classifyBodySchema = z
+  .object({
+    category: z.enum(ISSUE_CATEGORIES).optional().describe('The right category.'),
+    severity: z.enum(ISSUE_SEVERITIES).optional().describe('The right severity.'),
+    version: z.number().int().min(1).describe('The `version` you last read.'),
+  })
+  .strict()
+  .refine((body) => body.category !== undefined || body.severity !== undefined, {
+    message: 'Send category, severity or both',
+    params: { code: 'REQUIRED' },
+  });
+export type ClassifyBody = z.infer<typeof classifyBodySchema>;
+
 /**
  * Who may move an issue where. The status machine says which moves exist; this says
  * which of them each role may make. Rejecting a report or closing it as a duplicate
