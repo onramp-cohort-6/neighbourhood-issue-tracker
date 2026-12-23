@@ -2,13 +2,18 @@ import { Controller, Get, Header, Inject, Param, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
   MAP_MAX_ITEMS,
+  DUPLICATE_RADIUS_METERS,
   issueIdParamsSchema,
   mapQuerySchema,
+  nearbyQuerySchema,
+  nearbyResponseSchema,
   mapResponseSchema,
   platformOverviewSchema,
   publicIssueSchema,
   type MapIssue,
   type MapQuery,
+  type NearbyIssue,
+  type NearbyQuery,
   type PlatformOverview,
   type PublicIssue,
 } from '@nit/shared';
@@ -118,6 +123,48 @@ export class OverviewController {
     @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
   ): Promise<PublicIssue> {
     return this.overviewService.publicIssue(params.issueId);
+  }
+
+  @Get('map/nearby')
+  @ApiTags('map')
+  @ApiDoc({
+    summary: 'Open issues near a point',
+    description: `Open public issues within ${DUPLICATE_RADIUS_METERS} m of a point, nearest first, optionally of one category. Read from the issue index.`,
+    whenToUse:
+      'In the resident app, after the location (and category, if chosen) is known and before the report is sent: if the problem is already there, offer "+1" (`POST /v1/issues/{issueId}/support`) instead of a new report.',
+    usedBy: ['resident-app'],
+    access: 'public',
+    query: nearbyQuerySchema,
+    response: {
+      description: 'The issues, nearest first.',
+      schema: nearbyResponseSchema,
+      example: {
+        items: [
+          {
+            id: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b',
+            municipalityId: 'mun_demo',
+            refCode: '7K3Q-9XPA',
+            status: 'acknowledged',
+            category: 'pothole',
+            severity: 'high',
+            title: { en: 'Deep pothole on the main road' },
+            location: { lat: 33.981, lng: 35.632 },
+            upvoteCount: 4,
+            reportedAt: '2026-12-10T08:15:00.000Z',
+            distanceMeters: 38,
+          },
+        ],
+      },
+    },
+    notes: [
+      INDEX_NOTE,
+      'Sending a report anyway is fine: the worker also merges a report into an open issue of the same category within this radius.',
+    ],
+  })
+  nearby(
+    @Query(new ZodValidationPipe(nearbyQuerySchema)) query: NearbyQuery,
+  ): Promise<{ items: NearbyIssue[] }> {
+    return this.overviewService.nearby(query);
   }
 
   @Get('admin/overview')

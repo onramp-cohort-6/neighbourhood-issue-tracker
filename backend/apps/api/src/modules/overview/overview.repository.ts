@@ -4,6 +4,7 @@ import {
   asc,
   desc,
   eq,
+  geoPoint,
   inArray,
   isNotNull,
   latLngOf,
@@ -13,7 +14,14 @@ import {
   type MainDb,
   type MunicipalityDb,
 } from '@nit/db';
-import { ISSUE_STATUSES, PUBLIC_STATUSES, isOpen, type MapQuery } from '@nit/shared';
+import {
+  DUPLICATE_RADIUS_METERS,
+  ISSUE_STATUSES,
+  PUBLIC_STATUSES,
+  isOpen,
+  type MapQuery,
+  type NearbyQuery,
+} from '@nit/shared';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { issueIndex, municipality } = mainSchema;
@@ -35,6 +43,7 @@ const PUBLIC_COLUMNS = {
   reportedAt: issueIndex.reportedAt,
 };
 const OPEN = ISSUE_STATUSES.filter(isOpen);
+const PUBLIC_OPEN = PUBLIC_STATUSES.filter(isOpen);
 
 /**
  * Platform-wide reads. All of them hit the issue index in the main database, never a
@@ -89,6 +98,42 @@ export class OverviewRepository {
       .from(issueMedia)
       .where(and(eq(issueMedia.issueId, issueId), eq(issueMedia.kind, 'resolution')))
       .orderBy(asc(issueMedia.createdAt), asc(issueMedia.id));
+  }
+
+  /**
+   * Open public issues within the duplicate radius of a point, nearest first: what a
+   * resident is about to report may already be there. Uses the partial GIST index.
+   */
+  async nearby(query: NearbyQuery, limit: number) {
+    const point = geoPoint(query);
+    return this.db
+      .select({
+        id: issueIndex.issueId,
+        municipalityId: issueIndex.municipalityId,
+        refCode: issueIndex.refCode,
+        status: issueIndex.status,
+        category: issueIndex.category,
+        severity: issueIndex.severity,
+        titleEn: issueIndex.titleEn,
+        titleAr: issueIndex.titleAr,
+        titleFr: issueIndex.titleFr,
+        titleI18n: issueIndex.titleI18n,
+        ...latLngOf(issueIndex.location),
+        upvoteCount: issueIndex.upvoteCount,
+        reportedAt: issueIndex.reportedAt,
+        distanceMeters: sql<number>`round(ST_Distance(${issueIndex.location}, ${point}))::int`,
+      })
+      .from(issueIndex)
+      .where(
+        and(
+          inArray(issueIndex.status, [...PUBLIC_STATUSES]),
+          inArray(issueIndex.status, PUBLIC_OPEN),
+          query.category ? eq(issueIndex.category, query.category) : undefined,
+          sql`ST_DWithin(${issueIndex.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
+        ),
+      )
+      .orderBy(sql`${issueIndex.location} <-> ${point}`)
+      .limit(limit);
   }
 
   /** Per active municipality: open, needing review, resolved lately, oldest open. */
