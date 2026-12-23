@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
 import { SEEDED, signIn, startApp } from './support/app.js';
 
-const { issue, outbox } = municipalitySchema;
+const { issue, issueEvent, outbox } = municipalitySchema;
 const { issueIndex } = mainSchema;
 const MUNICIPALITY = 'mun_demo';
 
@@ -167,6 +167,63 @@ describe('Public map and admin overview (e2e)', () => {
     expect(rejected.body.error.code).toBe('NOT_FOUND');
     const bad = await request(http).get('/v1/issues/not-an-id').expect(400);
     expect(bad.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it("counts each device's support once, even when it taps twice at once", async () => {
+    const id = await newIssue();
+    await sync();
+    const device = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
+    const support = (who: string) =>
+      request(http).post(`/v1/issues/${id}/support`).set('X-Device-Id', who);
+
+    await request(http).post(`/v1/issues/${id}/support`).expect(401);
+    const [first, second] = await Promise.all([support(device), support(device)]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect([first.body.added, second.body.added].sort()).toEqual([false, true]);
+    expect(second.body.upvoteCount).toBe(1);
+
+    const other = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
+    const third = await support(other).expect(200);
+    expect(third.body).toEqual({ issueId: id, upvoteCount: 2, added: true });
+
+    // The municipality database never holds the device.
+    const stored = await db
+      .select()
+      .from(issueEvent)
+      .where(inArray(issueEvent.issueId, [id]));
+    expect(JSON.stringify(stored)).not.toContain(device.slice('dev_'.length, device.indexOf('.')));
+
+    await sync();
+    const map = await request(http).get('/v1/map/issues').query({ bbox }).expect(200);
+    expect(map.body.items.find((item: { id: string }) => item.id === id)?.upvoteCount).toBe(2);
+  });
+
+  it('refuses support for a closed or unknown issue, with codes', async () => {
+    const device = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
+    const unknown = await request(http)
+      .post(`/v1/issues/${newId('issue')}/support`)
+      .set('X-Device-Id', device)
+      .expect(404);
+    expect(unknown.body.error.code).toBe('NOT_FOUND');
+
+    const id = await newIssue();
+    await db
+      .update(issue)
+      .set({ status: 'resolved' })
+      .where(inArray(issue.id, [id]));
+    await mainDb
+      .update(issueIndex)
+      .set({ status: 'resolved' })
+      .where(inArray(issueIndex.issueId, [id]));
+    await sync();
+    const closed = await request(http)
+      .post(`/v1/issues/${id}/support`)
+      .set('X-Device-Id', device)
+      .expect(422);
+    expect(closed.body.error).toMatchObject({
+      code: 'INVALID_TRANSITION',
+      details: { reason: 'ISSUE_CLOSED' },
+    });
   });
 
   it('refuses a malformed box or a non-public status with codes', async () => {

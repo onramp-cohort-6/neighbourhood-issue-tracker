@@ -9,6 +9,7 @@ import {
   type LocalizedText,
   type PhotoContentType,
   DAY_MS,
+  isOpen,
 } from '@nit/shared';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { MunicipalityDb } from '../client.js';
@@ -254,6 +255,55 @@ export async function addReportToIssue(
     { type: 'upvoted', actorType: 'resident', data: { reportId: input.reportId } },
   ]);
   return { added: true };
+}
+
+/**
+ * A resident supports (+1) an open issue from the app. One support per supporter and
+ * issue: the supporter's earlier `upvoted` entry is looked up under a lock on the pair,
+ * so two taps at once still count once. `supporter` is an opaque key the API derives
+ * from the device and the issue: the device itself never reaches a municipality.
+ */
+export async function addSupportToIssue(
+  tx: MunicipalityTx,
+  input: { issueId: string; supporter: string; alreadyCounted?: boolean },
+): Promise<{ result: 'added' | 'already' | 'closed' | 'missing'; upvoteCount: number }> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${input.issueId}), hashtext(${input.supporter}))`,
+  );
+  const [current] = await tx
+    .select({ status: issue.status, upvoteCount: issue.upvoteCount })
+    .from(issue)
+    .where(eq(issue.id, input.issueId))
+    .for('update');
+  if (!current) return { result: 'missing', upvoteCount: 0 };
+  if (!isOpen(current.status)) return { result: 'closed', upvoteCount: current.upvoteCount };
+  if (input.alreadyCounted) return { result: 'already', upvoteCount: current.upvoteCount };
+
+  const [earlier] = await tx
+    .select({ id: issueEvent.id })
+    .from(issueEvent)
+    .where(
+      and(
+        eq(issueEvent.issueId, input.issueId),
+        eq(issueEvent.type, 'upvoted'),
+        sql`${issueEvent.data}->>'supporter' = ${input.supporter}`,
+      ),
+    )
+    .limit(1);
+  if (earlier) return { result: 'already', upvoteCount: current.upvoteCount };
+
+  await tx
+    .update(issue)
+    .set({
+      upvoteCount: sql`${issue.upvoteCount} + 1`,
+      version: sql`${issue.version} + 1`,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(issue.id, input.issueId));
+  await recordIssueChange(tx, input.issueId, [
+    { type: 'upvoted', actorType: 'resident', data: { supporter: input.supporter } },
+  ]);
+  return { result: 'added', upvoteCount: current.upvoteCount + 1 };
 }
 
 /**
