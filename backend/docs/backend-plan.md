@@ -132,17 +132,50 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
 - Uploads still go through the API (no presigned uploads), so photos are checked by content
   before they are stored.
 
+## Done — phase 2: hardening and staff tools
+
+Merged as small pull requests, each one feature:
+
+- Security, reliability and clean-code fixes from a full review of the backend.
+- Production images, the setup step and `docs/deployment.md`.
+- Staff correct the category and severity the AI chose.
+- Staff merge duplicate issues; residents support (+1) an issue; a public page per issue.
+- `GET /v1/map/nearby`: open issues around a point, before a report is sent.
+
+## Done — phase 3: the AI service connected
+
+| Branch                          | Delivers                                                                      | State                         |
+| ------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
+| `backend/viewer-role`           | A read-only staff role, `viewer`                                              | Merged                        |
+| `backend/issue-priority`        | Priority score 0 to 100 per issue, `sort=priority`, the reasons on the detail | Merged                        |
+| `backend/transfer-issue`        | A manager hands an issue to another municipality                              | Merged                        |
+| `backend/ai-contract-additions` | The contract gains the four optional endpoints and the extra analysis fields  | Open: needs Maroun's review   |
+| `backend/analysis-extras`       | Hazards, the detected language and prompt-injection flags reach the issue     | Open: stacked on the contract |
+| `backend/suggest-category`      | `POST /v1/reports/category-suggestion` while the resident types               | Open: stacked on the contract |
+| `backend/duplicate-by-meaning`  | The AI decides whether a report is an issue already open nearby               | Open: stacked on the contract |
+| `backend/verify-resolution`     | The AI's opinion on the photos of a fix, for the manager                      | Open: stacked on the contract |
+
+The open ones merge in this order once the contract pull request is approved: contract,
+analysis extras, duplicates, resolution check; the category suggestion any time after the
+contract. Each is retargeted to `main` before it merges.
+
+Every AI feature is optional by design: with no AI service, or with a feature switched off
+there, the backend answers from its fixed rules and nothing fails.
+
 ## Next, in order
 
 Each line is one branch and one pull request.
 
-| #   | Branch                         | Delivers                                                                  | Needs from                     |
-| --- | ------------------------------ | ------------------------------------------------------------------------- | ------------------------------ |
-| 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens                                      | Abdelhafiz: screens            |
-| 2   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality | Team: email provider           |
-| 3   | `backend/duplicate-embeddings` | Duplicate detection by meaning (pgvector) on top of distance and category | Maroun: embeddings, decision 6 |
-| 4   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                        | Team: decision 4               |
-| 5   | `backend/media-processing`     | Resize photos, strip EXIF (location data), thumbnails                     |                                |
+| #   | Branch                         | Delivers                                                                                                 | Needs from           |
+| --- | ------------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------- |
+| 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens; a typed API client generated from Swagger                          | Abdelhafiz: screens  |
+| 2   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
+| 3   | `backend/media-processing`     | Resize photos, strip EXIF (location data), thumbnails                                                    |                      |
+| 4   | `backend/audit-log`            | Who changed what and when, across issues, team and accounts, for the manager                             |                      |
+| 5   | `backend/observability`        | A request ID on every log line; counts of requests, errors and queue backlog                             |                      |
+| 6   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                                                       | Team: decision 4     |
+| 7   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
+| 8   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
 
 The endpoints were built ahead of the final frontend, with Swagger as the contract. They change
 to fit the screens once those exist.
