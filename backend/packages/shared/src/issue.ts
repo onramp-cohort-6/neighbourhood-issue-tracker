@@ -3,6 +3,7 @@ import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_STATUSES, allowedTransitions, type IssueStatus } from './issue-status.js';
 import { localizedTextSchema, type CoreLocale } from './locale.js';
 import { pageQueryShape } from './pagination.js';
+import { PRIORITY_REASON_CODES } from './priority.js';
 import type { TenantScopedRole } from './roles.js';
 
 /**
@@ -89,6 +90,14 @@ export const issueSummarySchema = z.object({
   title: localizedTextSchema.describe('Short title by language, written by the AI.'),
   location,
   upvoteCount: z.number().int().describe('Residents who reported the same thing after the first.'),
+  priorityScore: z
+    .number()
+    .int()
+    .min(0)
+    .max(100)
+    .describe(
+      'Which issue to look at first: 100 is the most urgent. Sort by it with `sort=priority`.',
+    ),
   fieldRoleId: idSchema('fieldRole').nullable().describe('The role the issue is routed to.'),
   assigneeId: idSchema('account').nullable(),
   needsReview: z
@@ -139,6 +148,19 @@ export const issueDetailSchema = issueSummarySchema.extend({
   media: z.array(issueMediaSchema),
   history: z.array(issueEventSchema).describe('Newest first, at most 50 entries.'),
   resolvedAt: z.iso.datetime().nullable(),
+  hazards: z
+    .array(z.string())
+    .describe(
+      'What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...).',
+    ),
+  priorityReasons: z
+    .array(
+      z.object({
+        code: z.enum(PRIORITY_REASON_CODES),
+        points: z.number().describe('What this part added to the score.'),
+      }),
+    )
+    .describe('Why the score is what it is, largest part first. Show your own text per code.'),
   duplicateOf: idSchema('issue')
     .nullable()
     .describe('When the status is `duplicate`: the issue it was merged into.'),
@@ -159,7 +181,7 @@ function csv<T extends readonly [string, ...string[]]>(values: T) {
     .pipe(z.array(z.enum(values)).min(1).optional());
 }
 
-export const ISSUE_SORTS = ['newest', 'oldest', 'most_upvoted'] as const;
+export const ISSUE_SORTS = ['newest', 'oldest', 'most_upvoted', 'priority'] as const;
 export type IssueSort = (typeof ISSUE_SORTS)[number];
 
 export const issueListQuerySchema = z
@@ -173,7 +195,10 @@ export const issueListQuerySchema = z
     fieldRoleId: idSchema('fieldRole').optional(),
     assignedToMe: booleanQuery.meta({ description: '`true`: only issues assigned to me.' }),
     needsReview: booleanQuery.meta({ description: '`true`: only issues the AI could not handle.' }),
-    sort: z.enum(ISSUE_SORTS).default('newest'),
+    sort: z.enum(ISSUE_SORTS).default('newest').meta({
+      description:
+        '`priority` puts the most urgent first (see `priorityScore`); `most_upvoted` the most supported.',
+    }),
     ...pageQueryShape,
   })
   .strict();

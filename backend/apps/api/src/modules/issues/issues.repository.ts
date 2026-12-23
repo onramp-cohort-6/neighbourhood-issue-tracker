@@ -51,6 +51,7 @@ const summaryColumns = {
   titleI18n: issue.titleI18n,
   ...latLngOf(issue.location),
   upvoteCount: issue.upvoteCount,
+  priorityScore: issue.priorityScore,
   fieldRoleId: issue.fieldRoleId,
   assigneeId: issue.assigneeId,
   needsReview: issue.needsReview,
@@ -66,19 +67,24 @@ const detailColumns = {
   descriptionFr: issue.descriptionFr,
   descriptionI18n: issue.descriptionI18n,
   resolvedAt: issue.resolvedAt,
+  hazards: issue.hazards,
 };
 
 /** Columns and direction of each sort. The last column is unique, so the order is total. */
 const SORTS: Record<
   IssueSort,
   {
-    columns: [typeof issue.upvoteCount | typeof issue.id, ...(typeof issue.id)[]];
+    columns: [
+      typeof issue.upvoteCount | typeof issue.priorityScore | typeof issue.id,
+      ...(typeof issue.id)[],
+    ];
     direction: 'asc' | 'desc';
   }
 > = {
   newest: { columns: [issue.id], direction: 'desc' },
   oldest: { columns: [issue.id], direction: 'asc' },
   most_upvoted: { columns: [issue.upvoteCount, issue.id], direction: 'desc' },
+  priority: { columns: [issue.priorityScore, issue.id], direction: 'desc' },
 };
 
 export type IssueSummaryRow = Awaited<ReturnType<IssuesRepository['list']>>[number];
@@ -155,7 +161,9 @@ export class IssuesRepository {
 
   /** Cursor values of a row for the given sort. */
   cursorOf(row: IssueSummaryRow, sort: IssueSort): (string | number)[] {
-    return sort === 'most_upvoted' ? [row.upvoteCount, row.id] : [row.id];
+    if (sort === 'most_upvoted') return [row.upvoteCount, row.id];
+    if (sort === 'priority') return [row.priorityScore, row.id];
+    return [row.id];
   }
 
   async find(db: MunicipalityExecutor, id: string, scope: IssueScope) {

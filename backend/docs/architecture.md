@@ -324,19 +324,20 @@ sequenceDiagram
 
 Names are fixed in `packages/shared/src/queues.ts`, and the payload of each queue is a zod
 schema in `jobs.ts`, checked when a job is added and again when it runs. `report-processing`,
-`index-sync`, `translation` and `cleanup` are built; the others are planned.
+`index-sync`, `translation`, `cleanup` and `sla` (the priority refresh) are built; the others
+are planned.
 
-| Queue               | Does                                              | Trigger                              |
-| ------------------- | ------------------------------------------------- | ------------------------------------ |
-| `report-processing` | Validate, classify, route, dedup, score, save     | Each new report                      |
-| `media`             | Resize, strip EXIF, thumbnails                    | Each upload                          |
-| `index-sync`        | Copy issue changes into the main DB's issue index | Each issue change                    |
-| `notifications`     | Email and push                                    | Status changes                       |
-| `sla`               | Find overdue issues, escalate                     | Hourly                               |
-| `digest`            | Weekly summary per municipality                   | Mondays 08:00                        |
-| `verification`      | "Is this still there?" prompts                    | Daily                                |
-| `translation`       | Fill languages nobody entered (issues, teams)     | New issue, team change, hourly sweep |
-| `cleanup`           | Old outbox rows, dead sessions, orphaned photos   | Daily                                |
+| Queue               | Does                                               | Trigger                              |
+| ------------------- | -------------------------------------------------- | ------------------------------------ |
+| `report-processing` | Validate, classify, route, dedup, score, save      | Each new report                      |
+| `media`             | Resize, strip EXIF, thumbnails                     | Each upload                          |
+| `index-sync`        | Copy issue changes into the main DB's issue index  | Each issue change                    |
+| `notifications`     | Email and push                                     | Status changes                       |
+| `sla`               | Refresh priority scores (later: overdue, escalate) | Hourly                               |
+| `digest`            | Weekly summary per municipality                    | Mondays 08:00                        |
+| `verification`      | "Is this still there?" prompts                     | Daily                                |
+| `translation`       | Fill languages nobody entered (issues, teams)      | New issue, team change, hourly sweep |
+| `cleanup`           | Old outbox rows, dead sessions, orphaned photos    | Daily                                |
 
 Jobs retry 3 times with exponential backoff, then stay in the failed set for review.
 
@@ -401,3 +402,16 @@ The production bucket and its credentials must meet these requirements; the code
 that cannot reach storage reports itself as not ready (503) and gets no traffic. The daily
 `cleanup` job deletes photos older than 24 hours that no report or issue points to, left behind
 when a save failed; if any municipality database cannot be read, it deletes nothing.
+
+## Priority
+
+Each issue has a priority score from 0 to 100, so staff can sort the list by what to look
+at first (`GET /v1/staff/issues?sort=priority`). The formula is `priorityScore` in
+`packages/shared/src/priority.ts`: severity (40), a hazard the AI saw (25), upvotes (20)
+and time waiting (15), with a floor of 90 for anything critical or life-threatening. The
+weights are a starting point; they are named constants in that file.
+
+The score is stored on the issue (`priority_score`) so the sort uses an index. It is
+derived and never edited: `recordIssueChange` recomputes it inside every issue change, and
+the hourly `sla` job recomputes open issues, because waiting counts too. The issue detail
+also returns the parts of the score as codes (`priorityReasons`) for the dashboard to explain.

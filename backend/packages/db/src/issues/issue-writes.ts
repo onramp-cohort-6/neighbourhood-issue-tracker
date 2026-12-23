@@ -17,6 +17,7 @@ import { newId } from '../ids.js';
 import { geoPoint, latLngOf } from '../keyset.js';
 import { toLocalizedColumns } from '../localized.js';
 import { issue, issueEvent, issueMedia, issueReport, outbox } from '../municipality/schema.js';
+import { refreshIssuePriority } from './issue-priority.js';
 
 /**
  * WRITING ISSUES
@@ -121,6 +122,8 @@ export async function recordIssueChange(
       })),
     );
   }
+  // Whatever changed (an upvote, a severity) may have moved the issue in the queue.
+  await refreshIssuePriority(tx, issueId);
   const snapshot = await loadIssueSnapshot(tx, issueId);
   if (!snapshot) throw new Error(`Issue ${issueId} vanished inside its own transaction`);
   await tx.insert(outbox).values({
@@ -146,6 +149,8 @@ export interface NewIssueFromReport {
   needsReview: boolean;
   reportedAt: Date;
   photos: readonly { path: string; contentType: PhotoContentType; bytes: number }[];
+  /** Hazard codes the AI saw. They raise the priority. */
+  hazards?: readonly string[];
   /** Extra history entries after "created", e.g. the AI rejecting it. */
   events?: readonly NewIssueEvent[];
 }
@@ -201,6 +206,7 @@ export async function createIssueFromReport(
     location: geoPoint(input.location),
     fieldRoleId: input.fieldRoleId,
     needsReview: input.needsReview,
+    hazards: [...(input.hazards ?? [])],
     reportedAt: input.reportedAt,
   });
   await tx.insert(issueReport).values({ reportId: input.reportId, issueId, original: true });

@@ -36,6 +36,13 @@
       "when": 1798061276931,
       "tag": "0004_viewer_role",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798062558897,
+      "tag": "0005_issue_priority",
+      "breakpoints": true
     }
   ]
 }

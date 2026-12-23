@@ -11,6 +11,7 @@ export * from './locale.js';
 export * from './map.js';
 export * from './municipality.js';
 export * from './pagination.js';
+export * from './priority.js';
 export * from './queues.js';
 export * from './redis.js';
 export * from './report.js';

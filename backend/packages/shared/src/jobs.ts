@@ -86,6 +86,7 @@ export const JOB_SCHEDULES = {
   reportSweep: { queue: QUEUES.reportProcessing, everyMs: 120_000, data: { sweep: true } },
   cleanup: { queue: QUEUES.cleanup, everyMs: 24 * 3600_000, data: {} },
   translationSweep: { queue: QUEUES.translation, everyMs: 3600_000, data: { sweep: true } },
+  prioritySweep: { queue: QUEUES.sla, everyMs: 3600_000, data: {} },
 } as const;
 
 /** A report still `received` this long after intake is re-enqueued by the sweep. */

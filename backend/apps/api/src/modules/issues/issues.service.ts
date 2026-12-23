@@ -22,6 +22,7 @@ import {
   type ResolveIssueFields,
   type TenantScopedRole,
   DAY_MS,
+  issuePriority,
 } from '@nit/shared';
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
@@ -54,6 +55,7 @@ function toSummary(row: IssueSummaryRow): IssueSummary {
     title: localizedFrom(row, 'title'),
     location: { lat: row.lat, lng: row.lng },
     upvoteCount: row.upvoteCount,
+    priorityScore: row.priorityScore,
     fieldRoleId: row.fieldRoleId,
     assigneeId: row.assigneeId,
     needsReview: row.needsReview,
@@ -88,7 +90,9 @@ export class IssuesService {
   ) {}
 
   async list(caller: StaffPrincipal, query: IssueListQuery): Promise<Page<IssueSummary>> {
-    cursorValues(query.cursor, query.sort === 'most_upvoted' ? ['number', 'string'] : ['string']);
+    // The sorts on a number carry that number and the ID; the others the ID alone.
+    const numbered = query.sort === 'most_upvoted' || query.sort === 'priority';
+    cursorValues(query.cursor, numbered ? ['number', 'string'] : ['string']);
     const { db, staff, scope } = await this.context(caller);
     const rows = await this.repo.list(db, query, scope, staff.accountId);
     return toPage(rows, query.limit, toSummary, (row) => this.repo.cursorOf(row, query.sort));
@@ -416,8 +420,13 @@ export class IssuesService {
     ]);
     if (!row) throw notFound();
     const description = localizedFrom(row, 'description');
+    // Computed now, so the reasons always add up to the score shown next to them.
+    const priority = issuePriority(row);
     return {
       ...toSummary(row),
+      priorityScore: priority.score,
+      priorityReasons: priority.reasons,
+      hazards: row.hazards,
       description: Object.keys(description).length > 0 ? description : null,
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
