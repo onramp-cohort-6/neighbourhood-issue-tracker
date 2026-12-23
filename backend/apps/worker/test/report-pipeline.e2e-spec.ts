@@ -15,6 +15,7 @@ import {
   syncIssueIndex,
   type MainDb,
   type MunicipalityDb,
+  findDuplicateCandidate,
 } from '@nit/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
@@ -106,7 +107,17 @@ describe('Report pipeline and index sync (e2e)', () => {
   });
 
   it('adds a nearby report of the same thing as an upvote, not a new issue', async () => {
-    const point = randomPointInDemo();
+    // Away from any open garbage issue (seeded or from another test), at both spots used.
+    let point = randomPointInDemo();
+    for (let tries = 0; tries < 50; tries += 1) {
+      const taken = await Promise.all(
+        [point, north(point, 400)].map((location) =>
+          findDuplicateCandidate(tenantDb, { category: 'garbage', location }),
+        ),
+      );
+      if (taken.every((id) => id === null)) break;
+      point = randomPointInDemo();
+    }
     const first = await run(await submit({ point, description: 'Garbage everywhere' }));
     const second = await run(await submit({ point: north(point, 60), description: 'Trash pile' }));
     const far = await run(await submit({ point: north(point, 400), description: 'Garbage again' }));
