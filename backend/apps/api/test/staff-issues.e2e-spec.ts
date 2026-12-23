@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import {
   TenantDbProvider,
   createIssueFromReport,
+  refreshOpenPriorities,
   eq,
   inArray,
   mainSchema,
@@ -144,6 +145,71 @@ describe('Staff issues (e2e)', () => {
       .set(as('viewer'))
       .expect(200);
     expect(after.body).toMatchObject({ status: 'reported', version });
+  });
+
+  it('scores priority, explains it, and sorts the list by it', async () => {
+    const calm = await newIssue();
+    const urgent = await newIssue();
+
+    // A new medium issue with no upvotes: severity alone.
+    const before = await request(http)
+      .get(`/v1/staff/issues/${calm}`)
+      .set(as('manager'))
+      .expect(200);
+    expect(before.body.priorityScore).toBe(20);
+    expect(before.body.hazards).toEqual([]);
+    expect(before.body.priorityReasons).toEqual([{ code: 'severity', points: 20 }]);
+
+    // Correcting the severity moves the issue at once.
+    const raised = await request(http)
+      .patch(`/v1/staff/issues/${urgent}/classification`)
+      .set(as('manager'))
+      .send({ severity: 'critical', version: 1 })
+      .expect(200);
+    expect(raised.body.priorityScore).toBe(90);
+    expect(raised.body.priorityReasons[0].code).toBe('life_safety_floor');
+
+    const list = await request(http)
+      .get('/v1/staff/issues')
+      .query({ sort: 'priority', limit: 100 })
+      .set(as('manager'))
+      .expect(200);
+    const scores = list.body.items.map((item: { priorityScore: number }) => item.priorityScore);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    const ids = list.body.items.map((item: { id: string }) => item.id);
+    expect(ids.indexOf(urgent)).toBeLessThan(ids.indexOf(calm));
+
+    // The second page continues where the first stopped.
+    const first = await request(http)
+      .get('/v1/staff/issues')
+      .query({ sort: 'priority', limit: 1 })
+      .set(as('manager'))
+      .expect(200);
+    const second = await request(http)
+      .get('/v1/staff/issues')
+      .query({ sort: 'priority', limit: 1, cursor: first.body.nextCursor })
+      .set(as('manager'))
+      .expect(200);
+    expect(second.body.items[0].id).toBe(ids[1]);
+  });
+
+  it('raises the priority of an issue that only waits, on the hourly refresh', async () => {
+    const id = await newIssue();
+    const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 3600_000);
+    await db
+      .update(issue)
+      .set({ reportedAt: twoWeeksAgo })
+      .where(inArray(issue.id, [id]));
+
+    expect(await refreshOpenPriorities(db)).toBeGreaterThanOrEqual(1);
+
+    const [row] = await db
+      .select({ score: issue.priorityScore, version: issue.version })
+      .from(issue)
+      .where(eq(issue.id, id));
+    // 20 for a medium severity, 15 for two weeks of waiting. The version is untouched.
+    expect(row).toEqual({ score: 35, version: 1 });
+    expect(await refreshOpenPriorities(db)).toBe(0);
   });
 
   it('lets a manager see every issue, filtered', async () => {

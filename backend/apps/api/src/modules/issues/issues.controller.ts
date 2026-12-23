@@ -65,6 +65,7 @@ const SUMMARY_EXAMPLE = {
   title: { en: 'Deep pothole on the main road', ar: 'حفرة عميقة على الطريق الرئيسي' },
   location: { lat: 33.981, lng: 35.632 },
   upvoteCount: 4,
+  priorityScore: 90,
   fieldRoleId: 'rol_01jf3k8q2m7x9v4t6r1p0s5n8c',
   assigneeId: null,
   needsReview: false,
@@ -78,6 +79,14 @@ const DETAIL_EXAMPLE = {
   description: { ar: 'حفرة كبيرة قرب الفرن', en: 'Big pothole near the bakery' },
   allowedTransitions: ['in_progress', 'rejected', 'duplicate'],
   resolvedAt: null,
+  hazards: ['traffic_hazard'],
+  priorityReasons: [
+    { code: 'life_safety_floor', points: 32 },
+    { code: 'severity', points: 30 },
+    { code: 'safety_hazard', points: 25 },
+    { code: 'upvotes', points: 2.2 },
+    { code: 'age', points: 0.8 },
+  ],
   duplicateOf: null,
   media: [
     {

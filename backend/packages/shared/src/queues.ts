@@ -11,7 +11,7 @@ export const QUEUES = {
   indexSync: 'index-sync',
   /** Email and push. Trigger: status changes, new issues. */
   notifications: 'notifications',
-  /** Find overdue issues and escalate. Trigger: hourly. */
+  /** Refresh priority scores as issues wait (later: find overdue issues and escalate). Trigger: hourly. */
   sla: 'sla',
   /** Weekly summaries per municipality. Trigger: Mondays 08:00 Beirut. */
   digest: 'digest',
