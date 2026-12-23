@@ -35,6 +35,15 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1),
   /**
+   * The AI service (docs/ai-contract.md). The API only asks it for category suggestions;
+   * without it, suggestions come from keywords.
+   */
+  CIVIC_AI_URL: z.preprocess((value) => (value === '' ? undefined : value), z.url().optional()),
+  CIVIC_AI_TOKEN: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(16).optional(),
+  ),
+  /**
    * The staff dashboard page where a setup link is opened; `{token}` is replaced by the
    * setup token. Used in invite and password-reset emails.
    */

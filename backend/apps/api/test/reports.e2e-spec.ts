@@ -1,7 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
 import { eq, inArray, mainSchema, type MainDb } from '@nit/db';
-import { QUEUES, REF_CODE_PATTERN, REPORT_PHOTO_MAX_BYTES } from '@nit/shared';
+import {
+  CATEGORY_SUGGESTIONS_PER_MINUTE,
+  QUEUES,
+  REF_CODE_PATTERN,
+  REPORT_PHOTO_MAX_BYTES,
+} from '@nit/shared';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -180,6 +185,42 @@ describe('Report intake (e2e)', () => {
         ['lng', 'INVALID_TYPE'],
       ]),
     );
+  });
+
+  it('suggests a category from what the resident typed, a limited number of times a minute', async () => {
+    const deviceId = await newDevice();
+    const suggest = (description: string) =>
+      request(http)
+        .post('/v1/reports/category-suggestion')
+        .set('X-Device-Id', deviceId)
+        .send({ description, locale: 'en' });
+
+    const found = await suggest('There is a deep pothole on our street').expect(200);
+    expect(found.body).toMatchObject({ category: 'pothole' });
+    expect(found.body.confidence).toBeGreaterThan(0);
+    expect((await suggest('good morning everyone').expect(200)).body.category).toBeNull();
+
+    const short = await suggest('a').expect(400);
+    expect(short.body.error.code).toBe('VALIDATION_FAILED');
+    await request(http)
+      .post('/v1/reports/category-suggestion')
+      .send({ description: 'pothole', locale: 'en' })
+      .expect(401);
+
+    // Two were counted above (the refused ones are not): the rest of the minute's allowance.
+    for (let used = 2; used < CATEGORY_SUGGESTIONS_PER_MINUTE; used += 1) {
+      await suggest('pothole').expect(200);
+    }
+    const limited = await suggest('pothole').expect(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+
+    // Suggestions never count against the daily report limit.
+    const quota = await request(http)
+      .get('/v1/devices/me/report-quota')
+      .set('X-Device-Id', deviceId)
+      .expect(200);
+    expect(quota.body.used).toBe(0);
   });
 
   it('needs a device ID, and does not read the upload without one', async () => {
