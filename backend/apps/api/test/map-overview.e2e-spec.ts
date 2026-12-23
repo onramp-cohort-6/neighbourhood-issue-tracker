@@ -226,6 +226,41 @@ describe('Public map and admin overview (e2e)', () => {
     });
   });
 
+  it('lists open issues near a point, nearest first, filtered by category', async () => {
+    const id = await newIssue();
+    await sync();
+
+    const near = await request(http)
+      .get('/v1/map/nearby')
+      .query({ lat: point.lat, lng: point.lng + 0.0005 })
+      .expect(200);
+    const found = near.body.items.find((item: { id: string }) => item.id === id);
+    expect(found).toMatchObject({ category: 'streetlight', title: { en: 'Map test light' } });
+    expect(found.distanceMeters).toBeGreaterThan(30);
+    expect(found.distanceMeters).toBeLessThan(60);
+    const distances = near.body.items.map(
+      (item: { distanceMeters: number }) => item.distanceMeters,
+    );
+    expect(distances).toEqual([...distances].sort((a: number, b: number) => a - b));
+    expect(JSON.stringify(near.body)).not.toContain('Private words');
+
+    const otherCategory = await request(http)
+      .get('/v1/map/nearby')
+      .query({ lat: point.lat, lng: point.lng, category: 'garbage' })
+      .expect(200);
+    expect(otherCategory.body.items.map((item: { id: string }) => item.id)).not.toContain(id);
+
+    // About 1 km away: outside the radius.
+    const far = await request(http)
+      .get('/v1/map/nearby')
+      .query({ lat: point.lat + 0.01, lng: point.lng })
+      .expect(200);
+    expect(far.body.items.map((item: { id: string }) => item.id)).not.toContain(id);
+
+    const bad = await request(http).get('/v1/map/nearby').query({ lat: 200, lng: 0 }).expect(400);
+    expect(bad.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
   it('refuses a malformed box or a non-public status with codes', async () => {
     const bad = await request(http)
       .get('/v1/map/issues')

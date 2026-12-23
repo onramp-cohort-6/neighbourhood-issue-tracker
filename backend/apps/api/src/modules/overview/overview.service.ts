@@ -2,9 +2,12 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { TenantDbProvider, localizedFrom, pendingSyncLagSeconds } from '@nit/db';
 import {
   MAP_MAX_ITEMS,
+  NEARBY_MAX_ITEMS,
   type IssueStatus,
   type MapIssue,
   type MapQuery,
+  type NearbyIssue,
+  type NearbyQuery,
   type PlatformOverview,
   type PublicIssue,
 } from '@nit/shared';
@@ -77,6 +80,25 @@ export class OverviewService {
         upvoteCount: row.upvoteCount,
         reportedAt: row.reportedAt.toISOString(),
       })) as MapIssue[],
+    };
+  }
+
+  async nearby(query: NearbyQuery): Promise<{ items: NearbyIssue[] }> {
+    const rows = await this.repo.nearby(query, NEARBY_MAX_ITEMS);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        municipalityId: row.municipalityId,
+        refCode: row.refCode,
+        status: row.status,
+        category: row.category,
+        severity: row.severity,
+        title: localizedFrom(row, 'title'),
+        location: { lat: row.lat, lng: row.lng },
+        upvoteCount: row.upvoteCount,
+        reportedAt: row.reportedAt.toISOString(),
+        distanceMeters: row.distanceMeters,
+      })) as NearbyIssue[],
     };
   }
 

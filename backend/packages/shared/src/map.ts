@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
-import { ISSUE_CATEGORIES, ISSUE_SEVERITIES } from './issue.js';
+import { latLngSchema } from './geo.js';
+import { DUPLICATE_RADIUS_METERS, ISSUE_CATEGORIES, ISSUE_SEVERITIES } from './issue.js';
 import { ISSUE_STATUSES } from './issue-status.js';
 import { localizedTextSchema } from './locale.js';
 
@@ -89,6 +90,31 @@ export const supportResponseSchema = z.object({
     .describe('False when this device had already supported (or reported) the issue.'),
 });
 export type SupportResponse = z.infer<typeof supportResponseSchema>;
+
+export const NEARBY_MAX_ITEMS = 10;
+
+export const nearbyQuerySchema = latLngSchema
+  .extend({
+    category: z
+      .enum(ISSUE_CATEGORIES)
+      .optional()
+      .describe('Only this category. Leave out to see every open issue nearby.'),
+  })
+  .strict();
+export type NearbyQuery = z.output<typeof nearbyQuerySchema>;
+
+export const nearbyIssueSchema = mapIssueSchema.extend({
+  distanceMeters: z.number().int().describe('From the point asked about, rounded.'),
+});
+export type NearbyIssue = z.infer<typeof nearbyIssueSchema>;
+
+export const nearbyResponseSchema = z.object({
+  items: z
+    .array(nearbyIssueSchema)
+    .describe(
+      `Open issues within ${DUPLICATE_RADIUS_METERS} m, nearest first, at most ${NEARBY_MAX_ITEMS}.`,
+    ),
+});
 
 export const mapResponseSchema = z.object({
   items: z.array(mapIssueSchema).describe(`Newest first, at most ${MAP_MAX_ITEMS}.`),
