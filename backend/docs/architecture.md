@@ -438,3 +438,25 @@ The score is stored on the issue (`priority_score`) so the sort uses an index. I
 derived and never edited: `recordIssueChange` recomputes it inside every issue change, and
 the hourly `sla` job recomputes open issues, because waiting counts too. The issue detail
 also returns the parts of the score as codes (`priorityReasons`) for the dashboard to explain.
+
+## Audit log
+
+Every change staff make in a municipality is recorded once: who, what, which record, when.
+The log is the `audit_log` table of that municipality's own database, so it is never shared
+between municipalities, and managers read it at `GET /v1/staff/audit-log`.
+
+- **Written with the change.** `recordAudit` runs in the transaction that makes the change,
+  so an entry exists exactly when its change does. For issues it is called inside
+  `recordIssueChange`, the one function every issue write already goes through: a staff
+  action on an issue cannot be left out.
+- **Codes and IDs only.** An entry is an action code (`issue.status_changed`,
+  `staff.updated`, …), the actor, the target and a few details. No text for a reader, no
+  note a person typed, no email, no link or password.
+- **Append-only, no foreign keys.** Entries are never edited or removed, and they outlive
+  the record they describe: an issue transferred away leaves `issue.transferred_out` behind.
+- **Staff only.** What residents and the system did is in each issue's history
+  (`issue_event`), which travels with the issue.
+- **The platform admin is recorded too** when they add a manager or send a setup link; they
+  are not staff of the municipality, so the entry has their ID and no name.
+
+Not recorded yet: sign-ins, and a staff member setting their own password.

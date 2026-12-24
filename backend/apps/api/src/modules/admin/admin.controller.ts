@@ -16,6 +16,8 @@ import {
   type UpdateMunicipalityBody,
 } from '@nit/shared';
 import { z } from 'zod';
+import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
+import { CurrentStaff } from '../../common/auth/current-staff.decorator.js';
 import { ApiDoc } from '../../common/docs/api-doc.decorator.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { AdminMunicipalitiesService } from './admin-municipalities.service.js';
@@ -141,10 +143,11 @@ export class AdminController {
     ],
   })
   createManager(
+    @CurrentStaff() admin: StaffPrincipal,
     @Param(new ZodValidationPipe(municipalityIdParamsSchema)) params: { municipalityId: string },
     @Body(new ZodValidationPipe(createManagerBodySchema)) body: CreateManagerBody,
   ): Promise<{ accountId: string; setupLink: SetupLink }> {
-    return this.municipalities.createManager(params.municipalityId, body);
+    return this.municipalities.createManager(params.municipalityId, admin.accountId, body);
   }
 
   @Post('accounts/:accountId/setup-link')
@@ -173,8 +176,9 @@ export class AdminController {
     ],
   })
   accountSetupLink(
+    @CurrentStaff() admin: StaffPrincipal,
     @Param(new ZodValidationPipe(staffIdParamsSchema)) params: { accountId: string },
   ): Promise<SetupLink> {
-    return this.municipalities.accountSetupLink(params.accountId);
+    return this.municipalities.accountSetupLink(params.accountId, admin.accountId);
   }
 }
