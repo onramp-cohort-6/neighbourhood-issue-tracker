@@ -309,6 +309,38 @@ export async function addSupportToIssue(
   tx: MunicipalityTx,
   input: { issueId: string; supporter: string; alreadyCounted?: boolean },
 ): Promise<{ result: 'added' | 'already' | 'closed' | 'missing'; upvoteCount: number }> {
+  const { state, upvoteCount, supportId } = await lockSupport(tx, input);
+  if (state !== 'open') return { result: state, upvoteCount };
+  if (input.alreadyCounted || supportId !== null) return { result: 'already', upvoteCount };
+
+  await changeUpvotes(tx, input.issueId, 1);
+  await recordIssueChange(tx, input.issueId, [
+    { type: 'upvoted', actorType: 'resident', data: { supporter: input.supporter } },
+  ]);
+  return { result: 'added', upvoteCount: upvoteCount + 1 };
+}
+
+/**
+ * Takes a support back. Its `upvoted` entry is deleted, the one exception to an
+ * append-only history: nothing about the resident is kept, and they can support again.
+ * A support that has since moved to another issue by a merge stays counted there.
+ */
+export async function removeSupportFromIssue(
+  tx: MunicipalityTx,
+  input: { issueId: string; supporter: string },
+): Promise<{ result: 'removed' | 'none' | 'closed' | 'missing'; upvoteCount: number }> {
+  const { state, upvoteCount, supportId } = await lockSupport(tx, input);
+  if (state !== 'open') return { result: state, upvoteCount };
+  if (supportId === null) return { result: 'none', upvoteCount };
+
+  await tx.delete(issueEvent).where(eq(issueEvent.id, supportId));
+  await changeUpvotes(tx, input.issueId, -1);
+  await recordIssueChange(tx, input.issueId, []);
+  return { result: 'removed', upvoteCount: upvoteCount - 1 };
+}
+
+/** The issue and this supporter's earlier support, locked until the transaction ends. */
+async function lockSupport(tx: MunicipalityTx, input: { issueId: string; supporter: string }) {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtext(${input.issueId}), hashtext(${input.supporter}))`,
   );
@@ -317,9 +349,9 @@ export async function addSupportToIssue(
     .from(issue)
     .where(eq(issue.id, input.issueId))
     .for('update');
-  if (!current) return { result: 'missing', upvoteCount: 0 };
-  if (!isOpen(current.status)) return { result: 'closed', upvoteCount: current.upvoteCount };
-  if (input.alreadyCounted) return { result: 'already', upvoteCount: current.upvoteCount };
+  if (!current) return { state: 'missing' as const, upvoteCount: 0, supportId: null };
+  const { status, upvoteCount } = current;
+  if (!isOpen(status)) return { state: 'closed' as const, upvoteCount, supportId: null };
 
   const [earlier] = await tx
     .select({ id: issueEvent.id })
@@ -332,20 +364,18 @@ export async function addSupportToIssue(
       ),
     )
     .limit(1);
-  if (earlier) return { result: 'already', upvoteCount: current.upvoteCount };
+  return { state: 'open' as const, upvoteCount, supportId: earlier?.id ?? null };
+}
 
+async function changeUpvotes(tx: MunicipalityTx, issueId: string, by: 1 | -1): Promise<void> {
   await tx
     .update(issue)
     .set({
-      upvoteCount: sql`${issue.upvoteCount} + 1`,
+      upvoteCount: sql`${issue.upvoteCount} + ${by}`,
       version: sql`${issue.version} + 1`,
       updatedAt: sql`now()`,
     })
-    .where(eq(issue.id, input.issueId));
-  await recordIssueChange(tx, input.issueId, [
-    { type: 'upvoted', actorType: 'resident', data: { supporter: input.supporter } },
-  ]);
-  return { result: 'added', upvoteCount: current.upvoteCount + 1 };
+    .where(eq(issue.id, issueId));
 }
 
 /**

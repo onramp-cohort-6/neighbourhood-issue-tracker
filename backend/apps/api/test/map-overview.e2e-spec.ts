@@ -201,6 +201,34 @@ describe('Public map and admin overview (e2e)', () => {
     expect(map.body.items.find((item: { id: string }) => item.id === id)?.upvoteCount).toBe(2);
   });
 
+  it('lets a device take its support back, once, and give it again', async () => {
+    const id = await newIssue();
+    await sync();
+    const device = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
+    const call = (method: 'post' | 'delete') =>
+      request(http)[method](`/v1/issues/${id}/support`).set('X-Device-Id', device);
+
+    expect((await call('delete').expect(200)).body).toMatchObject({ removed: false });
+    await call('post').expect(200);
+    const taps = await Promise.all([call('delete'), call('delete')]);
+    expect(taps.map((tap) => tap.body.removed).sort()).toEqual([false, true]);
+    expect(taps.map((tap) => tap.body.upvoteCount)).toEqual([0, 0]);
+
+    // Nothing about the support is kept.
+    const events = await db
+      .select()
+      .from(issueEvent)
+      .where(inArray(issueEvent.issueId, [id]));
+    expect(events.map((event) => event.type)).toEqual(['created']);
+
+    expect((await call('post').expect(200)).body).toMatchObject({ added: true, upvoteCount: 1 });
+    await request(http).delete(`/v1/issues/${id}/support`).expect(401);
+    await request(http)
+      .delete(`/v1/issues/${newId('issue')}/support`)
+      .set('X-Device-Id', device)
+      .expect(404);
+  });
+
   it('refuses support for a closed or unknown issue, with codes', async () => {
     const device = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
     const unknown = await request(http)

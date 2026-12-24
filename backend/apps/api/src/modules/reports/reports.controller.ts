@@ -111,6 +111,8 @@ export class ReportsController {
             refCode: '7K3Q-9XPA',
             status: 'routed',
             issueStatus: 'in_progress',
+            issueId: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b',
+            title: { en: 'Pothole near the bakery', ar: 'حفرة قرب المخبز' },
             municipalityId: 'mun_demo',
             submittedAt: '2026-12-12T09:30:00.000Z',
           },

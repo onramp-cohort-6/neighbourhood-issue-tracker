@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { newId, type StoredPhoto } from '@nit/db';
+import { localizedFrom, newId, type StoredPhoto } from '@nit/db';
 import {
   QUEUES,
   toPage,
@@ -30,6 +30,14 @@ import { ReportsRepository } from './reports.repository.js';
  * Classification, duplicate detection and routing happen in the worker afterwards,
  * so the resident gets an answer in well under a second.
  */
+type DeviceReportRow = Awaited<ReturnType<ReportsRepository['listByDevice']>>[number];
+
+/** The title of the issue a report joined; null while it has none. */
+function reportTitle(row: DeviceReportRow): MyReport['title'] {
+  if (!row.issueId) return null;
+  return localizedFrom({ ...row, titleI18n: row.titleI18n ?? {} }, 'title') as MyReport['title'];
+}
+
 @Injectable()
 export class ReportsService {
   constructor(
@@ -97,6 +105,8 @@ export class ReportsService {
         refCode: row.refCode,
         status: row.status,
         issueStatus: row.issueStatus,
+        issueId: row.issueId,
+        title: reportTitle(row),
         municipalityId: row.municipalityId,
         submittedAt: row.createdAt.toISOString(),
       }),

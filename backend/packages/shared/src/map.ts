@@ -136,6 +136,13 @@ export const supportResponseSchema = z.object({
 });
 export type SupportResponse = z.infer<typeof supportResponseSchema>;
 
+export const supportRemovedSchema = z.object({
+  issueId: idSchema('issue'),
+  upvoteCount: z.number().int(),
+  removed: z.boolean().describe('False when this device had not supported the issue.'),
+});
+export type SupportRemoved = z.infer<typeof supportRemovedSchema>;
+
 export const NEARBY_MAX_ITEMS = 10;
 
 export const nearbyQuerySchema = latLngSchema

@@ -229,7 +229,12 @@ describe('Report intake (e2e)', () => {
     ]);
     expect(second.body.items.map((r: { reportId: string }) => r.reportId)).toEqual([sent[0]]);
     expect(second.body.nextCursor).toBeNull();
-    expect(first.body.items[0]).toMatchObject({ status: 'received', issueStatus: null });
+    expect(first.body.items[0]).toMatchObject({
+      status: 'received',
+      issueStatus: null,
+      issueId: null,
+      title: null,
+    });
   });
 
   it('stores a photo without the position and device its camera wrote in it', async () => {
