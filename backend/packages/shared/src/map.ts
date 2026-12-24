@@ -4,6 +4,7 @@ import { latLngSchema } from './geo.js';
 import { DUPLICATE_RADIUS_METERS, ISSUE_CATEGORIES, ISSUE_SEVERITIES } from './issue.js';
 import { ISSUE_STATUSES } from './issue-status.js';
 import { localizedTextSchema } from './locale.js';
+import { csvOf, pageQueryShape, pageSchema, searchQuery } from './pagination.js';
 
 /**
  * PUBLIC MAP AND PLATFORM OVERVIEW
@@ -47,12 +48,9 @@ export const mapQuerySchema = z
         description: 'Visible area: `minLng,minLat,maxLng,maxLat`.',
         example: '35.60,33.96,35.66,34.00',
       }),
-    status: z
-      .string()
-      .optional()
-      .transform((value) => (value ? value.split(',').map((part) => part.trim()) : undefined))
-      .pipe(z.array(z.enum(PUBLIC_STATUSES)).min(1).optional())
-      .meta({ description: 'Comma-separated. Default: every public status.' }),
+    status: csvOf(z.enum(PUBLIC_STATUSES)).meta({
+      description: 'Comma-separated. Default: every public status.',
+    }),
   })
   .strict();
 export type MapQuery = z.output<typeof mapQuerySchema>;
@@ -70,6 +68,53 @@ export const mapIssueSchema = z.object({
   reportedAt: z.iso.datetime(),
 });
 export type MapIssue = z.infer<typeof mapIssueSchema>;
+
+export const PUBLIC_ISSUE_SORTS = ['newest', 'most_upvoted', 'severity'] as const;
+export type PublicIssueSort = (typeof PUBLIC_ISSUE_SORTS)[number];
+
+export const PUBLIC_ISSUE_IDS_MAX = 100;
+
+export const publicIssueListQuerySchema = z
+  .object({
+    municipalityId: z.string().min(1).optional().describe('Only this municipality.'),
+    status: csvOf(z.enum(PUBLIC_STATUSES)).meta({
+      description: 'Comma-separated. Default: every public status.',
+      example: 'reported,acknowledged',
+    }),
+    category: csvOf(z.enum(ISSUE_CATEGORIES)).meta({ description: 'Comma-separated categories.' }),
+    severity: csvOf(z.enum(ISSUE_SEVERITIES)).meta({ description: 'Comma-separated severities.' }),
+    ids: csvOf(idSchema('issue'), PUBLIC_ISSUE_IDS_MAX).meta({
+      description: `Only these issues, comma-separated, at most ${PUBLIC_ISSUE_IDS_MAX}. For a "supported by me" page: the app remembers what it supported, the server cannot tell.`,
+    }),
+    search: searchQuery,
+    sort: z.enum(PUBLIC_ISSUE_SORTS).default('newest').meta({
+      description: '`severity` puts critical issues first; `most_upvoted` the most supported.',
+    }),
+    ...pageQueryShape,
+  })
+  .strict();
+export type PublicIssueListQuery = z.output<typeof publicIssueListQuerySchema>;
+export const publicIssuePageSchema = pageSchema(mapIssueSchema);
+
+export const issueStatsQuerySchema = z
+  .object({ municipalityId: z.string().min(1).optional().describe('Default: all together.') })
+  .strict();
+
+const publicStatusCounts = z
+  .object({
+    reported: z.number().int(),
+    acknowledged: z.number().int(),
+    in_progress: z.number().int(),
+    resolved: z.number().int(),
+  })
+  .describe('Issues in each public status now.');
+
+export const issueStatsSchema = z.object({
+  total: z.number().int().describe('Every public issue: the sum of `byStatus`.'),
+  byStatus: publicStatusCounts,
+  upvotes: z.number().int().describe('The `upvoteCount` of all of them together.'),
+});
+export type IssueStats = z.infer<typeof issueStatsSchema>;
 
 /** One public issue: what the map shows, plus how it moved and the photos of the fix. */
 export const publicIssueSchema = mapIssueSchema.extend({
@@ -123,7 +168,10 @@ export const mapResponseSchema = z.object({
 
 export const municipalityOverviewSchema = z.object({
   municipalityId: z.string(),
+  total: z.number().int().describe('Every public issue: the sum of `byStatus`.'),
+  byStatus: publicStatusCounts,
   open: z.number().int(),
+  urgent: z.number().int().describe('Open issues of high or critical severity.'),
   needsReview: z.number().int(),
   resolvedLast30Days: z.number().int(),
   oldestOpenAt: z.iso.datetime().nullable(),

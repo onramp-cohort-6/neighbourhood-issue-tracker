@@ -4,18 +4,25 @@ import {
   MAP_MAX_ITEMS,
   DUPLICATE_RADIUS_METERS,
   issueIdParamsSchema,
+  issueStatsQuerySchema,
+  issueStatsSchema,
+  publicIssueListQuerySchema,
+  publicIssuePageSchema,
   mapQuerySchema,
   nearbyQuerySchema,
   nearbyResponseSchema,
   mapResponseSchema,
   platformOverviewSchema,
   publicIssueSchema,
+  type IssueStats,
   type MapIssue,
   type MapQuery,
   type NearbyIssue,
   type NearbyQuery,
+  type Page,
   type PlatformOverview,
   type PublicIssue,
+  type PublicIssueListQuery,
 } from '@nit/shared';
 import { ApiDoc } from '../../common/docs/api-doc.decorator.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -70,6 +77,81 @@ export class OverviewController {
     @Query(new ZodValidationPipe(mapQuerySchema)) query: MapQuery,
   ): Promise<{ items: MapIssue[]; truncated: boolean }> {
     return this.overviewService.map(query);
+  }
+
+  @Get('issues')
+  @ApiTags('map')
+  @Header('Cache-Control', 'public, max-age=30')
+  @ApiDoc({
+    summary: 'Browse public issues',
+    description:
+      'Public issues page by page, with search, filters and sorting, for one municipality or all of them. Rejected and duplicate reports are never shown.',
+    whenToUse:
+      'The issue list and cards in the resident app, its "supported" page (`ids`), and the urgent list of the platform admin (`severity=high,critical&status=reported,acknowledged,in_progress`). For the map use `GET /v1/map/issues`.',
+    usedBy: ['resident-app', 'admin-dashboard'],
+    access: 'public',
+    query: publicIssueListQuerySchema,
+    response: {
+      description: 'One page of issues.',
+      schema: publicIssuePageSchema,
+      example: {
+        items: [
+          {
+            id: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b',
+            municipalityId: 'mun_demo',
+            refCode: '7K3Q-9XPA',
+            status: 'in_progress',
+            category: 'streetlight',
+            severity: 'medium',
+            title: { en: 'Streetlight out', ar: 'عمود إنارة معطل' },
+            location: { lat: 33.981, lng: 35.632 },
+            upvoteCount: 2,
+            reportedAt: '2026-12-10T08:15:00.000Z',
+          },
+        ],
+        nextCursor: null,
+      },
+    },
+    notes: [
+      INDEX_NOTE,
+      'Cached by browsers and proxies for 30 seconds.',
+      'Keep the same filters and `sort` while paging; a cursor from another sort is a 400.',
+      'No resident data is shown: no description, photos or device.',
+    ],
+  })
+  list(
+    @Query(new ZodValidationPipe(publicIssueListQuerySchema)) query: PublicIssueListQuery,
+  ): Promise<Page<MapIssue>> {
+    return this.overviewService.list(query);
+  }
+
+  // Before `issues/:issueId`, which would take "stats" for an ID.
+  @Get('issues/stats')
+  @ApiTags('map')
+  @Header('Cache-Control', 'public, max-age=30')
+  @ApiDoc({
+    summary: 'How many public issues are there?',
+    description:
+      'Public issues by status, and their upvotes together, for one municipality or all of them.',
+    whenToUse: 'The numbers at the top of the resident app home.',
+    usedBy: ['resident-app'],
+    access: 'public',
+    query: issueStatsQuerySchema,
+    response: {
+      description: 'The counts.',
+      schema: issueStatsSchema,
+      example: {
+        total: 48,
+        byStatus: { reported: 10, acknowledged: 6, in_progress: 9, resolved: 23 },
+        upvotes: 131,
+      },
+    },
+    notes: [INDEX_NOTE, 'An unknown municipality answers zeros.'],
+  })
+  stats(
+    @Query(new ZodValidationPipe(issueStatsQuerySchema)) query: { municipalityId?: string },
+  ): Promise<IssueStats> {
+    return this.overviewService.stats(query.municipalityId);
   }
 
   @Get('issues/:issueId')
@@ -174,7 +256,7 @@ export class OverviewController {
   @ApiDoc({
     summary: 'Platform overview',
     description:
-      'For the platform admin: per municipality, open issues, issues needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, and how far behind the index is.',
+      'For the platform admin: per municipality, issues by status, open, urgent and needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, and how far behind the index is.',
     whenToUse: 'The admin dashboard home.',
     usedBy: ['admin-dashboard'],
     access: ['master_admin'],
@@ -185,7 +267,10 @@ export class OverviewController {
         municipalities: [
           {
             municipalityId: 'mun_demo',
+            total: 21,
+            byStatus: { reported: 5, acknowledged: 3, in_progress: 4, resolved: 9 },
             open: 12,
+            urgent: 2,
             needsReview: 1,
             resolvedLast30Days: 9,
             oldestOpenAt: '2026-11-02T10:00:00.000Z',

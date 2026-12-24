@@ -51,7 +51,9 @@ describe('Public map and admin overview (e2e)', () => {
   /** What the worker does after every change: copy pending changes to the index. */
   const sync = () => syncIssueIndex({ mainDb, tenantDb: db, municipalityId: MUNICIPALITY });
 
-  async function newIssue(): Promise<string> {
+  async function newIssue(
+    overrides: Partial<Parameters<typeof createIssueFromReport>[1]> = {},
+  ): Promise<string> {
     const { issueId } = await db.transaction((tx) =>
       createIssueFromReport(tx, {
         reportId: newId('report'),
@@ -66,6 +68,7 @@ describe('Public map and admin overview (e2e)', () => {
         needsReview: false,
         reportedAt: new Date(),
         photos: [],
+        ...overrides,
       }),
     );
     created.push(issueId);
@@ -275,6 +278,107 @@ describe('Public map and admin overview (e2e)', () => {
     await request(http).get('/v1/map/issues').expect(400);
   });
 
+  describe('browsing', () => {
+    const word = `zq${Date.now().toString(36)}`;
+    let low: string;
+    let critical: string;
+    let high: string;
+
+    const list = async (query: Record<string, string | number>) => {
+      const response = await request(http).get('/v1/issues').query(query).expect(200);
+      return response.body as { items: { id: string }[]; nextCursor: string | null };
+    };
+    const ids = async (query: Record<string, string | number>) =>
+      (await list({ search: word, ...query })).items.map((item) => item.id);
+
+    beforeAll(async () => {
+      const title = { en: `Light ${word}`, ar: 'إنارة' };
+      low = await newIssue({ title, reportedAt: new Date(Date.now() - 3000) });
+      critical = await newIssue({
+        title,
+        severity: 'critical',
+        reportedAt: new Date(Date.now() - 2000),
+      });
+      high = await newIssue({
+        title: { fr: `100%_${word}` },
+        severity: 'high',
+        category: 'garbage',
+        reportedAt: new Date(Date.now() - 1000),
+      });
+      await sync();
+    });
+
+    it('searches titles in every language and the reference code, without wildcards', async () => {
+      expect(await ids({ search: word.toUpperCase() })).toEqual([high, critical, low]);
+      expect(await ids({ search: `100%_${word}` })).toEqual([high]);
+      expect(await ids({ search: `1%${word}` })).toEqual([]);
+      const { items } = await list({ ids: low });
+      const { refCode } = items[0] as unknown as { refCode: string };
+      expect(await ids({ search: refCode.toLowerCase() })).toEqual([low]);
+    });
+
+    it('filters, and never shows resident data', async () => {
+      expect(await ids({ category: 'garbage' })).toEqual([high]);
+      expect(await ids({ severity: 'low,critical' })).toEqual([critical, low]);
+      expect(await ids({ municipalityId: 'mun_none' })).toEqual([]);
+      expect(await ids({ status: 'resolved' })).toEqual([]);
+      const page = await list({ ids: `${low},${critical}` });
+      expect(page.items.map((item) => item.id)).toEqual([critical, low]);
+      expect(JSON.stringify(page)).not.toContain('Private words');
+      await request(http).get('/v1/issues').query({ status: 'rejected' }).expect(400);
+      await request(http).get('/v1/issues').query({ ids: 'nope' }).expect(400);
+    });
+
+    it('pages through a sort without gaps or repeats', async () => {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await list({
+          search: word,
+          sort: 'severity',
+          limit: 1,
+          ...(cursor ? { cursor } : {}),
+        });
+        seen.push(...page.items.map((item) => item.id));
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(seen).toEqual([critical, high, low]);
+
+      const newest = await list({ search: word, limit: 1 });
+      await request(http)
+        .get('/v1/issues')
+        .query({ sort: 'severity', cursor: newest.nextCursor })
+        .expect(400);
+    });
+
+    it('counts public issues by status', async () => {
+      const response = await request(http)
+        .get('/v1/issues/stats')
+        .query({ municipalityId: MUNICIPALITY })
+        .expect(200);
+      const { total, byStatus } = response.body;
+      expect(byStatus.reported).toBeGreaterThanOrEqual(3);
+      expect(total).toBe(
+        byStatus.reported + byStatus.acknowledged + byStatus.in_progress + byStatus.resolved,
+      );
+      const none = await request(http)
+        .get('/v1/issues/stats')
+        .query({ municipalityId: 'mun_none' })
+        .expect(200);
+      expect(none.body).toMatchObject({ total: 0, upvotes: 0 });
+    });
+
+    it('lets staff search their own list', async () => {
+      const manager = (await signIn(app, SEEDED.manager)).accessToken;
+      const response = await request(http)
+        .get('/v1/staff/issues')
+        .query({ search: word, severity: 'critical' })
+        .set('Authorization', `Bearer ${manager}`)
+        .expect(200);
+      expect(response.body.items.map((item: { id: string }) => item.id)).toEqual([critical]);
+    });
+  });
+
   it('gives the platform admin, and nobody else, the overview', async () => {
     await request(http).get('/v1/admin/overview').expect(401);
     const manager = (await signIn(app, SEEDED.manager)).accessToken;
@@ -296,6 +400,8 @@ describe('Public map and admin overview (e2e)', () => {
     expect(demo.open).toBeGreaterThan(0);
     expect(demo.oldestOpenAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(typeof demo.needsReview).toBe('number');
+    expect(demo.urgent).toBeGreaterThanOrEqual(2);
+    expect(demo.total).toBe(demo.open + demo.byStatus.resolved);
     expect(typeof response.body.unassignedReports).toBe('number');
     // Everything pending was just synced, so nothing is waiting.
     expect(response.body.indexLagSeconds).toBeNull();

@@ -3,6 +3,7 @@ import {
   afterCursor,
   and,
   asc,
+  containsText,
   desc,
   eq,
   inArray,
@@ -148,6 +149,9 @@ export class IssuesRepository {
       query.fieldRoleId ? eq(issue.fieldRoleId, query.fieldRoleId) : undefined,
       query.assignedToMe ? eq(issue.assigneeId, accountId) : undefined,
       query.needsReview === undefined ? undefined : eq(issue.needsReview, query.needsReview),
+      query.search
+        ? containsText([issue.titleEn, issue.titleAr, issue.titleFr, issue.refCode], query.search)
+        : undefined,
       query.cursor ? afterCursor(sort.columns, query.cursor, sort.direction) : undefined,
     ];
     const order = sort.direction === 'desc' ? desc : asc;

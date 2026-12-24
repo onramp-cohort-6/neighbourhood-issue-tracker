@@ -3,18 +3,44 @@ import { TenantDbProvider, localizedFrom, pendingSyncLagSeconds } from '@nit/db'
 import {
   MAP_MAX_ITEMS,
   NEARBY_MAX_ITEMS,
+  toPage,
+  type IssueStats,
   type IssueStatus,
   type MapIssue,
   type MapQuery,
   type NearbyIssue,
   type NearbyQuery,
+  type Page,
   type PlatformOverview,
   type PublicIssue,
+  type PublicIssueListQuery,
 } from '@nit/shared';
 import { AppError } from '../../common/errors/app-error.js';
+import { cursorValues } from '../../common/pagination/cursor.js';
 import { MediaUrlSigner } from '../../infra/storage/media-url-signer.js';
 import { ReportsService } from '../reports/reports.service.js';
-import { OverviewRepository } from './overview.repository.js';
+import { OverviewRepository, type PublicIssueRow } from './overview.repository.js';
+
+/** What anyone may see of an issue: never the resident's words, photos or device. */
+function toMapIssue(row: Omit<PublicIssueRow, 'resolvedAt'>): MapIssue {
+  return {
+    id: row.id,
+    municipalityId: row.municipalityId,
+    refCode: row.refCode,
+    status: row.status,
+    category: row.category,
+    severity: row.severity,
+    title: localizedFrom(row, 'title'),
+    location: { lat: row.lat, lng: row.lng },
+    upvoteCount: row.upvoteCount,
+    reportedAt: row.reportedAt.toISOString(),
+  } as MapIssue;
+}
+
+function withTotal(byStatus: IssueStats['byStatus']): Pick<IssueStats, 'total' | 'byStatus'> {
+  const { reported, acknowledged, in_progress, resolved } = byStatus;
+  return { total: reported + acknowledged + in_progress + resolved, byStatus };
+}
 
 @Injectable()
 export class OverviewService {
@@ -41,16 +67,7 @@ export class OverviewService {
       this.repo.resolutionPhotos(db, issueId),
     ]);
     return {
-      id: row.id,
-      municipalityId: row.municipalityId,
-      refCode: row.refCode,
-      status: row.status,
-      category: row.category,
-      severity: row.severity,
-      title: localizedFrom(row, 'title'),
-      location: { lat: row.lat, lng: row.lng },
-      upvoteCount: row.upvoteCount,
-      reportedAt: row.reportedAt.toISOString(),
+      ...toMapIssue(row),
       resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
       timeline: timeline.map((entry) => ({
         status: entry.status as IssueStatus,
@@ -60,7 +77,7 @@ export class OverviewService {
         ...this.signer.links(photo.path),
         contentType: photo.contentType,
       })),
-    } as PublicIssue;
+    };
   }
 
   async map(query: MapQuery): Promise<{ items: MapIssue[]; truncated: boolean }> {
@@ -68,37 +85,32 @@ export class OverviewService {
     const truncated = rows.length > MAP_MAX_ITEMS;
     return {
       truncated,
-      items: rows.slice(0, MAP_MAX_ITEMS).map((row) => ({
-        id: row.id,
-        municipalityId: row.municipalityId,
-        refCode: row.refCode,
-        status: row.status,
-        category: row.category,
-        severity: row.severity,
-        title: localizedFrom(row, 'title'),
-        location: { lat: row.lat, lng: row.lng },
-        upvoteCount: row.upvoteCount,
-        reportedAt: row.reportedAt.toISOString(),
-      })) as MapIssue[],
+      items: rows.slice(0, MAP_MAX_ITEMS).map(toMapIssue),
     };
+  }
+
+  async list(query: PublicIssueListQuery): Promise<Page<MapIssue>> {
+    const { sort } = query;
+    const cursor = cursorValues(
+      query.cursor,
+      sort === 'newest' ? ['string'] : ['number', 'string'],
+    );
+    const rows = await this.repo.list({ ...query, cursor });
+    return toPage(rows, query.limit, toMapIssue, (row) => {
+      if (sort === 'newest') return [row.id];
+      return [sort === 'severity' ? row.severityRank : row.upvoteCount, row.id];
+    });
+  }
+
+  async stats(municipalityId?: string): Promise<IssueStats> {
+    const { upvotes, ...counts } = await this.repo.stats(municipalityId);
+    return { ...withTotal(counts), upvotes };
   }
 
   async nearby(query: NearbyQuery): Promise<{ items: NearbyIssue[] }> {
     const rows = await this.repo.nearby(query, NEARBY_MAX_ITEMS);
     return {
-      items: rows.map((row) => ({
-        id: row.id,
-        municipalityId: row.municipalityId,
-        refCode: row.refCode,
-        status: row.status,
-        category: row.category,
-        severity: row.severity,
-        title: localizedFrom(row, 'title'),
-        location: { lat: row.lat, lng: row.lng },
-        upvoteCount: row.upvoteCount,
-        reportedAt: row.reportedAt.toISOString(),
-        distanceMeters: row.distanceMeters,
-      })) as NearbyIssue[],
+      items: rows.map((row) => ({ ...toMapIssue(row), distanceMeters: row.distanceMeters })),
     };
   }
 
@@ -109,8 +121,9 @@ export class OverviewService {
       this.indexLag(),
     ]);
     return {
-      municipalities: rows.map((row) => ({
+      municipalities: rows.map(({ reported, acknowledged, in_progress, resolved, ...row }) => ({
         ...row,
+        ...withTotal({ reported, acknowledged, in_progress, resolved }),
         oldestOpenAt: row.oldestOpenAt ? new Date(row.oldestOpenAt).toISOString() : null,
       })),
       unassignedReports,
