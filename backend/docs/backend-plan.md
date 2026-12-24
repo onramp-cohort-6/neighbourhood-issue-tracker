@@ -57,9 +57,9 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
 - `ReportLimitService`: 10 reports a day per device, counted atomically in Redis, day =
   midnight to midnight Lebanon time. Over the limit: `429 RATE_LIMITED` with `Retry-After`.
 - `GET /v1/devices/me/report-quota` so the resident app can show what is left.
-- **Known gap (open decision 4):** anyone can ask for a new device ID, so the limit stops
-  honest use and casual repeats, not a determined script. Closing it needs the team's choice:
-  hashed IP, a bot check on `POST /v1/devices` (`CHALLENGE_REQUIRED` already exists), or both.
+- Added later: at most 60 new device IDs an hour per network address (a keyed hash, kept for an
+  hour), so a script cannot get around the daily limit by asking for new IDs. A bot check
+  (`CHALLENGE_REQUIRED` exists) remains possible if that is not enough: open decision 4.
 
 ## Done — `backend/schema-sync`
 
@@ -180,7 +180,6 @@ Each line is one branch and one pull request.
 | --- | ------------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------- |
 | 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens; a typed API client generated from Swagger                          | Abdelhafiz: screens  |
 | 2   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
-| 3   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                                                       | Team: decision 4     |
 | 4   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
 | 5   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
 
@@ -194,7 +193,7 @@ to fit the screens once those exist.
 | 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep. | Nothing yet  | All                |
 | 2   | Which dataset has real municipality polygons?                                                                                    | Real routing | Mariam, Maroun     |
 | 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?    | Nothing yet  | Mariam, Abdelhafiz |
-| 4   | How is a resident identified for the 10 a day limit: device ID alone, or device ID plus hashed IP?                               | Next step 3  | All                |
+| 4   | Is the limit on new device IDs (60 an hour per address) enough, or is a bot check needed too?                                    | Nothing yet  | All                |
 | 5   | Are reports public before AI validation, or only after?                                                                          | Public map   | All                |
 | 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Next step 4  | Maroun             |
 | 7   | LLM provider and budget per report                                                                                               | Next step 4  | Maroun             |

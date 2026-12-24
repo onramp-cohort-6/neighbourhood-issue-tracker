@@ -120,6 +120,11 @@ matter most:
   different from each other and from development. Keep them in the provider's secret
   store. Changing one has side effects, listed in the example file.
 - **`CORS_ORIGINS`**: the dashboard addresses, or browsers will refuse to call the API.
+- **`TRUST_PROXY_HOPS`**: how many proxies are in front of the API, normally 1. The API limits
+  new resident device IDs per network address. With 0 behind a proxy, all residents count as
+  one address and new installs get `RATE_LIMITED`; with a number too high, a script can invent
+  its address and avoid the limit. Raise `DEVICES_PER_ADDRESS_PER_HOUR` if residents on one
+  mobile network are refused.
 - **`PUBLIC_API_URL`**: the public HTTPS address of the API, used in the photo links the
   API hands out.
 - **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set

@@ -21,6 +21,13 @@ const envSchema = z.object({
   TENANT_DB_PASSWORD_SECRET: z.string().min(1).default('TENANT_DB_PASSWORD'),
   /** Signs anonymous device IDs. Changing it invalidates every device ID already issued. */
   DEVICE_ID_SECRET: z.string().min(32),
+  /** New device IDs one network address may get per hour. 0 turns the limit off. */
+  DEVICES_PER_ADDRESS_PER_HOUR: z.coerce.number().int().min(0).default(60),
+  /**
+   * How many proxies stand between the internet and the API (a load balancer, Caddy, …).
+   * With the wrong number, every resident seems to come from the proxy's address.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   /** Signs staff access tokens. Changing it signs every staff member out. */
   JWT_SECRET: z.string().min(32),
   /** Signs the time-limited photo links. */
