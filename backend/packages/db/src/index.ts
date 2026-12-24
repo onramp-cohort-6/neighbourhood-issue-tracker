@@ -16,6 +16,7 @@ export {
   sql,
   type SQL,
 } from 'drizzle-orm';
+export * from './audit/audit-writes.js';
 export * from './client.js';
 export * from './env.js';
 export * from './ids.js';
@@ -43,4 +44,10 @@ export type {
   Report,
   StoredPhoto,
 } from './main/schema.js';
-export type { FieldRoleRow, IssueEventRow, IssueRow, StaffRow } from './municipality/schema.js';
+export type {
+  AuditLogRow,
+  FieldRoleRow,
+  IssueEventRow,
+  IssueRow,
+  StaffRow,
+} from './municipality/schema.js';

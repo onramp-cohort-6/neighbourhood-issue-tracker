@@ -5,6 +5,7 @@ import {
   inArray,
   mainSchema,
   municipalitySchema,
+  recordAudit,
   sql,
   localizedSet,
   type FieldRoleRow,
@@ -60,13 +61,24 @@ export class TeamRepository {
       description: LocalizedText;
       categories: IssueCategory[];
     },
+    actorId: string,
   ): Promise<void> {
-    await db.insert(fieldRole).values({
-      id: input.id,
-      ...localizedSet('name', input.name),
-      ...localizedSet('description', input.description),
-      categories: input.categories,
-    } as typeof fieldRole.$inferInsert);
+    await db.transaction(async (tx) => {
+      await tx.insert(fieldRole).values({
+        id: input.id,
+        ...localizedSet('name', input.name),
+        ...localizedSet('description', input.description),
+        categories: input.categories,
+      } as typeof fieldRole.$inferInsert);
+      await recordAudit(tx, [
+        {
+          action: 'field_role.created',
+          actorId,
+          targetId: input.id,
+          data: { categories: input.categories },
+        },
+      ]);
+    });
   }
 
   async updateRole(
@@ -78,19 +90,34 @@ export class TeamRepository {
       categories?: IssueCategory[];
       active?: boolean;
     },
+    actorId: string,
   ): Promise<boolean> {
-    const updated = await db
-      .update(fieldRole)
-      .set({
-        ...(input.name ? localizedSet('name', input.name) : {}),
-        ...(input.description ? localizedSet('description', input.description) : {}),
-        ...(input.categories ? { categories: input.categories } : {}),
-        ...(input.active === undefined ? {} : { active: input.active }),
-        updatedAt: sql`now()`,
-      })
-      .where(eq(fieldRole.id, id))
-      .returning({ id: fieldRole.id });
-    return updated.length === 1;
+    return db.transaction(async (tx) => {
+      const updated = await tx
+        .update(fieldRole)
+        .set({
+          ...(input.name ? localizedSet('name', input.name) : {}),
+          ...(input.description ? localizedSet('description', input.description) : {}),
+          ...(input.categories ? { categories: input.categories } : {}),
+          ...(input.active === undefined ? {} : { active: input.active }),
+          updatedAt: sql`now()`,
+        })
+        .where(eq(fieldRole.id, id))
+        .returning({ id: fieldRole.id });
+      if (updated.length !== 1) return false;
+      const changed = Object.entries(input)
+        .filter(([, value]) => value !== undefined)
+        .map(([field]) => field);
+      await recordAudit(tx, [
+        {
+          action: 'field_role.updated',
+          actorId,
+          targetId: id,
+          data: { changed, ...(input.active === undefined ? {} : { active: input.active }) },
+        },
+      ]);
+      return true;
+    });
   }
 
   /** Staff of the municipality with their email, which lives in the main DB. */

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { newId, type MunicipalityDb } from '@nit/db';
+import { TenantDbProvider, newId, recordAudit, type MunicipalityDb } from '@nit/db';
 import {
   ACCOUNT_TOKEN_TTL_HOURS,
   type AccountTokenPurpose,
@@ -39,6 +39,9 @@ const notFound = () => new AppError('NOT_FOUND', 'Staff member not found');
  *   account and its sessions
  * Both are safe to repeat.
  *
+ * Each change is written to the municipality's audit log with the person who made it:
+ * a manager, or the platform admin.
+ *
  * Every new setup link is also emailed to the staff member. The link is returned to the
  * caller as well, so a failed email never blocks an invite: the manager can pass it on.
  */
@@ -50,12 +53,14 @@ export class StaffAccountsService {
     @Inject(AccountsRepository) private readonly accounts: AccountsRepository,
     @Inject(StaffRowsRepository) private readonly rows: StaffRowsRepository,
     @Inject(Mailer) private readonly mailer: Mailer,
+    @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
   async create(
     db: MunicipalityDb,
     municipalityId: string,
+    callerId: string,
     body: CreateStaffBody,
   ): Promise<CreatedStaff> {
     // Only a field officer belongs to a team.
@@ -84,12 +89,11 @@ export class StaffAccountsService {
       throw error;
     }
     try {
-      await this.rows.insert(db, {
-        accountId,
-        displayName: body.displayName,
-        role: body.role,
-        fieldRoleId,
-      });
+      await this.rows.insert(
+        db,
+        { accountId, displayName: body.displayName, role: body.role, fieldRoleId },
+        callerId,
+      );
     } catch (error) {
       await this.accounts.remove(accountId);
       throw error;
@@ -145,12 +149,15 @@ export class StaffAccountsService {
     }
 
     const active = body.active ?? row.active;
-    const outcome = await this.rows.updateKeepingAManager(
-      db,
-      accountId,
-      { displayName: body.displayName, role, fieldRoleId, active },
-      losesManager,
+    const displayName = body.displayName ?? row.displayName;
+    const after = { displayName, role, fieldRoleId, active };
+    const changed = (Object.keys(after) as (keyof typeof after)[]).filter(
+      (field) => after[field] !== row[field],
     );
+    const outcome = await this.rows.updateKeepingAManager(db, accountId, after, losesManager, {
+      actorId: callerId,
+      changed,
+    });
     if (outcome === 'last_manager') {
       throw new AppError('FORBIDDEN', 'A municipality needs at least one active manager', {
         reason: 'LAST_MANAGER',
@@ -182,7 +189,11 @@ export class StaffAccountsService {
    * A new setup link for an account the caller manages. `municipalityId` null: the
    * platform admin, who may reach any account.
    */
-  async setupLink(accountId: string, municipalityId: string | null): Promise<SetupLink> {
+  async setupLink(
+    accountId: string,
+    municipalityId: string | null,
+    callerId: string,
+  ): Promise<SetupLink> {
     const owner = await this.accounts.find(accountId);
     if (!owner || (municipalityId !== null && owner.municipalityId !== municipalityId)) {
       throw notFound();
@@ -199,7 +210,24 @@ export class StaffAccountsService {
         reason: 'PEER_ACCOUNT',
       });
     }
-    return this.newSetupLink(owner, purpose);
+    const link = await this.newSetupLink(owner, purpose);
+    if (owner.municipalityId) {
+      // Suspended too: the admin's action on its staff is still that municipality's record.
+      const db = await this.tenants.forMunicipality(owner.municipalityId, [
+        'active',
+        'onboarding',
+        'suspended',
+      ]);
+      await recordAudit(db, [
+        {
+          action: 'staff.setup_link_sent',
+          actorId: callerId,
+          targetId: accountId,
+          data: { purpose },
+        },
+      ]);
+    }
+    return link;
   }
 
   private async newSetupLink(

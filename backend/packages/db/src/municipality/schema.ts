@@ -6,7 +6,8 @@
  * - issue         the tickets staff work on
  * - issue_report  every resident report that became, or was merged into, an issue
  * - issue_media   photos: the resident's, and the proof of the fix
- * - issue_event   append-only history of each issue (also its audit trail)
+ * - issue_event   append-only history of each issue
+ * - audit_log     append-only record of every change staff made: who, what, when
  * - outbox        changes waiting to be copied to the main DB's issue index
  *
  * Every write to an issue happens in one transaction with its history entry and its
@@ -28,12 +29,16 @@ import {
 } from 'drizzle-orm/pg-core';
 import {
   ACTOR_TYPES,
+  AUDIT_ACTIONS,
+  AUDIT_TARGET_TYPES,
   ISSUE_CATEGORIES,
   ISSUE_EVENT_TYPES,
   ISSUE_SEVERITIES,
   ISSUE_STATUSES,
   TENANT_SCOPED_ROLES,
   type ActorType,
+  type AuditAction,
+  type AuditTargetType,
   type IssueCategory,
   type IssueEventType,
   type IssueSeverity,
@@ -207,7 +212,7 @@ export const issueMedia = pgTable(
   ],
 );
 
-/** Append-only. Never updated or deleted: it is the issue's audit trail. */
+/** Append-only. Never updated; leaves only with its issue (a transfer takes it along). */
 export const issueEvent = pgTable(
   'issue_event',
   {
@@ -256,3 +261,28 @@ export const outbox = pgTable(
       .where(sql`${t.publishedAt} is not null`),
   ],
 );
+
+/**
+ * Append-only. Never updated or deleted, and not tied to the record it describes by a
+ * foreign key: the entry must outlive an issue that was transferred away.
+ */
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    action: text('action').$type<AuditAction>().notNull(),
+    actorId: text('actor_id').notNull(),
+    targetType: text('target_type').$type<AuditTargetType>().notNull(),
+    targetId: text('target_id').notNull(),
+    data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('audit_log_target_idx').on(t.targetType, t.targetId, t.id.desc()),
+    index('audit_log_actor_idx').on(t.actorId, t.id.desc()),
+    oneOf('audit_log_action_valid', t.action, AUDIT_ACTIONS),
+    oneOf('audit_log_target_valid', t.targetType, AUDIT_TARGET_TYPES),
+  ],
+);
+
+export type AuditLogRow = typeof auditLog.$inferSelect;

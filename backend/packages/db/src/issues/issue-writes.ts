@@ -2,6 +2,7 @@ import {
   DUPLICATE_RADIUS_METERS,
   DUPLICATE_WINDOW_DAYS,
   type ActorType,
+  type AuditAction,
   type IssueCategory,
   type IssueEventType,
   type IssueSeverity,
@@ -12,6 +13,7 @@ import {
   isOpen,
 } from '@nit/shared';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { recordAudit } from '../audit/audit-writes.js';
 import type { MunicipalityDb } from '../client.js';
 import { newId } from '../ids.js';
 import { geoPoint, latLngOf } from '../keyset.js';
@@ -25,7 +27,9 @@ import { refreshIssuePriority } from './issue-priority.js';
  * Every change to an issue goes through `recordIssueChange` inside the same
  * transaction: it appends the history entry and the outbox row. That is what keeps
  * the issue index in the main database complete: a change cannot commit without
- * its outbox row, and an outbox row cannot exist without its change.
+ * its outbox row, and an outbox row cannot exist without its change. A change made by
+ * staff also gets its audit log entry there, so no staff action on an issue can go
+ * unrecorded.
  *
  * Used by the API (staff actions) and the worker (new reports, upvotes).
  */
@@ -60,6 +64,8 @@ export interface NewIssueEvent {
   toStatus?: IssueStatus | null;
   note?: string | null;
   data?: Record<string, unknown>;
+  /** The audit log code for a staff change, when the event type alone does not say it. */
+  auditAction?: AuditAction;
 }
 
 export async function loadIssueSnapshot(
@@ -99,6 +105,35 @@ export async function loadIssueSnapshot(
   };
 }
 
+const AUDIT_ACTION_OF: Partial<Record<IssueEventType, AuditAction>> = {
+  status_changed: 'issue.status_changed',
+  assigned: 'issue.assigned',
+  classified: 'issue.classified',
+  // Staff add supporters to an issue in one way only: by merging a duplicate into it.
+  upvoted: 'issue.merged',
+};
+
+/** The audit log entries for the events staff made. The note stays in the history only. */
+function auditEntriesOf(snapshot: IssueSnapshot, events: readonly NewIssueEvent[]) {
+  return events.flatMap((event) => {
+    const action = event.auditAction ?? AUDIT_ACTION_OF[event.type];
+    if (event.actorType !== 'staff' || !event.actorId || !action) return [];
+    return [
+      {
+        action,
+        actorId: event.actorId,
+        targetId: snapshot.id,
+        data: {
+          refCode: snapshot.refCode,
+          ...(event.fromStatus ? { fromStatus: event.fromStatus } : {}),
+          ...(event.toStatus ? { toStatus: event.toStatus } : {}),
+          ...event.data,
+        },
+      },
+    ];
+  });
+}
+
 /**
  * Appends history entries and the outbox row for an issue that was just written.
  * Must run in the transaction that changed the issue.
@@ -131,6 +166,7 @@ export async function recordIssueChange(
     aggregateId: issueId,
     payload: snapshot as unknown as Record<string, unknown>,
   });
+  await recordAudit(tx, auditEntriesOf(snapshot, events));
   return snapshot;
 }
 
