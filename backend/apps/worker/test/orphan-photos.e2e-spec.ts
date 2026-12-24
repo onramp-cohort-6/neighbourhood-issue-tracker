@@ -8,12 +8,14 @@ import {
   mainSchema,
   newId,
   newRefCode,
+  thumbnailPathOf,
   type MainDb,
 } from '@nit/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ENV, type Env } from '../src/config/env.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
 import { OrphanPhotosService } from '../src/media/orphan-photos.service.js';
+import { PhotoBucket } from '../src/media/photo-bucket.service.js';
 
 const { report } = mainSchema;
 
@@ -41,7 +43,7 @@ describe('Orphaned photo sweep (e2e)', () => {
   beforeAll(async () => {
     moduleRef = await Test.createTestingModule({
       imports: [InfraModule],
-      providers: [OrphanPhotosService],
+      providers: [OrphanPhotosService, PhotoBucket],
     }).compile();
     service = moduleRef.get(OrphanPhotosService);
     mainDb = moduleRef.get(MAIN_DB);
@@ -64,7 +66,10 @@ describe('Orphaned photo sweep (e2e)', () => {
   it('deletes only old photos that no report or issue points to', async () => {
     const orphan = `${PREFIX}${newId('media')}.jpg`;
     const kept = `${PREFIX}${newId('media')}.jpg`;
-    await Promise.all([put(orphan), put(kept)]);
+    const lostThumbnail = thumbnailPathOf(`${PREFIX}${newId('media')}.png`);
+    await Promise.all(
+      [orphan, thumbnailPathOf(orphan), kept, thumbnailPathOf(kept), lostThumbnail].map(put),
+    );
     await mainDb.insert(report).values({
       id: reportId,
       refCode: newRefCode(),
@@ -87,9 +92,14 @@ describe('Orphaned photo sweep (e2e)', () => {
     expect(removed).toBe(1);
     expect(await exists(orphan)).toBe(false);
     expect(await exists(kept)).toBe(true);
+    // Thumbnails follow their photo; one whose photo is already gone goes too.
+    expect(await exists(thumbnailPathOf(orphan))).toBe(false);
+    expect(await exists(lostThumbnail)).toBe(false);
+    expect(await exists(thumbnailPathOf(kept))).toBe(true);
 
     await mainDb.delete(report).where(eq(report.id, reportId));
     await service.sweep({ prefixes: [PREFIX], olderThan: new Date(Date.now() + 60_000) });
     expect(await exists(kept)).toBe(false);
+    expect(await exists(thumbnailPathOf(kept))).toBe(false);
   });
 });

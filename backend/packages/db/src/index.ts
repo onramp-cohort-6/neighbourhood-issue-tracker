@@ -30,6 +30,7 @@ export * from './migrate.js';
 export * from './password.js';
 export * from './photo-bucket.js';
 export * from './provisioning.js';
+export * from './strip-metadata.js';
 export * from './sync/index-sync.js';
 export * from './tenant-db-provider.js';
 export * as mainSchema from './main/schema.js';

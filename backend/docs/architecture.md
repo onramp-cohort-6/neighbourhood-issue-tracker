@@ -82,7 +82,8 @@ apps/worker/src/
   processors/             one file per queue: report-processing, index-sync, translation,
                           cleanup
   municipalities/         the active municipalities, and running a sweep on each one alone
-  media/                  OrphanPhotosService: deletes photos no report or issue points to
+  media/                  PhotoBucket, PhotoProcessingService (resize, thumbnails),
+                          OrphanPhotosService: deletes photos no report or issue points to
   reports/                ReportPipeline: classify, deduplicate, route, save
   translation/            TranslationService: fills the languages nobody entered
   ai/                     HttpCivicAI (the AI service) and the FakeCivicAI / FakeTranslator
@@ -324,13 +325,13 @@ sequenceDiagram
 
 Names are fixed in `packages/shared/src/queues.ts`, and the payload of each queue is a zod
 schema in `jobs.ts`, checked when a job is added and again when it runs. `report-processing`,
-`index-sync`, `translation`, `cleanup` and `sla` (the priority refresh) are built; the others
+`media`, `index-sync`, `translation`, `cleanup` and `sla` (the priority refresh) are built; the others
 are planned.
 
 | Queue               | Does                                               | Trigger                              |
 | ------------------- | -------------------------------------------------- | ------------------------------------ |
 | `report-processing` | Validate, classify, route, dedup, score, save      | Each new report                      |
-| `media`             | Resize, strip EXIF, thumbnails                     | Each upload                          |
+| `media`             | Resize, strip metadata, thumbnails                 | Each upload, daily sweep             |
 | `index-sync`        | Copy issue changes into the main DB's issue index  | Each issue change                    |
 | `notifications`     | Email and push                                     | Status changes                       |
 | `sla`               | Refresh priority scores (later: overdue, escalate) | Hourly                               |
@@ -407,10 +408,25 @@ when a save failed; if any municipality database cannot be read, it deletes noth
 
 A phone writes into every photo where and when it was taken and on which device. Residents
 report anonymously and their photos show on the public map, so every upload passes through
-`stripMetadata` (apps/api, infra/storage) before it is stored: EXIF, XMP, IPTC, comments and
+`stripMetadata` (`@nit/db`) before it is stored: EXIF, XMP, IPTC, comments and
 anything appended after the image are removed, from JPEG, PNG and WebP. The pixels, the
 colour profile and a JPEG's orientation are kept, and nothing is recompressed. The report's
 position comes from the map pin, never from the photo.
+
+## Photo sizes
+
+After an upload the worker's `media` job makes the photo at most 2048 px on its longest side and
+stores a thumbnail beside it: at most 400 px, always WebP, key `<photo key>.thumb.webp`. Every
+photo in a response has both links, `url` and `thumbnailUrl`.
+
+- **A thumbnail link always works.** Until the thumbnail exists the API answers with the photo
+  itself, cached for a minute only.
+- **The thumbnail marks the photo as done.** It is written last, so a job that stopped half way
+  runs again, and a finished photo is never compressed twice. An empty thumbnail means the file
+  could not be read; the photo is then served as it is.
+- **A daily sweep** queues every photo without a thumbnail: jobs lost while Redis was down, and
+  photos stored before this existed. Those also lose the metadata they still carry.
+- A thumbnail is deleted with its photo. `bytes` in the databases is the size as uploaded.
 
 ## Moving an issue to another municipality
 

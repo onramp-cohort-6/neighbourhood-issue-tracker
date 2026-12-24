@@ -78,7 +78,7 @@ export const publicIssueSchema = mapIssueSchema.extend({
     .array(z.object({ status: z.enum(ISSUE_STATUSES), at: z.iso.datetime() }))
     .describe('Every status the issue reached, oldest first. No names, notes or staff.'),
   resolutionPhotos: z
-    .array(z.object({ url: z.string(), contentType: z.string() }))
+    .array(z.object({ url: z.string(), thumbnailUrl: z.string(), contentType: z.string() }))
     .describe('Photos staff took of the fix, as links that expire after one hour.'),
 });
 export type PublicIssue = z.infer<typeof publicIssueSchema>;

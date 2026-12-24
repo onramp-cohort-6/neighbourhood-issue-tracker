@@ -185,6 +185,7 @@ export const accountToken = pgTable(
 export interface StoredPhoto {
   path: string;
   contentType: PhotoContentType;
+  /** Size as uploaded; the worker may since have stored a smaller version. */
   bytes: number;
 }
 

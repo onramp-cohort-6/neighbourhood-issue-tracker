@@ -198,6 +198,7 @@ export class IssuesService {
       throw error;
     }
 
+    await this.jobs.requestPhotoProcessing(stored);
     await this.jobs.requestIndexSync(staff.municipalityId);
     return this.detail(db, issueId, scope, role);
   }
@@ -434,7 +435,7 @@ export class IssuesService {
       media: media.map((item) => ({
         id: item.id,
         kind: item.kind,
-        url: this.signer.url(item.path),
+        ...this.signer.links(item.path),
         contentType: item.contentType,
       })),
       history: history.map((event) => ({

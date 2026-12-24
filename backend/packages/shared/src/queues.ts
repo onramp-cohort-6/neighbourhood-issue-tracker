@@ -5,7 +5,7 @@
 export const QUEUES = {
   /** Validate, classify, route, dedup, score, save. Trigger: each new report. */
   reportProcessing: 'report-processing',
-  /** Resize, strip EXIF, thumbnails. Trigger: each upload. */
+  /** Resize, strip metadata, thumbnails. Trigger: each upload, daily sweep. */
   media: 'media',
   /** Copy issue changes into the main DB issue index. Trigger: each issue change. */
   indexSync: 'index-sync',
@@ -28,6 +28,7 @@ export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 /** The queues the worker processes today; the monitoring numbers cover these. */
 export const PROCESSED_QUEUES = [
   QUEUES.reportProcessing,
+  QUEUES.media,
   QUEUES.indexSync,
   QUEUES.translation,
   QUEUES.sla,

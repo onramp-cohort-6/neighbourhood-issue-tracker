@@ -165,6 +165,8 @@ there, the backend answers from its fixed rules and nothing fails.
 ## Done — since phase 3
 
 - Uploaded photos are stored without position, device or owner data.
+- Photos are resized to at most 2048 px and get a thumbnail (`thumbnailUrl`); a daily sweep does
+  the same for older photos and removes the metadata they still carry.
 - An audit log per municipality: who changed what and when, across issues, staff and field
   roles, read by managers at `GET /v1/staff/audit-log`.
 - A request ID on every log line, in the API and the worker; requests, errors and queue
@@ -178,10 +180,9 @@ Each line is one branch and one pull request.
 | --- | ------------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------- |
 | 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens; a typed API client generated from Swagger                          | Abdelhafiz: screens  |
 | 2   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
-| 3   | `backend/media-processing`     | Resize photos, thumbnails, and clean the photos stored before metadata was removed                       |                      |
-| 4   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                                                       | Team: decision 4     |
-| 5   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
-| 6   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
+| 3   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                                                       | Team: decision 4     |
+| 4   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
+| 5   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
 
 The endpoints were built ahead of the final frontend, with Swagger as the contract. They change
 to fit the screens once those exist.
@@ -193,7 +194,7 @@ to fit the screens once those exist.
 | 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep. | Nothing yet  | All                |
 | 2   | Which dataset has real municipality polygons?                                                                                    | Real routing | Mariam, Maroun     |
 | 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?    | Nothing yet  | Mariam, Abdelhafiz |
-| 4   | How is a resident identified for the 10 a day limit: device ID alone, or device ID plus hashed IP?                               | Next step 5  | All                |
+| 4   | How is a resident identified for the 10 a day limit: device ID alone, or device ID plus hashed IP?                               | Next step 3  | All                |
 | 5   | Are reports public before AI validation, or only after?                                                                          | Public map   | All                |
 | 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Next step 4  | Maroun             |
 | 7   | LLM provider and budget per report                                                                                               | Next step 4  | Maroun             |
