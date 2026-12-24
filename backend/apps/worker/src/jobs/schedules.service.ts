@@ -18,6 +18,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.cleanup) cleanup: Queue,
     @InjectQueue(QUEUES.translation) translation: Queue,
     @InjectQueue(QUEUES.sla) sla: Queue,
+    @InjectQueue(QUEUES.media) media: Queue,
   ) {
     this.queues = {
       [QUEUES.translation]: translation,
@@ -25,6 +26,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       [QUEUES.reportProcessing]: reportProcessing,
       [QUEUES.cleanup]: cleanup,
       [QUEUES.sla]: sla,
+      [QUEUES.media]: media,
     };
   }
 

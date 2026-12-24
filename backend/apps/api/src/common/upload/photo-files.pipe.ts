@@ -1,7 +1,7 @@
 import type { PipeTransform } from '@nestjs/common';
+import { stripMetadata } from '@nit/db';
 import { PHOTO_CONTENT_TYPES, REPORT_PHOTO_MAX_COUNT, type PhotoContentType } from '@nit/shared';
 import { detectImageType } from '../../infra/storage/image-type.js';
-import { stripMetadata } from '../../infra/storage/strip-metadata.js';
 import { AppError } from '../errors/app-error.js';
 import { PHOTOS_FIELD } from './photo-upload.interceptor.js';
 

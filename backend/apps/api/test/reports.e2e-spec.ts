@@ -1,11 +1,20 @@
 import type { INestApplication } from '@nestjs/common';
+import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { getQueueToken } from '@nestjs/bullmq';
-import { eq, inArray, mainSchema, type MainDb } from '@nit/db';
+import {
+  createPhotoBucketClient,
+  eq,
+  inArray,
+  mainSchema,
+  thumbnailPathOf,
+  type MainDb,
+} from '@nit/db';
 import { QUEUES, REF_CODE_PATTERN, REPORT_PHOTO_MAX_BYTES } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { deviceKey } from '../src/common/auth/device-id.js';
+import { ENV, type Env } from '../src/config/env.js';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
 import { MediaUrlSigner } from '../src/infra/storage/media-url-signer.js';
 import { PhotoStorage } from '../src/infra/storage/photo-storage.js';
@@ -264,5 +273,48 @@ describe('Report intake (e2e)', () => {
     await request(http)
       .get(signer.url(`reports/2026/01/med_${'0'.repeat(26)}.jpg`))
       .expect(404);
+  });
+
+  it('serves the thumbnail once it exists, and the photo itself until then', async () => {
+    const created = await send(await newDevice(), INSIDE, [JPEG]).expect(202);
+    const [stored] = await mainDb.select().from(report).where(eq(report.id, created.body.reportId));
+    const path = stored?.photos[0]?.path as string;
+    const { thumbnailUrl } = app.get(MediaUrlSigner).links(path);
+    const env = app.get<Env>(ENV);
+    const client = createPhotoBucketClient({
+      endpoint: env.S3_ENDPOINT,
+      region: env.S3_REGION,
+      accessKeyId: env.S3_ACCESS_KEY_ID,
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+    });
+    const putThumbnail = (body: Buffer) =>
+      client.send(
+        new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: thumbnailPathOf(path), Body: body }),
+      );
+    const expectPhoto = async () => {
+      const standIn = await request(http).get(thumbnailUrl).expect(200);
+      expect(standIn.headers['content-type']).toBe('image/jpeg');
+      // Kept only briefly, so the browser asks again and gets the thumbnail.
+      expect(standIn.headers['cache-control']).toBe('private, max-age=60');
+      expect(Buffer.compare(standIn.body, JPEG)).toBe(0);
+    };
+
+    try {
+      await expectPhoto();
+      // Empty: the worker could not read the photo.
+      await putThumbnail(Buffer.alloc(0));
+      await expectPhoto();
+
+      await putThumbnail(Buffer.from('small'));
+      const thumbnail = await request(http).get(thumbnailUrl).expect(200);
+      expect(thumbnail.headers['content-type']).toBe('image/webp');
+      expect(thumbnail.headers['cache-control']).toContain('immutable');
+      expect(thumbnail.body.toString()).toBe('small');
+
+      await app.get(PhotoStorage).remove([path]);
+      await request(http).get(thumbnailUrl).expect(404);
+    } finally {
+      client.destroy();
+    }
   });
 });

@@ -107,6 +107,8 @@ export class OverviewController {
         resolutionPhotos: [
           {
             url: '/v1/media/resolutions/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8d.jpg?exp=1765530000&sig=...',
+            thumbnailUrl:
+              '/v1/media/resolutions/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8d.jpg.thumb.webp?exp=1765530000&sig=...',
             contentType: 'image/jpeg',
           },
         ],

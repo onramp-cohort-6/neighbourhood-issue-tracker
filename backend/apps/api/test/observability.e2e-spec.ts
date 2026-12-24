@@ -118,7 +118,14 @@ describe('Request IDs and metrics (e2e)', () => {
   it('shows the backlog of every queue the worker processes', async () => {
     const text = await metrics();
     expect(text).toContain('queue_metrics_up 1');
-    for (const queue of ['report-processing', 'index-sync', 'translation', 'sla', 'cleanup']) {
+    for (const queue of [
+      'report-processing',
+      'media',
+      'index-sync',
+      'translation',
+      'sla',
+      'cleanup',
+    ]) {
       expect(text).toMatch(new RegExp(`queue_jobs\\{queue="${queue}",state="waiting"\\} \\d+`));
     }
   });

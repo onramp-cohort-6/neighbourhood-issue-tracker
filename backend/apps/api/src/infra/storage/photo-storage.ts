@@ -19,6 +19,8 @@ import {
   STORED_PATH_PATTERN,
   createPhotoBucketClient,
   newId,
+  photoPathOf,
+  thumbnailPathOf,
   type PhotoFolder,
   type StoredPhoto,
 } from '@nit/db';
@@ -80,11 +82,12 @@ export class PhotoStorage implements OnModuleInit, OnModuleDestroy {
     return { path, contentType: photo.contentType, bytes: photo.bytes.length };
   }
 
-  /** Deletes stored photos, e.g. when the record they belonged to was not saved. */
+  /** Deletes stored photos and their thumbnails, e.g. when the record they belonged to was not saved. */
   async remove(paths: readonly string[]): Promise<void> {
     const results = await Promise.allSettled(
       paths
         .filter((path) => STORED_PATH_PATTERN.test(path))
+        .flatMap((path) => [path, thumbnailPathOf(path)])
         .map((path) =>
           this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: path })),
         ),
@@ -98,9 +101,9 @@ export class PhotoStorage implements OnModuleInit, OnModuleDestroy {
     await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }), { abortSignal });
   }
 
-  /** A stored photo, or null when the key is not one we issued or the object is gone. */
+  /** A stored photo or thumbnail, or null when the key is not one we issued or the object is gone. */
   async open(path: string): Promise<{ stream: Readable; bytes: number } | null> {
-    if (!STORED_PATH_PATTERN.test(path)) return null;
+    if (!STORED_PATH_PATTERN.test(photoPathOf(path))) return null;
     try {
       const object = await this.client.send(
         new GetObjectCommand({ Bucket: this.bucket, Key: path }),

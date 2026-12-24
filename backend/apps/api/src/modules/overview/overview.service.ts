@@ -57,7 +57,7 @@ export class OverviewService {
         at: entry.at.toISOString(),
       })),
       resolutionPhotos: photos.map((photo) => ({
-        url: this.signer.url(photo.path),
+        ...this.signer.links(photo.path),
         contentType: photo.contentType,
       })),
     } as PublicIssue;

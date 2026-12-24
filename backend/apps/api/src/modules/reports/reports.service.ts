@@ -77,6 +77,7 @@ export class ReportsService {
       throw error;
     }
 
+    await this.jobs.requestPhotoProcessing(stored);
     if (municipality) {
       // The job ID makes a duplicate enqueue a no-op. If Redis is down the report is
       // still saved, and the worker's sweep picks it up within minutes.

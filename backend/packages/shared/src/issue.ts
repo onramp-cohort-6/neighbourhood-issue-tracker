@@ -116,6 +116,9 @@ export const issueMediaSchema = z.object({
   id: idSchema('media'),
   kind: z.enum(['report', 'resolution']).describe('Photo from the resident, or proof of the fix.'),
   url: z.string().describe('Signed link, valid for one hour. Use it directly in an <img>.'),
+  thumbnailUrl: z
+    .string()
+    .describe('The same photo, at most 400 px and always WebP, for lists and previews.'),
   contentType: z.string(),
 });
 export type IssueMedia = z.infer<typeof issueMediaSchema>;

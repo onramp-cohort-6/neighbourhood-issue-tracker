@@ -16,6 +16,8 @@ release, and the two ways to host it. For running it on your own computer, see
 | **Photo storage** | Any S3-compatible bucket: RustFS, AWS S3, Cloudflare R2, …    | No                     |
 
 The API can run as several copies behind a load balancer: it keeps no state of its own.
+The worker unpacks photos in memory to resize them, two at a time: give it 1 GB.
+
 Run **one** worker to start with; more copies are safe but only needed when the queues
 fall behind.
 
