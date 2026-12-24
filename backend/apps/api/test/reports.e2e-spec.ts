@@ -95,7 +95,10 @@ describe('Report intake (e2e)', () => {
 
     const queue = app.get<Queue>(getQueueToken(QUEUES.reportProcessing));
     const job = await queue.getJob(response.body.reportId);
-    expect(job?.data).toEqual({ reportId: response.body.reportId });
+    expect(job?.data).toEqual({
+      reportId: response.body.reportId,
+      requestId: response.headers['x-request-id'],
+    });
 
     const quota = await request(http)
       .get('/v1/devices/me/report-quota')
