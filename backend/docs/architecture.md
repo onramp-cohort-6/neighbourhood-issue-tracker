@@ -460,3 +460,32 @@ between municipalities, and managers read it at `GET /v1/staff/audit-log`.
   are not staff of the municipality, so the entry has their ID and no name.
 
 Not recorded yet: sign-ins, and a staff member setting their own password.
+
+## Logs and metrics
+
+**Following one request.** Every request gets an ID (`req_…`), returned as `X-Request-Id` and
+in error bodies. Every log line written while handling it carries that ID, and so do the
+background jobs it starts: search the logs of the API and the worker for one ID to see the
+whole story of one report.
+
+- Code logs with `new Logger(name)` as before. `@nit/logging` (`packages/logging`) adds the
+  IDs from the surrounding request or job, so no function passes them along.
+- A job added inside a request must go through `JobQueue`, or `withRequestId` in the worker.
+  Requests for the same index sync are merged into one job, which keeps the first one's ID.
+  Scheduled jobs have a job ID and no request ID.
+- The API writes one line per request: method, path, status, error code, duration. The query
+  is left out, because it can hold a resident's position. Health checks are not logged.
+- Development prints readable lines; production prints one JSON object per line.
+
+**Numbers.** `GET /v1/metrics` answers in the Prometheus text format, to a monitoring tool
+that sends `METRICS_TOKEN` as bearer token. Without that setting the route answers 404.
+
+| Metric                          | Shows                                                               |
+| ------------------------------- | ------------------------------------------------------------------- |
+| `http_request_duration_seconds` | Requests, errors and durations, by method, route pattern and status |
+| `queue_jobs`                    | Jobs waiting, running, delayed and failed, for each queue           |
+| `queue_metrics_up`              | 0 when Redis did not answer                                         |
+| `process_…`, `nodejs_…`         | Memory, CPU and event loop delay of the API process                 |
+
+The worker has no address of its own; `queue_jobs` shows whether it keeps up. A queue the
+worker starts to process is added to `PROCESSED_QUEUES` in `@nit/shared`.

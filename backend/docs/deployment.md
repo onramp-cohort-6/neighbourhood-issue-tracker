@@ -144,6 +144,22 @@ If a required setting is missing or wrong, the API or worker stops at start with
 
 The worker has no address; a stopped worker shows as jobs piling up in Redis.
 
+## Logs and metrics
+
+In production the API and the worker write one JSON object per line. To follow a problem
+someone reports, search both for the `requestId` they were shown:
+
+```
+docker compose -f docker-compose.prod.yml --env-file .env.production logs api worker | grep req_8f2a41c09d3b7e65
+```
+
+To collect numbers, set `METRICS_TOKEN` and point a Prometheus-compatible tool at
+`GET /v1/metrics` with that token as bearer token. Worth an alert:
+
+- `queue_jobs{state="waiting"}` keeps growing: the worker is down or too slow;
+- `queue_jobs{state="failed"}` grows: jobs gave up after their retries;
+- answers with status `500` in `http_request_duration_seconds_count`.
+
 ## Still to decide before going live
 
 - **Email provider:** invite and password-reset emails are only written to the log.

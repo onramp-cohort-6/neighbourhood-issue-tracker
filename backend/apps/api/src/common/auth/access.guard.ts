@@ -8,6 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { DEVICE_ID_HEADER } from '@nit/shared';
 import type { Request } from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { ENV, type Env } from '../../config/env.js';
 import { ACCESS_KEY, type Access } from '../docs/api-doc.decorator.js';
 import { AppError } from '../errors/app-error.js';
@@ -25,6 +26,7 @@ export interface DeviceRequest extends Request {
  *
  * - public: anyone
  * - device: a valid `X-Device-Id` (anonymous resident)
+ * - operations: the `METRICS_TOKEN` setting as bearer token
  * - staff roles: a valid bearer access token whose role is listed
  */
 @Injectable()
@@ -62,6 +64,15 @@ export class AccessGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<StaffRequest>();
     const header = request.header('authorization') ?? '';
     const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
+
+    if (access === 'operations') {
+      if (!this.env.METRICS_TOKEN) throw new AppError('NOT_FOUND', 'Metrics are switched off');
+      if (!sameSecret(token, this.env.METRICS_TOKEN)) {
+        throw new AppError('UNAUTHENTICATED', 'Missing or wrong metrics token');
+      }
+      return true;
+    }
+
     const staff = token ? await this.tokens.verify(token) : null;
     if (!staff) {
       throw new AppError('UNAUTHENTICATED', 'Missing, invalid or expired access token');
@@ -72,6 +83,12 @@ export class AccessGuard implements CanActivate {
     request.staff = staff;
     return true;
   }
+}
+
+/** Compares hashes, so neither the length nor a partial match shows in the timing. */
+function sameSecret(given: string, expected: string): boolean {
+  const digest = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
 }
 
 /** The checked device ID of the caller, on routes with `access: 'device'`. */

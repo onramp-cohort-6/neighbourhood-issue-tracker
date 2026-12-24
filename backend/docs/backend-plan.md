@@ -167,6 +167,8 @@ there, the backend answers from its fixed rules and nothing fails.
 - Uploaded photos are stored without position, device or owner data.
 - An audit log per municipality: who changed what and when, across issues, staff and field
   roles, read by managers at `GET /v1/staff/audit-log`.
+- A request ID on every log line, in the API and the worker; requests, errors and queue
+  backlog at `GET /v1/metrics`.
 
 ## Next, in order
 
@@ -177,10 +179,9 @@ Each line is one branch and one pull request.
 | 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens; a typed API client generated from Swagger                          | Abdelhafiz: screens  |
 | 2   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
 | 3   | `backend/media-processing`     | Resize photos, thumbnails, and clean the photos stored before metadata was removed                       |                      |
-| 4   | `backend/observability`        | A request ID on every log line; counts of requests, errors and queue backlog                             |                      |
-| 5   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                                                       | Team: decision 4     |
-| 6   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
-| 7   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
+| 4   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                                                       | Team: decision 4     |
+| 5   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
+| 6   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
 
 The endpoints were built ahead of the final frontend, with Swagger as the contract. They change
 to fit the screens once those exist.

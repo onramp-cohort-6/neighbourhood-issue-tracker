@@ -32,6 +32,8 @@ export type Access =
   | 'public'
   /** An anonymous resident, identified by the `X-Device-Id` header. */
   | 'device'
+  /** A monitoring tool, with the `METRICS_TOKEN` setting as bearer token. */
+  | 'operations'
   /** Signed-in staff holding one of these roles. */
   | readonly StaffRole[];
 
@@ -41,7 +43,7 @@ export const ACCESS_KEY = 'nit:access';
 export const STAFF_AUTH_SCHEME = 'staff';
 
 export function isStaffAccess(access: Access): access is readonly StaffRole[] {
-  return access !== 'public' && access !== 'device';
+  return typeof access !== 'string';
 }
 
 const CLIENTS = {
@@ -104,6 +106,9 @@ function accessText(access: Access): string {
   if (access === 'device') {
     return `Anonymous resident. Send the \`${DEVICE_ID_HEADER}\` header (from \`POST /v1/devices\`); no account needed.`;
   }
+  if (access === 'operations') {
+    return 'Monitoring only: send `Authorization: Bearer <METRICS_TOKEN>`, a setting of the server. Staff tokens do not work here.';
+  }
   const roles = access.map((role) => ROLE_LABELS[role]).join(', ');
   return `Staff sign-in required: send \`Authorization: Bearer <accessToken>\` from \`POST /v1/auth/sign-in\`. Allowed roles: ${roles}. Any other role gets \`FORBIDDEN\`.`;
 }
@@ -132,6 +137,10 @@ function errorList(options: ApiDocOptions): { code: ErrorCode; when: string }[] 
       'INVALID_DEVICE_ID',
       `The \`${DEVICE_ID_HEADER}\` header is missing or was not issued by this server.`,
     );
+  }
+  if (options.access === 'operations') {
+    add('UNAUTHENTICATED', 'The token is missing or wrong.');
+    add('NOT_FOUND', 'The server has no `METRICS_TOKEN`, so the route is off.');
   }
   if (isStaffAccess(options.access)) {
     add('UNAUTHENTICATED', 'No access token, or it is invalid or expired. Refresh it, then retry.');

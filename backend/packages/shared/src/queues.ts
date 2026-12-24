@@ -24,3 +24,12 @@ export const QUEUES = {
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
+
+/** The queues the worker processes today; the monitoring numbers cover these. */
+export const PROCESSED_QUEUES = [
+  QUEUES.reportProcessing,
+  QUEUES.indexSync,
+  QUEUES.translation,
+  QUEUES.sla,
+  QUEUES.cleanup,
+] as const;

@@ -8,6 +8,7 @@ import {
   type JobPayload,
   type TranslationTarget,
 } from '@nit/shared';
+import { withRequestId } from '@nit/logging';
 import type { JobsOptions, Queue } from 'bullmq';
 
 type EnqueuedQueue =
@@ -40,7 +41,7 @@ export class JobQueue {
     options: JobsOptions = {},
   ): Promise<void> {
     const data = JOB_PAYLOADS[queue].parse(payload);
-    await this.queues[queue].add(queue, data, options);
+    await this.queues[queue].add(queue, withRequestId(data), options);
   }
 
   /** Asks the worker to fill the missing languages of a record. Never throws. */

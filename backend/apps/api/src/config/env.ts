@@ -42,6 +42,8 @@ const envSchema = z.object({
     .string()
     .refine((value) => value.includes('{token}'), 'must contain {token}')
     .default('http://localhost:5173/setup-password?token={token}'),
+  /** Lets a monitoring tool read `GET /v1/metrics`. Unset: the route answers 404. */
+  METRICS_TOKEN: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(16).optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;

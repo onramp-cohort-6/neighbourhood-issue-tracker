@@ -22,9 +22,13 @@ const OFFICER: StaffPrincipal = {
   sessionId: 'ses_01jf3k8q2m7x9v4t6r1p0s5n8b',
 };
 
-function setup(access: Access | undefined, headers: Record<string, string> = {}) {
+function setup(
+  access: Access | undefined,
+  headers: Record<string, string> = {},
+  extra: Partial<Env> = {},
+) {
   const reflector = { getAllAndOverride: () => access } as unknown as Reflector;
-  const guard = new AccessGuard(reflector, env, tokens);
+  const guard = new AccessGuard(reflector, { ...env, ...extra }, tokens);
   const request = {
     header: (name: string) => headers[name.toLowerCase()],
   } as unknown as DeviceRequest & StaffRequest;
@@ -54,6 +58,21 @@ describe('AccessGuard', () => {
   it('refuses a route that declares no access', async () => {
     const { guard, context } = setup(undefined);
     expect(await codeOf(() => guard.canActivate(context))).toBe('FORBIDDEN');
+  });
+
+  it('opens a monitoring route to the metrics token only, and hides it when none is set', async () => {
+    const METRICS_TOKEN = 'metrics-token-of-the-server';
+    const run = (authorization: string, extra: Partial<Env>) => {
+      const { guard, context } = setup('operations', { authorization }, extra);
+      return codeOf(() => guard.canActivate(context));
+    };
+    const { token: staff } = await tokens.issue(OFFICER);
+
+    expect(await run(`Bearer ${METRICS_TOKEN}`, { METRICS_TOKEN })).toBeUndefined();
+    expect(await run('Bearer wrong', { METRICS_TOKEN })).toBe('UNAUTHENTICATED');
+    expect(await run('', { METRICS_TOKEN })).toBe('UNAUTHENTICATED');
+    expect(await run(`Bearer ${staff}`, { METRICS_TOKEN })).toBe('UNAUTHENTICATED');
+    expect(await run('', {})).toBe('NOT_FOUND');
   });
 
   it('accepts a valid device ID and hands it to the route', async () => {

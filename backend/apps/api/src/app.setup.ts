@@ -2,7 +2,9 @@ import type { INestApplication } from '@nestjs/common';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
+import { requestObserver } from './common/middleware/request-observer.middleware.js';
 import type { Env } from './config/env.js';
+import { HttpMetrics } from './infra/metrics/http-metrics.js';
 
 export const API_PREFIX = 'v1';
 
@@ -13,6 +15,7 @@ export const API_PREFIX = 'v1';
 export function configureApp(app: INestApplication, env: Env): void {
   app.setGlobalPrefix(API_PREFIX);
   app.use(requestIdMiddleware);
+  app.use(requestObserver(app.get(HttpMetrics)));
   app.use(helmet());
   // Responses carry tokens and signed photo links: nothing is cached unless a route
   // says otherwise (photos and the public map set their own Cache-Control).

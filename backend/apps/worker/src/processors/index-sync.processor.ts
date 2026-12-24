@@ -1,6 +1,7 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import { TenantDbProvider, syncIssueIndex, type MainDb, type SyncResult } from '@nit/db';
+import { withRequestId } from '@nit/logging';
 import { QUEUES, indexSyncDeduplication, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import { MAIN_DB } from '../infra/infra.module.js';
@@ -49,7 +50,7 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
     });
     if (result.more) {
       // Busy municipality: give other queued work a turn, then continue.
-      await this.queue.add('sync', payload, {
+      await this.queue.add('sync', withRequestId(payload), {
         deduplication: indexSyncDeduplication(payload.municipalityId),
       });
     }
