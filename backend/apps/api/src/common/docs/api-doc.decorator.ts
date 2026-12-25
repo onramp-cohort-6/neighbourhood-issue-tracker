@@ -21,6 +21,7 @@ import type { z } from 'zod';
 import {
   describeFields,
   toOpenApiSchema,
+  toRequestSchema,
   validationTable,
   type FieldDoc,
   type OpenApiSchema,
@@ -205,7 +206,7 @@ const ERROR_BODY_SCHEMA = {
 
 function requestFields(options: ApiDocOptions) {
   const collect = (schema: z.ZodType | undefined, where: string) =>
-    schema ? describeFields(toOpenApiSchema(schema)).map((field) => ({ where, field })) : [];
+    schema ? describeFields(toRequestSchema(schema)).map((field) => ({ where, field })) : [];
   const files = options.upload
     ? [
         {
@@ -236,7 +237,7 @@ function requestFields(options: ApiDocOptions) {
 
 function multipartBody(options: ApiDocOptions): Record<string, unknown> {
   const upload = options.upload!;
-  const fields = options.body ? toOpenApiSchema(options.body) : { properties: {}, required: [] };
+  const fields = options.body ? toRequestSchema(options.body) : { properties: {}, required: [] };
   return {
     type: 'object',
     required: [...(fields.required ?? []), ...(upload.minFiles > 0 ? [upload.field] : [])],
@@ -284,7 +285,7 @@ function buildDescription(options: ApiDocOptions): string {
 
 function parameterDecorators(schema: z.ZodType | undefined, where: 'query' | 'path') {
   if (!schema) return [];
-  const root = toOpenApiSchema(schema);
+  const root = toRequestSchema(schema);
   return Object.entries(root.properties ?? {}).map(([name, property]) => {
     const { description, ...rest } = property;
     const parameter = {
@@ -292,7 +293,11 @@ function parameterDecorators(schema: z.ZodType | undefined, where: 'query' | 'pa
       required: (root.required ?? []).includes(name),
       description: description ?? fieldSummary(describeFields(root), name),
       schema: rest as Record<string, unknown>,
-    };
+      // Lists are sent as one comma-separated value: `status=reported,resolved`.
+      ...(where === 'query' && rest.type === 'array'
+        ? { style: 'form' as const, explode: false }
+        : {}),
+    } as const;
     return where === 'query' ? ApiQuery(parameter) : ApiParam(parameter);
   });
 }
@@ -347,7 +352,7 @@ export function ApiDoc(options: ApiDocOptions): MethodDecorator {
     ...(options.upload
       ? [ApiConsumes('multipart/form-data'), ApiBody({ schema: multipartBody(options) })]
       : options.body
-        ? [ApiBody({ schema: toOpenApiSchema(options.body) as Record<string, unknown> })]
+        ? [ApiBody({ schema: toRequestSchema(options.body) as Record<string, unknown> })]
         : []),
     ApiResponse({
       status: options.response.status ?? 200,

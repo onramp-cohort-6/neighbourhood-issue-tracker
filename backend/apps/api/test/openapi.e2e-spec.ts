@@ -133,6 +133,31 @@ describe('OpenAPI documentation (e2e)', () => {
     expect(resolve?.responses['400']?.description).toContain('VALIDATION_FAILED');
   });
 
+  it('describes requests as they are sent, so a generated client is right', () => {
+    const list = operations.find(({ id }) => id === 'GET /v1/staff/issues')?.operation;
+    const parameter = (name: string) =>
+      list?.parameters?.find((entry) => (entry as { name: string }).name === name);
+
+    // A default, or a value the server converts, does not make a field required.
+    for (const name of ['cursor', 'limit', 'sort', 'search', 'assignedToMe']) {
+      expect(parameter(name), name).toMatchObject({ required: false });
+    }
+    expect(parameter('cursor')).toMatchObject({ schema: { type: 'string' } });
+    expect(parameter('assignedToMe')).toMatchObject({ schema: { enum: ['true', 'false'] } });
+    expect(parameter('status')).toMatchObject({
+      schema: { type: 'array' },
+      style: 'form',
+      explode: false,
+    });
+
+    for (const { id, operation } of operations) {
+      for (const entry of operation.parameters ?? []) {
+        const { name, schema } = entry as { name: string; schema?: Record<string, unknown> };
+        expect(schema?.type ?? schema?.enum ?? schema?.anyOf, `${id} ${name}`).toBeDefined();
+      }
+    }
+  });
+
   it('documents the device header and its error on resident routes', () => {
     const quota = operations.find(({ id }) => id === 'GET /v1/devices/me/report-quota')?.operation;
 

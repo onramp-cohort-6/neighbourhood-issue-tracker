@@ -165,6 +165,11 @@ there, the backend answers from its fixed rules and nothing fails.
 ## Done — since phase 3
 
 - Uploaded photos are stored without position, device or owner data.
+- The API fits the screens of `frontend/`: a public issue list with search and counts, support that
+  can be taken back, "my reports" linked to their issues, search for staff, and status counts for
+  the platform admin. [frontend-guide.md](frontend-guide.md) maps each screen to its endpoint and
+  lists what still has to be decided together.
+- Swagger describes requests as they are sent, so a client can be generated from it.
 - Photos are resized to at most 2048 px and get a thumbnail (`thumbnailUrl`); a daily sweep does
   the same for older photos and removes the metadata they still carry.
 - An audit log per municipality: who changed what and when, across issues, staff and field
@@ -178,13 +183,12 @@ Each line is one branch and one pull request.
 
 | #   | Branch                         | Delivers                                                                                                 | Needs from           |
 | --- | ------------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------- |
-| 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens; a typed API client generated from Swagger                          | Abdelhafiz: screens  |
-| 2   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
-| 4   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
-| 5   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
+| 1   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
+| 2   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
+| 3   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
 
-The endpoints were built ahead of the final frontend, with Swagger as the contract. They change
-to fit the screens once those exist.
+The endpoints were built ahead of the final frontend, with Swagger as the contract. They now
+fit the first screens; the open differences are in [frontend-guide.md](frontend-guide.md).
 
 ## Open decisions
 
@@ -195,8 +199,8 @@ to fit the screens once those exist.
 | 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?    | Nothing yet  | Mariam, Abdelhafiz |
 | 4   | Is the limit on new device IDs (60 an hour per address) enough, or is a bot check needed too?                                    | Nothing yet  | All                |
 | 5   | Are reports public before AI validation, or only after?                                                                          | Public map   | All                |
-| 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Next step 4  | Maroun             |
-| 7   | LLM provider and budget per report                                                                                               | Next step 4  | Maroun             |
+| 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Next step 2  | Maroun             |
+| 7   | LLM provider and budget per report                                                                                               | Next step 2  | Maroun             |
 | 8   | Hosting provider and region                                                                                                      | Deployment   | All                |
 
 ## Notes for whoever works in this code
