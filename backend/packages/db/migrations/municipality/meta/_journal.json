@@ -50,6 +50,13 @@
       "when": 1798088259756,
       "tag": "0006_audit_log",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798229279276,
+      "tag": "0007_watery_supreme_intelligence",
+      "breakpoints": true
     }
   ]
 }

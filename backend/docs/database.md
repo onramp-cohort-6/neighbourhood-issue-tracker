@@ -81,6 +81,9 @@ visible to staff:** the device behind a report.
   the caller's version matches, otherwise `409 VERSION_CONFLICT`.
 - **Lists use keyset pagination** (`afterCursor`): `where (sort, id) < (cursor)` over a
   matching index. Never OFFSET.
+- An index for a list sorted newest or largest first is declared **without** `.desc()`:
+  PostgreSQL reads it backwards. drizzle's `.desc()` makes `DESC NULLS LAST`, which does not
+  match the `ORDER BY … DESC` of our queries, so such an index is never used for sorting.
 
 ## Writing an issue
 
