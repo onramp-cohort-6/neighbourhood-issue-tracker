@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_STATUSES } from './issue-status.js';
-import { SUPPORTED_LOCALES } from './locale.js';
+import { SUPPORTED_LOCALES, localizedTextSchema } from './locale.js';
 import { municipalitySummarySchema, type MunicipalitySummary } from './municipality.js';
 import { pageQueryShape } from './pagination.js';
 
@@ -70,6 +70,12 @@ export const myReportSchema = z.object({
     .enum(ISSUE_STATUSES)
     .nullable()
     .describe('Progress of the issue this report became part of. Null until it is routed.'),
+  issueId: idSchema('issue')
+    .nullable()
+    .describe(
+      'The issue it became part of: open it with `GET /v1/issues/{issueId}`, unless `issueStatus` is `rejected`, `duplicate` or `cant_fix`. Null until it is routed.',
+    ),
+  title: localizedTextSchema.nullable().describe("The issue's title. Null until it is routed."),
   municipalityId: z.string().nullable(),
   submittedAt: z.iso.datetime(),
 });

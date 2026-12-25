@@ -45,6 +45,7 @@ describe('OpenAPI documentation (e2e)', () => {
 
   it('covers every route', () => {
     expect(operations.map(({ id }) => id).sort()).toEqual([
+      'DELETE /v1/issues/{issueId}/support',
       'GET /v1/admin/municipalities',
       'GET /v1/admin/overview',
       'GET /v1/auth/me',

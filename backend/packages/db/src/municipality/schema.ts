@@ -212,7 +212,10 @@ export const issueMedia = pgTable(
   ],
 );
 
-/** Append-only. Never updated; leaves only with its issue (a transfer takes it along). */
+/**
+ * Append-only. Never updated; leaves only with its issue (a transfer takes it along), or
+ * when a resident takes their support back.
+ */
 export const issueEvent = pgTable(
   'issue_event',
   {

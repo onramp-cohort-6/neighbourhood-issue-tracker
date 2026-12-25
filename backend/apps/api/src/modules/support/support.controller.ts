@@ -1,6 +1,12 @@
-import { Controller, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import { Controller, Delete, HttpCode, Inject, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { issueIdParamsSchema, supportResponseSchema, type SupportResponse } from '@nit/shared';
+import {
+  issueIdParamsSchema,
+  supportRemovedSchema,
+  supportResponseSchema,
+  type SupportRemoved,
+  type SupportResponse,
+} from '@nit/shared';
 import { CurrentDevice } from '../../common/auth/access.guard.js';
 import { ApiDoc } from '../../common/docs/api-doc.decorator.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -44,5 +50,37 @@ export class SupportController {
     @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
   ): Promise<SupportResponse> {
     return this.supportService.support(deviceId, params.issueId);
+  }
+
+  @Delete(':issueId/support')
+  @ApiDoc({
+    summary: 'Take support back',
+    description:
+      "Removes this device's support from an open issue, lowering its `upvoteCount`. Calling again changes nothing and answers `removed: false`.",
+    whenToUse: 'When the resident taps the "+1" button again on an issue they supported.',
+    usedBy: ['resident-app'],
+    access: 'device',
+    params: issueIdParamsSchema,
+    response: {
+      description: "The issue's new count.",
+      schema: supportRemovedSchema,
+      example: { issueId: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b', upvoteCount: 4, removed: true },
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue, or it was rejected or is a duplicate.' },
+      {
+        code: 'INVALID_TRANSITION',
+        when: "The issue is closed (resolved or can't fix): `reason: ISSUE_CLOSED`.",
+      },
+    ],
+    notes: [
+      'A device that reported the issue cannot take that back: a report is not a support, so the answer is `removed: false`.',
+    ],
+  })
+  withdraw(
+    @CurrentDevice() deviceId: string,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+  ): Promise<SupportRemoved> {
+    return this.supportService.withdraw(deviceId, params.issueId);
   }
 }

@@ -11,7 +11,7 @@ import {
   type MainDb,
   type StoredPhoto,
 } from '@nit/db';
-import type { IssueStatus, ReportStatus } from '@nit/shared';
+import type { ReportStatus } from '@nit/shared';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { report, issueIndex } = mainSchema;
@@ -28,15 +28,6 @@ export interface NewReport {
   locale: string;
   photos: StoredPhoto[];
   status: ReportStatus;
-}
-
-export interface DeviceReportRow {
-  id: string;
-  refCode: string;
-  status: ReportStatus;
-  municipalityId: string | null;
-  issueStatus: IssueStatus | null;
-  createdAt: Date;
 }
 
 /** Resident reports, in the main database. */
@@ -71,11 +62,7 @@ export class ReportsRepository {
   }
 
   /** One device's reports, newest first, with the progress of the issue each joined. */
-  async listByDevice(
-    deviceKey: string,
-    limit: number,
-    afterId?: string,
-  ): Promise<DeviceReportRow[]> {
+  async listByDevice(deviceKey: string, limit: number, afterId?: string) {
     return this.db
       .select({
         id: report.id,
@@ -83,6 +70,11 @@ export class ReportsRepository {
         status: report.status,
         municipalityId: report.municipalityId,
         issueStatus: issueIndex.status,
+        issueId: issueIndex.issueId,
+        titleEn: issueIndex.titleEn,
+        titleAr: issueIndex.titleAr,
+        titleFr: issueIndex.titleFr,
+        titleI18n: issueIndex.titleI18n,
         createdAt: report.createdAt,
       })
       .from(report)
