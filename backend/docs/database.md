@@ -126,7 +126,7 @@ Why it cannot lose or corrupt data:
 | The worker dies after the index write, before marking | The next run copies them again; the version check makes it a no-op |
 | Two workers sync the same municipality                | `skip locked` gives each different rows                            |
 | Changes arrive out of order                           | An older version never overwrites a newer one                      |
-| The index is lost or a municipality restored          | `republishAllIssues` queues every issue again                      |
+| The index is lost or a municipality restored          | `republish-index.js` queues every issue again                      |
 
 Several changes to one issue in a batch become one index write. Deduplication means a
 burst of 100 changes costs one sync job, not 100.

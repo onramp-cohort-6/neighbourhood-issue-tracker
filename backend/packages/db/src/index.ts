@@ -28,6 +28,7 @@ export * from './localized.js';
 export * from './media-url.js';
 export * from './migrate.js';
 export * from './password.js';
+export * from './photo-backup.js';
 export * from './photo-bucket.js';
 export * from './provisioning.js';
 export * from './search.js';
