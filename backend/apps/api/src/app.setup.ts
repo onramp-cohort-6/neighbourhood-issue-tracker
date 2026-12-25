@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware.js';
@@ -14,6 +15,8 @@ export const API_PREFIX = 'v1';
  */
 export function configureApp(app: INestApplication, env: Env): void {
   app.setGlobalPrefix(API_PREFIX);
+  // Where `request.ip` comes from: the connection, or the header our own proxies add.
+  (app as NestExpressApplication).set('trust proxy', env.TRUST_PROXY_HOPS);
   app.use(requestIdMiddleware);
   app.use(requestObserver(app.get(HttpMetrics)));
   app.use(helmet());
