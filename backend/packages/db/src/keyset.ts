@@ -10,10 +10,10 @@ export type SortDirection = 'asc' | 'desc';
  *   where (upvote_count, id) < (12, 'iss_…')
  *
  * A row comparison, so PostgreSQL uses a composite index on the same columns and
- * page 500 is as fast as page 1.
+ * page 500 is as fast as page 1. A computed sort key can be passed as SQL.
  */
 export function afterCursor(
-  columns: readonly AnyPgColumn[],
+  columns: readonly (AnyPgColumn | SQL)[],
   values: readonly (string | number)[],
   direction: SortDirection,
 ): SQL {
