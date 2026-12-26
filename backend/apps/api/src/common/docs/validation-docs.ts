@@ -33,6 +33,33 @@ export function toOpenApiSchema(schema: z.ZodType): OpenApiSchema {
   }) as OpenApiSchema;
 }
 
+/**
+ * A request schema as the caller sees it. What a field must look like comes from the
+ * checked value; whether it must be sent comes from the input, so a field with a default
+ * is optional. Fields the server converts (a cursor, `true` in a query) have no type of
+ * their own after that, so they show the type that is sent.
+ */
+export function toRequestSchema(schema: z.ZodType): OpenApiSchema {
+  const checked = toOpenApiSchema(schema);
+  if (!checked.properties) return checked;
+  const sent = z.toJSONSchema(schema, {
+    target: 'openapi-3.0',
+    unrepresentable: 'any',
+    io: 'input',
+  }) as OpenApiSchema;
+  const { required: _required, ...rest } = checked;
+  return {
+    ...rest,
+    ...(sent.required?.length ? { required: sent.required } : {}),
+    properties: Object.fromEntries(
+      Object.entries(checked.properties).map(([name, property]) => {
+        const typed = ['type', 'enum', 'anyOf', 'oneOf', 'allOf'].some((key) => key in property);
+        return [name, typed ? property : { ...sent.properties?.[name], ...property }];
+      }),
+    ),
+  };
+}
+
 export interface FieldRule {
   rule: string;
   code: ValidationCode;

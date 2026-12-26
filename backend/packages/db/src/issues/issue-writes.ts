@@ -2,6 +2,7 @@ import {
   DUPLICATE_RADIUS_METERS,
   DUPLICATE_WINDOW_DAYS,
   type ActorType,
+  type AuditAction,
   type IssueCategory,
   type IssueEventType,
   type IssueSeverity,
@@ -12,6 +13,7 @@ import {
   isOpen,
 } from '@nit/shared';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { recordAudit } from '../audit/audit-writes.js';
 import type { MunicipalityDb } from '../client.js';
 import { newId } from '../ids.js';
 import { geoPoint, latLngOf } from '../keyset.js';
@@ -25,7 +27,9 @@ import { refreshIssuePriority } from './issue-priority.js';
  * Every change to an issue goes through `recordIssueChange` inside the same
  * transaction: it appends the history entry and the outbox row. That is what keeps
  * the issue index in the main database complete: a change cannot commit without
- * its outbox row, and an outbox row cannot exist without its change.
+ * its outbox row, and an outbox row cannot exist without its change. A change made by
+ * staff also gets its audit log entry there, so no staff action on an issue can go
+ * unrecorded.
  *
  * Used by the API (staff actions) and the worker (new reports, upvotes).
  */
@@ -60,6 +64,8 @@ export interface NewIssueEvent {
   toStatus?: IssueStatus | null;
   note?: string | null;
   data?: Record<string, unknown>;
+  /** The audit log code for a staff change, when the event type alone does not say it. */
+  auditAction?: AuditAction;
 }
 
 export async function loadIssueSnapshot(
@@ -99,6 +105,35 @@ export async function loadIssueSnapshot(
   };
 }
 
+const AUDIT_ACTION_OF: Partial<Record<IssueEventType, AuditAction>> = {
+  status_changed: 'issue.status_changed',
+  assigned: 'issue.assigned',
+  classified: 'issue.classified',
+  // Staff add supporters to an issue in one way only: by merging a duplicate into it.
+  upvoted: 'issue.merged',
+};
+
+/** The audit log entries for the events staff made. The note stays in the history only. */
+function auditEntriesOf(snapshot: IssueSnapshot, events: readonly NewIssueEvent[]) {
+  return events.flatMap((event) => {
+    const action = event.auditAction ?? AUDIT_ACTION_OF[event.type];
+    if (event.actorType !== 'staff' || !event.actorId || !action) return [];
+    return [
+      {
+        action,
+        actorId: event.actorId,
+        targetId: snapshot.id,
+        data: {
+          refCode: snapshot.refCode,
+          ...(event.fromStatus ? { fromStatus: event.fromStatus } : {}),
+          ...(event.toStatus ? { toStatus: event.toStatus } : {}),
+          ...event.data,
+        },
+      },
+    ];
+  });
+}
+
 /**
  * Appends history entries and the outbox row for an issue that was just written.
  * Must run in the transaction that changed the issue.
@@ -131,6 +166,7 @@ export async function recordIssueChange(
     aggregateId: issueId,
     payload: snapshot as unknown as Record<string, unknown>,
   });
+  await recordAudit(tx, auditEntriesOf(snapshot, events));
   return snapshot;
 }
 
@@ -273,6 +309,38 @@ export async function addSupportToIssue(
   tx: MunicipalityTx,
   input: { issueId: string; supporter: string; alreadyCounted?: boolean },
 ): Promise<{ result: 'added' | 'already' | 'closed' | 'missing'; upvoteCount: number }> {
+  const { state, upvoteCount, supportId } = await lockSupport(tx, input);
+  if (state !== 'open') return { result: state, upvoteCount };
+  if (input.alreadyCounted || supportId !== null) return { result: 'already', upvoteCount };
+
+  await changeUpvotes(tx, input.issueId, 1);
+  await recordIssueChange(tx, input.issueId, [
+    { type: 'upvoted', actorType: 'resident', data: { supporter: input.supporter } },
+  ]);
+  return { result: 'added', upvoteCount: upvoteCount + 1 };
+}
+
+/**
+ * Takes a support back. Its `upvoted` entry is deleted, the one exception to an
+ * append-only history: nothing about the resident is kept, and they can support again.
+ * A support that has since moved to another issue by a merge stays counted there.
+ */
+export async function removeSupportFromIssue(
+  tx: MunicipalityTx,
+  input: { issueId: string; supporter: string },
+): Promise<{ result: 'removed' | 'none' | 'closed' | 'missing'; upvoteCount: number }> {
+  const { state, upvoteCount, supportId } = await lockSupport(tx, input);
+  if (state !== 'open') return { result: state, upvoteCount };
+  if (supportId === null) return { result: 'none', upvoteCount };
+
+  await tx.delete(issueEvent).where(eq(issueEvent.id, supportId));
+  await changeUpvotes(tx, input.issueId, -1);
+  await recordIssueChange(tx, input.issueId, []);
+  return { result: 'removed', upvoteCount: upvoteCount - 1 };
+}
+
+/** The issue and this supporter's earlier support, locked until the transaction ends. */
+async function lockSupport(tx: MunicipalityTx, input: { issueId: string; supporter: string }) {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtext(${input.issueId}), hashtext(${input.supporter}))`,
   );
@@ -281,9 +349,9 @@ export async function addSupportToIssue(
     .from(issue)
     .where(eq(issue.id, input.issueId))
     .for('update');
-  if (!current) return { result: 'missing', upvoteCount: 0 };
-  if (!isOpen(current.status)) return { result: 'closed', upvoteCount: current.upvoteCount };
-  if (input.alreadyCounted) return { result: 'already', upvoteCount: current.upvoteCount };
+  if (!current) return { state: 'missing' as const, upvoteCount: 0, supportId: null };
+  const { status, upvoteCount } = current;
+  if (!isOpen(status)) return { state: 'closed' as const, upvoteCount, supportId: null };
 
   const [earlier] = await tx
     .select({ id: issueEvent.id })
@@ -296,20 +364,18 @@ export async function addSupportToIssue(
       ),
     )
     .limit(1);
-  if (earlier) return { result: 'already', upvoteCount: current.upvoteCount };
+  return { state: 'open' as const, upvoteCount, supportId: earlier?.id ?? null };
+}
 
+async function changeUpvotes(tx: MunicipalityTx, issueId: string, by: 1 | -1): Promise<void> {
   await tx
     .update(issue)
     .set({
-      upvoteCount: sql`${issue.upvoteCount} + 1`,
+      upvoteCount: sql`${issue.upvoteCount} + ${by}`,
       version: sql`${issue.version} + 1`,
       updatedAt: sql`now()`,
     })
-    .where(eq(issue.id, input.issueId));
-  await recordIssueChange(tx, input.issueId, [
-    { type: 'upvoted', actorType: 'resident', data: { supporter: input.supporter } },
-  ]);
-  return { result: 'added', upvoteCount: current.upvoteCount + 1 };
+    .where(eq(issue.id, issueId));
 }
 
 /**

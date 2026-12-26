@@ -6,8 +6,11 @@ import { ENV, type Env } from './config/env.js';
 import { InfraModule } from './infra/infra.module.js';
 import { SchedulesService } from './jobs/schedules.service.js';
 import { OrphanPhotosService } from './media/orphan-photos.service.js';
+import { PhotoBucket } from './media/photo-bucket.service.js';
+import { PhotoProcessingService } from './media/photo-processing.service.js';
 import { CleanupProcessor } from './processors/cleanup.processor.js';
 import { IndexSyncProcessor } from './processors/index-sync.processor.js';
+import { MediaProcessor } from './processors/media.processor.js';
 import { PriorityProcessor } from './processors/priority.processor.js';
 import { ReportProcessingProcessor } from './processors/report-processing.processor.js';
 import { MunicipalitiesRepository } from './municipalities/municipalities.repository.js';
@@ -37,6 +40,7 @@ import { TranslationService } from './translation/translation.service.js';
       { name: QUEUES.cleanup },
       { name: QUEUES.translation },
       { name: QUEUES.sla },
+      { name: QUEUES.media },
     ),
   ],
   providers: [
@@ -45,6 +49,9 @@ import { TranslationService } from './translation/translation.service.js';
     TranslationProcessor,
     ReportProcessingProcessor,
     IndexSyncProcessor,
+    PhotoBucket,
+    PhotoProcessingService,
+    MediaProcessor,
     OrphanPhotosService,
     CleanupProcessor,
     PriorityProcessor,

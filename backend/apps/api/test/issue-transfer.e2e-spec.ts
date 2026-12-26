@@ -170,6 +170,24 @@ describe('Transferring an issue to another municipality (e2e)', () => {
       .from(report)
       .where(eq(report.id, reportId));
     expect(followed).toEqual({ municipalityId: town.id, issueId });
+
+    // Both municipalities keep a record: the one that gave it away, although the issue is gone.
+    const auditOf = async (as: Record<string, string>) =>
+      (
+        await request(http)
+          .get('/v1/staff/audit-log')
+          .query({ targetId: issueId })
+          .set(as)
+          .expect(200)
+      ).body.items.map((entry: { action: string; actor: { displayName: string | null } }) => [
+        entry.action,
+        entry.actor.displayName === null,
+      ]);
+    expect(await auditOf(manager)).toEqual([
+      ['issue.transferred_out', false],
+      ['issue.status_changed', false],
+    ]);
+    expect(await auditOf(townManager)).toEqual([['issue.transferred_in', true]]);
   });
 
   it('refuses a transfer that cannot or must not happen', async () => {

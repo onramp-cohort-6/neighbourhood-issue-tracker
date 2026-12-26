@@ -57,9 +57,9 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
 - `ReportLimitService`: 10 reports a day per device, counted atomically in Redis, day =
   midnight to midnight Lebanon time. Over the limit: `429 RATE_LIMITED` with `Retry-After`.
 - `GET /v1/devices/me/report-quota` so the resident app can show what is left.
-- **Known gap (open decision 4):** anyone can ask for a new device ID, so the limit stops
-  honest use and casual repeats, not a determined script. Closing it needs the team's choice:
-  hashed IP, a bot check on `POST /v1/devices` (`CHALLENGE_REQUIRED` already exists), or both.
+- Added later: at most 60 new device IDs an hour per network address (a keyed hash, kept for an
+  hour), so a script cannot get around the daily limit by asking for new IDs. A bot check
+  (`CHALLENGE_REQUIRED` exists) remains possible if that is not enough: open decision 4.
 
 ## Done — `backend/schema-sync`
 
@@ -132,20 +132,66 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
 - Uploads still go through the API (no presigned uploads), so photos are checked by content
   before they are stored.
 
+## Done — phase 2: hardening and staff tools
+
+Merged as small pull requests, each one feature:
+
+- Security, reliability and clean-code fixes from a full review of the backend.
+- Production images, the setup step and `docs/deployment.md`.
+- Staff correct the category and severity the AI chose.
+- Staff merge duplicate issues; residents support (+1) an issue; a public page per issue.
+- `GET /v1/map/nearby`: open issues around a point, before a report is sent.
+
+## Done — phase 3: the AI service connected
+
+| Branch                          | Delivers                                                                      | State                         |
+| ------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
+| `backend/viewer-role`           | A read-only staff role, `viewer`                                              | Merged                        |
+| `backend/issue-priority`        | Priority score 0 to 100 per issue, `sort=priority`, the reasons on the detail | Merged                        |
+| `backend/transfer-issue`        | A manager hands an issue to another municipality                              | Merged                        |
+| `backend/ai-contract-additions` | The contract gains the four optional endpoints and the extra analysis fields  | Open: needs Maroun's review   |
+| `backend/analysis-extras`       | Hazards, the detected language and prompt-injection flags reach the issue     | Open: stacked on the contract |
+| `backend/suggest-category`      | `POST /v1/reports/category-suggestion` while the resident types               | Open: stacked on the contract |
+| `backend/duplicate-by-meaning`  | The AI decides whether a report is an issue already open nearby               | Open: stacked on the contract |
+| `backend/verify-resolution`     | The AI's opinion on the photos of a fix, for the manager                      | Open: stacked on the contract |
+
+The open ones merge in this order once the contract pull request is approved: contract,
+analysis extras, duplicates, resolution check; the category suggestion any time after the
+contract. Each is retargeted to `main` before it merges.
+
+Every AI feature is optional by design: with no AI service, or with a feature switched off
+there, the backend answers from its fixed rules and nothing fails.
+
+## Done — since phase 3
+
+- Uploaded photos are stored without position, device or owner data.
+- The API fits the screens of `frontend/`: a public issue list with search and counts, support that
+  can be taken back, "my reports" linked to their issues, search for staff, and status counts for
+  the platform admin. [frontend-guide.md](frontend-guide.md) maps each screen to its endpoint and
+  lists what still has to be decided together.
+- Swagger describes requests as they are sent, so a client can be generated from it.
+- `scripts/backup.sh` and `scripts/restore.sh` for a server that runs `docker-compose.prod.yml`:
+  [deployment.md](deployment.md#backups). Tried on a real stack: total loss, a damaged backup,
+  and replacing newer data.
+- Photos are resized to at most 2048 px and get a thumbnail (`thumbnailUrl`); a daily sweep does
+  the same for older photos and removes the metadata they still carry.
+- An audit log per municipality: who changed what and when, across issues, staff and field
+  roles, read by managers at `GET /v1/staff/audit-log`.
+- A request ID on every log line, in the API and the worker; requests, errors and queue
+  backlog at `GET /v1/metrics`.
+
 ## Next, in order
 
 Each line is one branch and one pull request.
 
-| #   | Branch                         | Delivers                                                                  | Needs from                     |
-| --- | ------------------------------ | ------------------------------------------------------------------------- | ------------------------------ |
-| 1   | `backend/frontend-fit`         | Adjust endpoints to the real screens                                      | Abdelhafiz: screens            |
-| 2   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality | Team: email provider           |
-| 3   | `backend/duplicate-embeddings` | Duplicate detection by meaning (pgvector) on top of distance and category | Maroun: embeddings, decision 6 |
-| 4   | `backend/device-hardening`     | Limit on issuing device IDs (hashed IP, bot check)                        | Team: decision 4               |
-| 5   | `backend/media-processing`     | Resize photos, strip EXIF (location data), thumbnails                     |                                |
+| #   | Branch                         | Delivers                                                                                                 | Needs from           |
+| --- | ------------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------- |
+| 1   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
+| 2   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
+| 3   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
 
-The endpoints were built ahead of the final frontend, with Swagger as the contract. They change
-to fit the screens once those exist.
+The endpoints were built ahead of the final frontend, with Swagger as the contract. They now
+fit the first screens; the open differences are in [frontend-guide.md](frontend-guide.md).
 
 ## Open decisions
 
@@ -154,10 +200,10 @@ to fit the screens once those exist.
 | 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep. | Nothing yet  | All                |
 | 2   | Which dataset has real municipality polygons?                                                                                    | Real routing | Mariam, Maroun     |
 | 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?    | Nothing yet  | Mariam, Abdelhafiz |
-| 4   | How is a resident identified for the 10 a day limit: device ID alone, or device ID plus hashed IP?                               | Next step 5  | All                |
+| 4   | Is the limit on new device IDs (60 an hour per address) enough, or is a bot check needed too?                                    | Nothing yet  | All                |
 | 5   | Are reports public before AI validation, or only after?                                                                          | Public map   | All                |
-| 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Next step 4  | Maroun             |
-| 7   | LLM provider and budget per report                                                                                               | Next step 4  | Maroun             |
+| 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Next step 2  | Maroun             |
+| 7   | LLM provider and budget per report                                                                                               | Next step 2  | Maroun             |
 | 8   | Hosting provider and region                                                                                                      | Deployment   | All                |
 
 ## Notes for whoever works in this code

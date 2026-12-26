@@ -27,7 +27,12 @@ export const JOB_PAYLOADS = {
     /** Does it for every active municipality. Runs on a schedule as a safety net. */
     z.object({ sweep: z.literal(true) }),
   ]),
-  [QUEUES.media]: z.object({ mediaId: idSchema('media'), municipalityId: z.string() }),
+  [QUEUES.media]: z.union([
+    /** Resizes one stored photo and makes its thumbnail. */
+    z.object({ path: z.string().min(1) }),
+    /** Finds stored photos that have no thumbnail yet. */
+    z.object({ sweep: z.literal(true) }),
+  ]),
   [QUEUES.notifications]: z.object({ issueId: idSchema('issue'), municipalityId: z.string() }),
   [QUEUES.sla]: z.object({}),
   [QUEUES.digest]: z.object({ municipalityId: z.string().optional() }),
@@ -80,12 +85,18 @@ export function indexSyncDeduplication(municipalityId: string): { id: string; tt
   return { id: `index-sync:${municipalityId}`, ttl: INDEX_SYNC_THROTTLE_MS };
 }
 
+/** At most one job per photo an hour, however often a sweep finds it. */
+export function photoDeduplication(path: string): { id: string; ttl: number } {
+  return { id: `photo:${path}`, ttl: 3600_000 };
+}
+
 /** Recurring jobs: the worker registers these on start (idempotent). */
 export const JOB_SCHEDULES = {
   indexSyncSweep: { queue: QUEUES.indexSync, everyMs: 30_000, data: { sweep: true } },
   reportSweep: { queue: QUEUES.reportProcessing, everyMs: 120_000, data: { sweep: true } },
   cleanup: { queue: QUEUES.cleanup, everyMs: 24 * 3600_000, data: {} },
   translationSweep: { queue: QUEUES.translation, everyMs: 3600_000, data: { sweep: true } },
+  mediaSweep: { queue: QUEUES.media, everyMs: 24 * 3600_000, data: { sweep: true } },
   prioritySweep: { queue: QUEUES.sla, everyMs: 3600_000, data: {} },
 } as const;
 
