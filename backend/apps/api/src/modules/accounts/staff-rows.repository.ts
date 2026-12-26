@@ -1,11 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, municipalitySchema, sql, type MunicipalityDb, type StaffRow } from '@nit/db';
+import {
+  and,
+  eq,
+  municipalitySchema,
+  recordAudit,
+  sql,
+  type MunicipalityDb,
+  type StaffRow,
+} from '@nit/db';
 
 const { staff, fieldRole } = municipalitySchema;
 
 type TenantRole = StaffRow['role'];
 
-/** Staff rows in one municipality database. The database comes from the caller's scope. */
+/**
+ * Staff rows in one municipality database. The database comes from the caller's scope.
+ * Every write records its audit log entry in the same transaction.
+ */
 @Injectable()
 export class StaffRowsRepository {
   async find(db: MunicipalityDb, accountId: string): Promise<StaffRow | null> {
@@ -16,8 +27,19 @@ export class StaffRowsRepository {
   async insert(
     db: MunicipalityDb,
     input: { accountId: string; displayName: string; role: TenantRole; fieldRoleId: string | null },
+    actorId: string,
   ): Promise<void> {
-    await db.insert(staff).values(input);
+    await db.transaction(async (tx) => {
+      await tx.insert(staff).values(input);
+      await recordAudit(tx, [
+        {
+          action: 'staff.invited',
+          actorId,
+          targetId: input.accountId,
+          data: { role: input.role, fieldRoleId: input.fieldRoleId },
+        },
+      ]);
+    });
   }
 
   async activeFieldRoleExists(db: MunicipalityDb, id: string): Promise<boolean> {
@@ -39,6 +61,7 @@ export class StaffRowsRepository {
     accountId: string,
     set: { displayName?: string; role?: TenantRole; fieldRoleId?: string | null; active?: boolean },
     losesManager: boolean,
+    audit: { actorId: string; changed: readonly string[] },
   ): Promise<'updated' | 'last_manager'> {
     return db.transaction(async (tx) => {
       if (losesManager) {
@@ -53,6 +76,16 @@ export class StaffRowsRepository {
         .update(staff)
         .set({ ...set, updatedAt: sql`now()` })
         .where(eq(staff.accountId, accountId));
+      if (audit.changed.length > 0) {
+        await recordAudit(tx, [
+          {
+            action: 'staff.updated',
+            actorId: audit.actorId,
+            targetId: accountId,
+            data: { changed: audit.changed, role: set.role, active: set.active },
+          },
+        ]);
+      }
       return 'updated';
     });
   }

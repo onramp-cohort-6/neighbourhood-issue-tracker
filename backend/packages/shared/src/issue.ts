@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_STATUSES, allowedTransitions, type IssueStatus } from './issue-status.js';
 import { localizedTextSchema, type CoreLocale } from './locale.js';
-import { pageQueryShape } from './pagination.js';
+import { csvOf, pageQueryShape, searchQuery } from './pagination.js';
 import { PRIORITY_REASON_CODES } from './priority.js';
 import type { TenantScopedRole } from './roles.js';
 
@@ -31,6 +31,9 @@ export type IssueCategory = (typeof ISSUE_CATEGORIES)[number];
 export const ISSUE_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 export type IssueSeverity = (typeof ISSUE_SEVERITIES)[number];
 
+/** Severities that make an open issue urgent on the dashboards. */
+export const URGENT_SEVERITIES = ['high', 'critical'] as const;
+
 /** What an entry in an issue's history records. */
 export const ISSUE_EVENT_TYPES = [
   'created',
@@ -49,7 +52,7 @@ export type ActorType = (typeof ACTOR_TYPES)[number];
  * Why the system made a history entry. The apps show their own text for each code, in
  * the reader's language; the backend never stores text of its own in the history.
  */
-export const ISSUE_EVENT_REASONS = ['NOT_CIVIC', 'CLASSIFICATION_FAILED'] as const;
+export const ISSUE_EVENT_REASONS = ['NOT_CIVIC', 'CLASSIFICATION_FAILED', 'TRANSFERRED'] as const;
 export type IssueEventReason = (typeof ISSUE_EVENT_REASONS)[number];
 
 export function isIssueEventReason(value: unknown): value is IssueEventReason {
@@ -116,6 +119,9 @@ export const issueMediaSchema = z.object({
   id: idSchema('media'),
   kind: z.enum(['report', 'resolution']).describe('Photo from the resident, or proof of the fix.'),
   url: z.string().describe('Signed link, valid for one hour. Use it directly in an <img>.'),
+  thumbnailUrl: z
+    .string()
+    .describe('The same photo, at most 400 px and always WebP, for lists and previews.'),
   contentType: z.string(),
 });
 export type IssueMedia = z.infer<typeof issueMediaSchema>;
@@ -132,7 +138,7 @@ export const issueEventSchema = z.object({
     .enum(ISSUE_EVENT_REASONS)
     .nullable()
     .describe(
-      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. Show your own text for each.',
+      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `TRANSFERRED`: another municipality passed the issue on to this one. Show your own text for each.',
     ),
   at: z.iso.datetime(),
 });
@@ -172,26 +178,17 @@ const booleanQuery = z
   .optional()
   .transform((value) => (value === undefined ? undefined : value === 'true'));
 
-/** Comma-separated list in a query string, e.g. `status=reported,acknowledged`. */
-function csv<T extends readonly [string, ...string[]]>(values: T) {
-  return z
-    .string()
-    .optional()
-    .transform((value) => (value ? value.split(',').map((part) => part.trim()) : undefined))
-    .pipe(z.array(z.enum(values)).min(1).optional());
-}
-
 export const ISSUE_SORTS = ['newest', 'oldest', 'most_upvoted', 'priority'] as const;
 export type IssueSort = (typeof ISSUE_SORTS)[number];
 
 export const issueListQuerySchema = z
   .object({
-    status: csv(ISSUE_STATUSES).meta({
+    status: csvOf(z.enum(ISSUE_STATUSES)).meta({
       description: 'Comma-separated statuses. Leave out for all.',
       example: 'reported,acknowledged',
     }),
-    category: csv(ISSUE_CATEGORIES).meta({ description: 'Comma-separated categories.' }),
-    severity: csv(ISSUE_SEVERITIES).meta({ description: 'Comma-separated severities.' }),
+    category: csvOf(z.enum(ISSUE_CATEGORIES)).meta({ description: 'Comma-separated categories.' }),
+    severity: csvOf(z.enum(ISSUE_SEVERITIES)).meta({ description: 'Comma-separated severities.' }),
     fieldRoleId: idSchema('fieldRole').optional(),
     assignedToMe: booleanQuery.meta({ description: '`true`: only issues assigned to me.' }),
     needsReview: booleanQuery.meta({ description: '`true`: only issues the AI could not handle.' }),
@@ -199,6 +196,7 @@ export const issueListQuerySchema = z
       description:
         '`priority` puts the most urgent first (see `priorityScore`); `most_upvoted` the most supported.',
     }),
+    search: searchQuery,
     ...pageQueryShape,
   })
   .strict();
@@ -225,6 +223,25 @@ export const mergeBodySchema = z
   })
   .strict();
 export type MergeBody = z.infer<typeof mergeBodySchema>;
+
+export const transferBodySchema = z
+  .object({
+    toMunicipalityId: z
+      .string()
+      .min(1)
+      .describe('The municipality that should handle the issue, from `GET /v1/municipalities`.'),
+    version: z.number().int().min(1).describe('The `version` you last read of this issue.'),
+    note: z.string().trim().min(1).max(NOTE_MAX_LENGTH).optional(),
+  })
+  .strict();
+export type TransferBody = z.infer<typeof transferBodySchema>;
+
+export const transferResultSchema = z.object({
+  issueId: idSchema('issue').describe('Unchanged: the issue keeps its ID.'),
+  refCode: refCode.describe('Unchanged: residents keep the code they were given.'),
+  municipalityId: z.string().describe('The municipality that now has the issue.'),
+});
+export type TransferResult = z.infer<typeof transferResultSchema>;
 
 export const assignBodySchema = z
   .object({

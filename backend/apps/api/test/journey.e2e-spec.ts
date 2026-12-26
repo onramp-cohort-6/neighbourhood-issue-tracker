@@ -91,6 +91,8 @@ describe('A report from resident to resolution (e2e)', () => {
     expect((await mine()).body.items[0]).toMatchObject({
       status: 'routed',
       issueStatus: 'reported',
+      issueId,
+      title: expect.objectContaining({ en: expect.any(String) }),
     });
 
     // 3. It was routed to the roads team: their officer sees it, with the resident's photo.

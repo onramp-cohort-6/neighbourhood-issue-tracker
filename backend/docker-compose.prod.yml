@@ -19,6 +19,9 @@ services:
   postgres:
     build: ./docker/postgres
     image: nit-postgres:17
+    # Without this PostgreSQL is process 1 and inherits what others leave behind, such as a
+    # health check that timed out. When that ends badly, it restarts every connection.
+    init: true
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env.production}
@@ -29,7 +32,7 @@ services:
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d nit_main']
       interval: 5s
-      timeout: 3s
+      timeout: 10s
       retries: 20
 
   redis:

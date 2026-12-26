@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TeamModule } from '../team/team.module.js';
+import { IssueTransferService } from './issue-transfer.service.js';
 import { IssuesController } from './issues.controller.js';
 import { IssuesRepository } from './issues.repository.js';
 import { IssuesService } from './issues.service.js';
@@ -8,6 +9,6 @@ import { IssuesService } from './issues.service.js';
 @Module({
   imports: [TeamModule],
   controllers: [IssuesController],
-  providers: [IssuesService, IssuesRepository],
+  providers: [IssuesService, IssuesRepository, IssueTransferService],
 })
 export class IssuesModule {}

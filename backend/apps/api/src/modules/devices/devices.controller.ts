@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Inject, Post } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Ip, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
   DAILY_REPORT_LIMIT,
@@ -12,6 +12,7 @@ import { CurrentDevice } from '../../common/auth/access.guard.js';
 import { issueDeviceId } from '../../common/auth/device-id.js';
 import { ApiDoc } from '../../common/docs/api-doc.decorator.js';
 import { ENV, type Env } from '../../config/env.js';
+import { DeviceIssueLimitService } from './device-issue-limit.service.js';
 import { ReportLimitService } from './report-limit.service.js';
 
 const EXAMPLE_DEVICE_ID = 'dev_q3J9xk2LmP0aZ7rT1vW8yA.Hc4pQ2nR8sT6uV1wX3yZ5aB7cD9eF0gH2iJ4kL6mN8o';
@@ -22,6 +23,7 @@ export class DevicesController {
   constructor(
     @Inject(ENV) private readonly env: Env,
     @Inject(ReportLimitService) private readonly limits: ReportLimitService,
+    @Inject(DeviceIssueLimitService) private readonly issueLimit: DeviceIssueLimitService,
   ) {}
 
   @Post()
@@ -42,9 +44,14 @@ export class DevicesController {
     notes: [
       'The ID is signed by the server; a made-up or edited ID is rejected with `INVALID_DEVICE_ID`.',
       'Nothing about the device is stored or shown to municipal staff.',
+      'The limit is per network address. It is far above what residents need, but many phones can share one address: on a 429, try again after `Retry-After`.',
+    ],
+    errors: [
+      { code: 'RATE_LIMITED', when: 'Too many new IDs from this network address within an hour.' },
     ],
   })
-  issue(): IssuedDevice {
+  async issue(@Ip() address: string): Promise<IssuedDevice> {
+    await this.issueLimit.consume(address);
     return { deviceId: issueDeviceId(this.env.DEVICE_ID_SECRET) };
   }
 

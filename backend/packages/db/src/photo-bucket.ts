@@ -1,4 +1,5 @@
 import { S3Client } from '@aws-sdk/client-s3';
+import type { PhotoContentType } from '@nit/shared';
 
 /**
  * PHOTO BUCKET
@@ -11,6 +12,24 @@ import { S3Client } from '@aws-sdk/client-s3';
 /** Keys the API hands out: `reports/2026/12/med_….jpg`. Anything else is refused. */
 export const STORED_PATH_PATTERN =
   /^(reports|resolutions)\/\d{4}\/\d{2}\/med_[0-9a-z]{26}\.(jpg|png|webp)$/;
+
+/** A photo's thumbnail is kept beside it: `reports/2026/12/med_….jpg.thumb.webp`. */
+const THUMBNAIL_SUFFIX = '.thumb.webp';
+
+export function thumbnailPathOf(path: string): string {
+  return `${path}${THUMBNAIL_SUFFIX}`;
+}
+
+/** The photo a key is about: the key itself, or the photo a thumbnail was made from. */
+export function photoPathOf(key: string): string {
+  return key.endsWith(THUMBNAIL_SUFFIX) ? key.slice(0, -THUMBNAIL_SUFFIX.length) : key;
+}
+
+/** The type of a stored photo, from the extension the API gave its key. */
+export function contentTypeOfPath(path: string): PhotoContentType {
+  if (path.endsWith('.png')) return 'image/png';
+  return path.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+}
 
 export const PHOTO_FOLDERS = ['reports', 'resolutions'] as const;
 export type PhotoFolder = (typeof PHOTO_FOLDERS)[number];
