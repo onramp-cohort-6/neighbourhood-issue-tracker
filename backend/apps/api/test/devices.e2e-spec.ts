@@ -43,7 +43,8 @@ describe('Devices and the daily report limit (e2e)', () => {
       controllers: [FakeReportsController],
     }).compile();
     app = moduleRef.createNestApplication();
-    configureApp(app, app.get<Env>(ENV));
+    // As behind one proxy, so a test can come from any address.
+    configureApp(app, { ...app.get<Env>(ENV), TRUST_PROXY_HOPS: 1 });
     await app.init();
     http = app.getHttpServer();
   });
@@ -56,6 +57,25 @@ describe('Devices and the daily report limit (e2e)', () => {
     const response = await request(http).post('/v1/devices').expect(201);
     return response.body.deviceId;
   }
+
+  it('limits new device IDs per network address, not across addresses', async () => {
+    const limit = app.get<Env>(ENV).DEVICES_PER_ADDRESS_PER_HOUR;
+    // A fresh documentation-range network each run, so runs do not affect each other.
+    const part = () => Math.floor(Math.random() * 0xffff).toString(16);
+    const network = `2001:db8:${part()}:${part()}`;
+    const from = (address: string) =>
+      request(http).post('/v1/devices').set('X-Forwarded-For', address);
+
+    const answers = await Promise.all(
+      Array.from({ length: limit + 1 }, (_, i) => from(`${network}::${i + 1}`)),
+    );
+    expect(answers.filter(({ status }) => status === 201)).toHaveLength(limit);
+    const refused = answers.find(({ status }) => status === 429);
+    expect(refused?.body.error).toMatchObject({ code: 'RATE_LIMITED', details: { limit } });
+    expect(Number(refused?.headers['retry-after'])).toBeGreaterThan(3500);
+
+    await from(`2001:db8:${part()}:${part()}::1`).expect(201);
+  });
 
   it('POST /v1/devices issues a signed device ID', async () => {
     const deviceId = await newDevice();

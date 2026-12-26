@@ -23,6 +23,7 @@ import { JobQueue } from './job-queue.js';
       { name: QUEUES.indexSync },
       { name: QUEUES.translation },
       { name: QUEUES.verification },
+      { name: QUEUES.media },
     ),
   ],
   providers: [JobQueue],

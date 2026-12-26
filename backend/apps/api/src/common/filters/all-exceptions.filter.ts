@@ -50,11 +50,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (status >= 500) {
       this.logger.error(
-        `${request.method} ${redactUrl(request.originalUrl)} -> ${status} [${request.requestId}]`,
+        `${request.method} ${redactUrl(request.originalUrl)} -> ${status}`,
         describeError(exception),
       );
     }
 
+    // For the request's own log line (see requestObserver).
+    response.locals.errorCode = code;
     if (typeof details?.retryAfterSeconds === 'number') {
       response.setHeader('Retry-After', String(details.retryAfterSeconds));
     }

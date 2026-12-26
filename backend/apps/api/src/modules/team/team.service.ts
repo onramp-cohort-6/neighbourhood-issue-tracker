@@ -84,7 +84,7 @@ export class TeamService {
 
   async createMember(caller: StaffPrincipal, body: CreateStaffBody): Promise<CreatedStaff> {
     const { db, staff } = await this.scope(caller);
-    return this.staffAccounts.create(db, staff.municipalityId, body);
+    return this.staffAccounts.create(db, staff.municipalityId, staff.accountId, body);
   }
 
   async updateMember(
@@ -98,7 +98,7 @@ export class TeamService {
 
   async memberSetupLink(caller: StaffPrincipal, accountId: string): Promise<SetupLink> {
     const { staff } = await this.scope(caller);
-    return this.staffAccounts.setupLink(accountId, staff.municipalityId);
+    return this.staffAccounts.setupLink(accountId, staff.municipalityId, staff.accountId);
   }
 
   async listRoles(caller: StaffPrincipal): Promise<FieldRole[]> {
@@ -109,7 +109,7 @@ export class TeamService {
   async createRole(caller: StaffPrincipal, body: CreateFieldRoleBody): Promise<FieldRole> {
     const { db, staff } = await this.scope(caller);
     const id = newId('fieldRole');
-    await this.repo.insertRole(db, { id, ...body });
+    await this.repo.insertRole(db, { id, ...body }, staff.accountId);
     await this.jobs.requestTranslation(staff.municipalityId, 'field_role', id);
     return toFieldRole((await this.repo.role(db, id)) as FieldRoleWithCount);
   }
@@ -120,7 +120,7 @@ export class TeamService {
     body: UpdateFieldRoleBody,
   ): Promise<FieldRole> {
     const { db, staff } = await this.scope(caller);
-    if (!(await this.repo.updateRole(db, id, body))) {
+    if (!(await this.repo.updateRole(db, id, body, staff.accountId))) {
       throw new AppError('NOT_FOUND', 'Field role not found');
     }
     if (body.name || body.description) {

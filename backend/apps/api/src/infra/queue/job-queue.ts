@@ -4,17 +4,20 @@ import {
   JOB_PAYLOADS,
   QUEUES,
   indexSyncDeduplication,
+  photoDeduplication,
   translationJobId,
   type JobPayload,
   type TranslationTarget,
 } from '@nit/shared';
+import { withRequestId } from '@nit/logging';
 import type { JobsOptions, Queue } from 'bullmq';
 
 type EnqueuedQueue =
   | typeof QUEUES.reportProcessing
   | typeof QUEUES.indexSync
   | typeof QUEUES.translation
-  | typeof QUEUES.verification;
+  | typeof QUEUES.verification
+  | typeof QUEUES.media;
 
 /**
  * Typed, checked enqueueing. A payload that does not match its queue's schema is a
@@ -30,12 +33,14 @@ export class JobQueue {
     @InjectQueue(QUEUES.indexSync) indexSync: Queue,
     @InjectQueue(QUEUES.translation) translation: Queue,
     @InjectQueue(QUEUES.verification) verification: Queue,
+    @InjectQueue(QUEUES.media) media: Queue,
   ) {
     this.queues = {
       [QUEUES.reportProcessing]: reportProcessing,
       [QUEUES.indexSync]: indexSync,
       [QUEUES.translation]: translation,
       [QUEUES.verification]: verification,
+      [QUEUES.media]: media,
     };
   }
 
@@ -45,7 +50,7 @@ export class JobQueue {
     options: JobsOptions = {},
   ): Promise<void> {
     const data = JOB_PAYLOADS[queue].parse(payload);
-    await this.queues[queue].add(queue, data, options);
+    await this.queues[queue].add(queue, withRequestId(data), options);
   }
 
   /** Asks the worker to fill the missing languages of a record. Never throws. */
@@ -68,11 +73,16 @@ export class JobQueue {
    * opinion is a nice-to-have, and the issue is resolved whether or not it arrives.
    */
   async requestResolutionCheck(municipalityId: string, issueId: string): Promise<void> {
-    try {
-      await this.add(QUEUES.verification, { municipalityId, issueId });
-    } catch (error) {
-      this.logger.warn(`Could not enqueue the resolution check of ${issueId}: ${String(error)}`);
-    }
+    await this.addBestEffort(QUEUES.verification, { municipalityId, issueId });
+  }
+
+  /** Asks the worker to resize saved photos and make their thumbnails. Never throws. */
+  async requestPhotoProcessing(photos: readonly { path: string }[]): Promise<void> {
+    await Promise.all(
+      photos.map(({ path }) =>
+        this.addBestEffort(QUEUES.media, { path }, { deduplication: photoDeduplication(path) }),
+      ),
+    );
   }
 
   /** Asks the worker to copy a municipality's issue changes to the index. */
@@ -97,7 +107,7 @@ export class JobQueue {
     try {
       await this.add(queue, payload, options);
     } catch (error) {
-      this.logger.warn(`Could not enqueue ${queue} (a sweep will retry): ${String(error)}`);
+      this.logger.warn(`Could not enqueue ${queue}: ${String(error)}`);
     }
   }
 }
