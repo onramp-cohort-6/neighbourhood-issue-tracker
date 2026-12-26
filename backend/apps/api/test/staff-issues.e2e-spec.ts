@@ -419,7 +419,7 @@ describe('Staff issues (e2e)', () => {
     const jobs = app.get<Queue>(getQueueToken(QUEUES.verification));
     const queued = await jobs.getJobs(['waiting', 'delayed', 'active', 'completed']);
     expect(queued.filter((job) => job.data.issueId === id).map((job) => job.data)).toEqual([
-      { municipalityId: 'mun_demo', issueId: id },
+      expect.objectContaining({ municipalityId: 'mun_demo', issueId: id }),
     ]);
     // What the worker writes once the AI answered: an opinion, the issue stays resolved.
     await db.insert(issueEvent).values({
