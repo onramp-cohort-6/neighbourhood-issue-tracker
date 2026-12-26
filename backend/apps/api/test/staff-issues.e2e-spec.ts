@@ -244,6 +244,29 @@ describe('Staff issues (e2e)', () => {
     ).toBeNull();
   });
 
+  it('stops suggesting an issue that was closed or is not in this municipality', async () => {
+    const suggestionFor = async (possibleDuplicateOf: string) => {
+      const repeat = await newIssue();
+      await db.insert(issueEvent).values({
+        issueId: repeat,
+        type: 'note',
+        actorType: 'system',
+        data: { reason: 'POSSIBLE_DUPLICATE', possibleDuplicateOf, confidence: 0.6 },
+      });
+      const { body } = await request(http)
+        .get(`/v1/staff/issues/${repeat}`)
+        .set(as('manager'))
+        .expect(200);
+      return body.possibleDuplicateOf;
+    };
+
+    const original = await newIssue();
+    expect(await suggestionFor(original)).toBe(original);
+    await db.update(issue).set({ status: 'rejected' }).where(eq(issue.id, original));
+    expect(await suggestionFor(original)).toBeNull();
+    expect(await suggestionFor(newId('issue'))).toBeNull();
+  });
+
   it('lets a manager see every issue, filtered', async () => {
     const lighting = await newIssue('Street lighting');
 

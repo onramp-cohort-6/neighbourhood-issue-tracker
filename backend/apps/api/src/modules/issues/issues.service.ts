@@ -416,6 +416,15 @@ export class IssuesService {
     }
   }
 
+  /**
+   * Whether the caller could still merge into this issue: it is in this municipality
+   * (a transfer leaves the other one behind), in their scope and open.
+   */
+  private async isOpenFor(db: MunicipalityDb, id: string, scope: IssueScope): Promise<boolean> {
+    const other = await this.repo.find(db, id, scope);
+    return other !== null && isOpen(other.status);
+  }
+
   private async detail(
     db: MunicipalityDb,
     issueId: string,
@@ -428,6 +437,7 @@ export class IssuesService {
       this.repo.history(db, issueId),
     ]);
     if (!row) throw notFound();
+    const suggested = isOpen(row.status) ? possibleDuplicateOf(history) : null;
     const description = localizedFrom(row, 'description');
     // Computed now, so the reasons always add up to the score shown next to them.
     const priority = issuePriority(row);
@@ -441,7 +451,8 @@ export class IssuesService {
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
       duplicateOf: row.status === 'duplicate' ? duplicateOf(history) : null,
       resolutionCheck: row.status === 'resolved' ? resolutionCheck(history) : null,
-      possibleDuplicateOf: isOpen(row.status) ? possibleDuplicateOf(history) : null,
+      possibleDuplicateOf:
+        suggested && (await this.isOpenFor(db, suggested, scope)) ? suggested : null,
       media: media.map((item) => ({
         id: item.id,
         kind: item.kind,

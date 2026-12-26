@@ -214,6 +214,29 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect(row?.upvoteCount).toBe(1);
   });
 
+  it('does not add a report to an issue that staff close at the same moment', async () => {
+    const point = randomPointInDemo();
+    const first = await run(await submit({ point, description: 'Broken street light' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const spy = vi
+      .spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'matchDuplicate')
+      .mockResolvedValueOnce({ verdict: 'same', issueId: firstId, confidence: 0.95 });
+    const reportId = await submit({ point: north(point, 20), description: 'Street light' });
+
+    // Staff have closed the issue but not committed yet when the report gets to it.
+    let second: Promise<unknown> | undefined;
+    await tenantDb.transaction(async (tx) => {
+      await tx.update(issue).set({ status: 'rejected' }).where(eq(issue.id, firstId));
+      second = run(reportId);
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    });
+    const result = (await second) as { issueId: string };
+    spy.mockRestore();
+
+    expect(result).toMatchObject({ result: 'created' });
+    expect(result.issueId).not.toBe(firstId);
+  });
+
   it('adds a nearby report of the same thing as an upvote, not a new issue', async () => {
     // Away from any open garbage issue (seeded or from another test), at both spots used.
     let point = randomPointInDemo();
