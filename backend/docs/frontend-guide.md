@@ -1,0 +1,124 @@
+# Connecting the frontend
+
+Which endpoint each screen of `frontend/` needs, where the prototype and the API differ, and how
+to get a typed client. Swagger (<http://localhost:3000/v1/docs>) stays the contract: it has every
+field, rule and error.
+
+## Run both together
+
+1. Start the backend: [getting-started.md](getting-started.md). It uses port 3000.
+2. Start the frontend on another port, because Next.js also defaults to 3000:
+
+   ```bash
+   npm run dev -- -p 3001
+   ```
+
+The backend already accepts browser calls from ports 3001 and 5173 (`CORS_ORIGINS` in `.env`).
+
+## A typed client
+
+Generate the types from the running API. Run it again whenever the API changes: a field that
+moved is then a type error, not a surprise in the browser.
+
+```bash
+npm install openapi-fetch
+npm install --save-dev openapi-typescript
+npx openapi-typescript http://localhost:3000/v1/docs-json -o src/lib/api/schema.d.ts
+```
+
+```ts
+import createClient from 'openapi-fetch';
+import type { paths } from './schema';
+
+export const api = createClient<paths>({
+  baseUrl: 'http://localhost:3000',
+  // The API takes lists as one value: ?status=reported,resolved
+  querySerializer: { array: { style: 'form', explode: false } },
+});
+
+const { data, error } = await api.GET('/v1/issues', {
+  params: { query: { municipalityId: 'mun_demo', status: ['reported', 'in_progress'] } },
+});
+if (error) showMessage(error.error.code); // a code to translate, never text to show
+```
+
+A request with photos is `multipart/form-data`: build a `FormData` and pass
+`bodySerializer: (body) => body`.
+
+## Screens and endpoints
+
+| Screen                        | Endpoint                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| First start of the app        | `POST /v1/devices` once; keep the ID and send it as `X-Device-Id`                                |
+| Municipality picker           | `GET /v1/municipalities`                                                                         |
+| Home: the four numbers        | `GET /v1/issues/stats?municipalityId=`                                                           |
+| Home: recent progress         | `GET /v1/issues?status=resolved&limit=3`                                                         |
+| Explore: cards and table      | `GET /v1/issues` with `search`, `category`, `status`, `sort`                                     |
+| Map                           | `GET /v1/map/issues?bbox=` for the visible area                                                  |
+| My reports                    | `GET /v1/reports/mine`; open one with its `issueId`                                              |
+| Supported                     | `GET /v1/issues?ids=` with the IDs the app remembers (the server cannot tell who supported what) |
+| Support button, on and off    | `POST` and `DELETE /v1/issues/{issueId}/support`                                                 |
+| Issue details                 | `GET /v1/issues/{issueId}`                                                                       |
+| Report: which municipality    | `GET /v1/geo/resolve` for the confirmed pin                                                      |
+| Report: similar issues        | `GET /v1/map/nearby` for the pin and category                                                    |
+| Report: send                  | `POST /v1/reports`; `GET /v1/devices/me/report-quota` for what is left today                     |
+| Staff sign-in                 | `POST /v1/auth/sign-in`, `/refresh`, `/sign-out`                                                 |
+| Board, task list, viewer list | `GET /v1/staff/issues` with `search`, `fieldRoleId`, `severity`, `sort=priority`                 |
+| Board: numbers                | `GET /v1/staff/dashboard/summary`                                                                |
+| Board: departments            | `GET /v1/staff/field-roles`                                                                      |
+| Review: status                | `POST /v1/staff/issues/{issueId}/status`; show only `allowedTransitions`                         |
+| Review: resolve with a photo  | `POST /v1/staff/issues/{issueId}/resolve`                                                        |
+| Review: priority              | `PATCH /v1/staff/issues/{issueId}/classification` (`severity`)                                   |
+| Review: team                  | `PATCH /v1/staff/issues/{issueId}/assignment`                                                    |
+| Review: route elsewhere       | `POST /v1/staff/issues/{issueId}/transfer`                                                       |
+| Review: merge duplicates      | `POST /v1/staff/issues/{issueId}/merge`                                                          |
+| Master admin: table           | `GET /v1/admin/overview` (`total`, `byStatus`, `urgent`; the rate is `resolved / total`)         |
+| Master admin: needs attention | `GET /v1/issues?severity=high,critical&status=reported,acknowledged,in_progress`                 |
+
+Every change by staff sends the `version` it last read. On `VERSION_CONFLICT`, reload the issue:
+someone else changed it first.
+
+## Names that differ
+
+**Roles:** admin is `municipality_manager`, officer `field_officer`, viewer `viewer`, master
+`master_admin`.
+
+**Statuses:** the board has three columns, the API four open or resolved statuses. Show
+`acknowledged` in the "In progress" column. Dragging from Reported to In progress is then one
+call, to `acknowledged`; "work has started" is a second one, to `in_progress`. An issue can only
+be resolved from `in_progress`, and a resolved one can be reopened for 7 days.
+
+**Priority:** the high, medium and low of the prototype are the API's `severity`, which also has
+`critical`. `priorityScore` (0 to 100) is computed; use it for the order, not as a label.
+
+**Categories:** the API has more, because each one is routed to a team.
+
+| Prototype    | API categories                                                    |
+| ------------ | ----------------------------------------------------------------- |
+| `roads`      | `pothole`, `road_damage`, `sidewalk`, `traffic_sign`              |
+| `waste`      | `garbage`                                                         |
+| `lighting`   | `streetlight`                                                     |
+| `water`      | `water_leak`, `sewage`                                            |
+| `spaces`     | `fallen_tree`, `graffiti`                                         |
+| `violations` | none yet; `stray_animals` and `other` have no match the other way |
+
+**Votes:** `upvoteCount` starts at 0 and does not count the first reporter. Show it plus one to
+match the prototype.
+
+**Teams** are created by each municipality, with names in its own languages, so they come from
+the API and not from the dictionaries.
+
+## To decide together
+
+The prototype and the API disagree here. Nothing is changed until the team chooses.
+
+| Question                              | Prototype                          | API today                                                                          |
+| ------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------- |
+| Is a photo required?                  | Optional                           | Required, 1 to 3: the AI classifies from it                                        |
+| Who writes the title and category?    | The resident                       | The AI; staff can correct the category                                             |
+| Is there a street name?               | Required text                      | No field; only the map position                                                    |
+| Who picks the municipality?           | Two options, undecided             | Assigned from verified boundaries; `geo/resolve` lets the app show it              |
+| Are the description and photo public? | Shown to everyone                  | Hidden: they can identify someone. Only photos of the fix are public               |
+| Are staff notes public?               | Shown in the public timeline       | Hidden from residents                                                              |
+| Weekly email updates                  | A form that saves an email address | Not built: it needs an email provider, and a resident would no longer be anonymous |
+| A `violations` category               | Yes                                | No                                                                                 |

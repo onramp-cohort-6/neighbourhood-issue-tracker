@@ -16,6 +16,8 @@ release, and the two ways to host it. For running it on your own computer, see
 | **Photo storage** | Any S3-compatible bucket: RustFS, AWS S3, Cloudflare R2, …    | No                     |
 
 The API can run as several copies behind a load balancer: it keeps no state of its own.
+The worker unpacks photos in memory to resize them, two at a time: give it 1 GB.
+
 Run **one** worker to start with; more copies are safe but only needed when the queues
 fall behind.
 
@@ -87,8 +89,7 @@ Redis, RustFS, the setup step, the API and the worker. Only the API is published
 **To release a new version:** pull the new code, then run the same `up -d --build` command.
 The setup step runs the new migrations before the new API and worker start.
 
-**Back up** the `pgdata` and `rustfsdata` volumes; they hold every report, account and
-photo. Redis (`redisdata`) only holds queued jobs and counters.
+Then set up the daily backup: [Backups](#backups).
 
 ## Option 2: managed services
 
@@ -109,6 +110,46 @@ Then:
   health check on `/v1/health/ready`;
 - start the worker with the worker image's default command.
 
+## Backups
+
+For option 1. The server keeps running during a backup:
+
+```bash
+scripts/backup.sh /var/backups/nit
+```
+
+- It writes `/var/backups/nit/<time>/`, with one dump per database and their checksums, and
+  keeps one copy of the photos in `/var/backups/nit/photos`, adding only what changed.
+- Run it every night with cron: `0 2 * * * cd /path/to/backend && scripts/backup.sh /var/backups/nit`.
+  A failed run ends with an error and leaves a folder named `<time>.partial`.
+- Dumps older than 14 days are deleted; set `KEEP_DAYS` to change that. Photos are never
+  deleted from the copy.
+- **Copy the folder to another machine.** A backup on the same server is lost with it. It holds
+  personal data and password hashes: encrypt it and limit who can read it.
+- **Keep `.env.production` somewhere safe too**, apart from the backups. Without the same
+  `DEVICE_ID_SECRET`, every resident loses their device ID and with it their "my reports".
+
+To restore, on the same server or a new one with the same `.env.production`:
+
+```bash
+scripts/restore.sh /var/backups/nit/20260131T020000Z            # onto an empty server
+scripts/restore.sh /var/backups/nit/20260131T020000Z --replace  # deletes the current data
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+- Everything after the backup is lost: with a nightly backup, up to a day.
+- All dumps are loaded beside the current databases before anything is replaced, so a damaged
+  backup changes nothing. That needs free disk space for a second copy.
+- Newer migrations are applied, and the worker rebuilds the public index and picks up reports
+  that were not processed yet.
+- The databases are dumped one after the other. An issue transferred to another municipality
+  during those seconds can end up in both or in neither, so run the backup at night.
+- **Try a restore on another machine before going live**, and again now and then.
+
+For option 2, use the provider's automatic backups, for **every** database (each municipality
+has its own) and with versioning on for the bucket. After restoring one of them, run
+`node packages/db/dist/cli/republish-index.js` once with the settings of the API.
+
 ## Settings
 
 Every setting is listed in `.env.production.example` with what it does. The ones that
@@ -118,6 +159,11 @@ matter most:
   different from each other and from development. Keep them in the provider's secret
   store. Changing one has side effects, listed in the example file.
 - **`CORS_ORIGINS`**: the dashboard addresses, or browsers will refuse to call the API.
+- **`TRUST_PROXY_HOPS`**: how many proxies are in front of the API, normally 1. The API limits
+  new resident device IDs per network address. With 0 behind a proxy, all residents count as
+  one address and new installs get `RATE_LIMITED`; with a number too high, a script can invent
+  its address and avoid the limit. Raise `DEVICES_PER_ADDRESS_PER_HOUR` if residents on one
+  mobile network are refused.
 - **`PUBLIC_API_URL`**: the public HTTPS address of the API, used in the photo links the
   API hands out.
 - **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set
@@ -143,6 +189,22 @@ If a required setting is missing or wrong, the API or worker stops at start with
 | `GET /v1/health/ready` | The API can reach the database, Redis and the storage. | Sending traffic to a copy    |
 
 The worker has no address; a stopped worker shows as jobs piling up in Redis.
+
+## Logs and metrics
+
+In production the API and the worker write one JSON object per line. To follow a problem
+someone reports, search both for the `requestId` they were shown:
+
+```
+docker compose -f docker-compose.prod.yml --env-file .env.production logs api worker | grep req_8f2a41c09d3b7e65
+```
+
+To collect numbers, set `METRICS_TOKEN` and point a Prometheus-compatible tool at
+`GET /v1/metrics` with that token as bearer token. Worth an alert:
+
+- `queue_jobs{state="waiting"}` keeps growing: the worker is down or too slow;
+- `queue_jobs{state="failed"}` grows: jobs gave up after their retries;
+- answers with status `500` in `http_request_duration_seconds_count`.
 
 ## Still to decide before going live
 

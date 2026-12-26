@@ -8,6 +8,8 @@ export default defineConfig({
     include: ['test/**/*.e2e-spec.ts'],
     fileParallelism: false,
     testTimeout: 20_000,
-    hookTimeout: 30_000,
+    // Some suites create a municipality first. That creates a database: about a second, but
+    // more than 30 on a computer whose disk is busy.
+    hookTimeout: 90_000,
   },
 });

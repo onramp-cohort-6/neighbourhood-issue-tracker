@@ -82,6 +82,31 @@ export const pageQueryShape = {
 export const pageQuerySchema = z.object(pageQueryShape);
 export type PageQuery = z.output<typeof pageQuerySchema>;
 
+/** Comma-separated list in a query string, e.g. `status=reported,acknowledged`. */
+export function csvOf<T extends z.ZodType<string>>(item: T, max = MAX_PAGE_SIZE) {
+  const list = z.array(item).min(1).max(max).optional();
+  return (
+    z
+      .string()
+      .optional()
+      .transform((value) => (value ? value.split(',').map((part) => part.trim()) : undefined))
+      // Any text may come in here: checking it is what the item schema is for.
+      .pipe(list as unknown as z.ZodType<z.output<T>[] | undefined, string[] | undefined>)
+  );
+}
+
+/** Free text to look for in an issue list. */
+export const searchQuery = z
+  .string()
+  .trim()
+  .max(100)
+  .optional()
+  .transform((value) => (value === '' ? undefined : value))
+  .meta({
+    description: 'Text to find in the title (English, Arabic or French) or the reference code.',
+    example: 'pothole',
+  });
+
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;

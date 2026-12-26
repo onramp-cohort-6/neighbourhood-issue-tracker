@@ -21,6 +21,7 @@ docs/
   architecture.md   How the backend is built and why
   backend-plan.md   What is done, what comes next, open decisions
   getting-started.md   Step-by-step setup for a new teammate
+  frontend-guide.md    Screens and their endpoints, a typed client, open differences
   deployment.md   Production images, the release setup step, hosting options
   backend-conventions.md   Branches, error and validation codes, languages
 ```
@@ -30,6 +31,8 @@ docs/
 New to the project? Follow the step-by-step guide in
 [docs/getting-started.md](docs/getting-started.md): cloning, setup, trying the API in Swagger as a
 resident and as staff, and fixing common problems. The short version:
+
+Building the frontend? Then read [docs/frontend-guide.md](docs/frontend-guide.md).
 
 You need Node 22+, pnpm 10 and Docker Desktop.
 

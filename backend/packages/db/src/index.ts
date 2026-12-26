@@ -16,18 +16,23 @@ export {
   sql,
   type SQL,
 } from 'drizzle-orm';
+export * from './audit/audit-writes.js';
 export * from './client.js';
 export * from './env.js';
 export * from './ids.js';
 export * from './issues/issue-writes.js';
 export * from './issues/issue-priority.js';
+export * from './issues/issue-transfer.js';
 export * from './keyset.js';
 export * from './localized.js';
 export * from './media-url.js';
 export * from './migrate.js';
 export * from './password.js';
+export * from './photo-backup.js';
 export * from './photo-bucket.js';
 export * from './provisioning.js';
+export * from './search.js';
+export * from './strip-metadata.js';
 export * from './sync/index-sync.js';
 export * from './tenant-db-provider.js';
 export * as mainSchema from './main/schema.js';
@@ -42,4 +47,10 @@ export type {
   Report,
   StoredPhoto,
 } from './main/schema.js';
-export type { FieldRoleRow, IssueEventRow, IssueRow, StaffRow } from './municipality/schema.js';
+export type {
+  AuditLogRow,
+  FieldRoleRow,
+  IssueEventRow,
+  IssueRow,
+  StaffRow,
+} from './municipality/schema.js';
