@@ -234,6 +234,20 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect(row?.upvoteCount).toBe(1);
   });
 
+  it('matches by distance and category when the AI could not compare the photos', async () => {
+    const point = await freePoint('streetlight', [20]);
+    const first = await run(await submit({ point, description: 'Broken street light' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const spy = vi
+      .spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'matchDuplicate')
+      .mockResolvedValueOnce({ verdict: 'unsure', issueId: firstId, confidence: 0 });
+    const second = await run(
+      await submit({ point: north(point, 20), description: 'Street light is out' }),
+    );
+    spy.mockRestore();
+    expect(second).toMatchObject({ result: 'upvoted', issueId: firstId });
+  });
+
   it('does not add a report to an issue that staff close at the same moment', async () => {
     const point = await freePoint('streetlight', [20, 40]);
     const first = await run(await submit({ point, description: 'Broken street light' }));

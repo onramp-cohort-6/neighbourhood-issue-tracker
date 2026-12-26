@@ -301,7 +301,7 @@ export class ReportPipeline {
   /**
    * The AI's opinion on whether the report is one of the open issues around it, and
    * which issues it looked at. Null when there is no opinion (the service does not offer
-   * the comparison, failed or timed out): duplicates are then matched by the fixed rule.
+   * the comparison, could not compare, failed or timed out): duplicates are then matched by the fixed rule.
    */
   private async judgeDuplicate(
     tenantDb: MunicipalityDb,
@@ -327,7 +327,9 @@ export class ReportPipeline {
         ),
         null,
       );
-      return match && { match, seen: new Set(candidates.map((candidate) => candidate.issueId)) };
+      // "Unsure" with no confidence at all: it could not compare them (unusable photos).
+      if (!match || (match.verdict === 'unsure' && match.confidence === 0)) return null;
+      return { match, seen: new Set(candidates.map((candidate) => candidate.issueId)) };
     } catch (error) {
       this.logger.warn(`AI threw comparing ${row.id} with nearby issues: ${String(error)}`);
       return null;
