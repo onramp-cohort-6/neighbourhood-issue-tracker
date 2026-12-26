@@ -170,6 +170,9 @@ there, the backend answers from its fixed rules and nothing fails.
   the platform admin. [frontend-guide.md](frontend-guide.md) maps each screen to its endpoint and
   lists what still has to be decided together.
 - Swagger describes requests as they are sent, so a client can be generated from it.
+- `scripts/backup.sh` and `scripts/restore.sh` for a server that runs `docker-compose.prod.yml`:
+  [deployment.md](deployment.md#backups). Tried on a real stack: total loss, a damaged backup,
+  and replacing newer data.
 - Photos are resized to at most 2048 px and get a thumbnail (`thumbnailUrl`); a daily sweep does
   the same for older photos and removes the metadata they still carry.
 - An audit log per municipality: who changed what and when, across issues, staff and field

@@ -89,8 +89,7 @@ Redis, RustFS, the setup step, the API and the worker. Only the API is published
 **To release a new version:** pull the new code, then run the same `up -d --build` command.
 The setup step runs the new migrations before the new API and worker start.
 
-**Back up** the `pgdata` and `rustfsdata` volumes; they hold every report, account and
-photo. Redis (`redisdata`) only holds queued jobs and counters.
+Then set up the daily backup: [Backups](#backups).
 
 ## Option 2: managed services
 
@@ -110,6 +109,46 @@ Then:
 - start the API with `node apps/api/dist/main.js` (the image's default) and give it a
   health check on `/v1/health/ready`;
 - start the worker with the worker image's default command.
+
+## Backups
+
+For option 1. The server keeps running during a backup:
+
+```bash
+scripts/backup.sh /var/backups/nit
+```
+
+- It writes `/var/backups/nit/<time>/`, with one dump per database and their checksums, and
+  keeps one copy of the photos in `/var/backups/nit/photos`, adding only what changed.
+- Run it every night with cron: `0 2 * * * cd /path/to/backend && scripts/backup.sh /var/backups/nit`.
+  A failed run ends with an error and leaves a folder named `<time>.partial`.
+- Dumps older than 14 days are deleted; set `KEEP_DAYS` to change that. Photos are never
+  deleted from the copy.
+- **Copy the folder to another machine.** A backup on the same server is lost with it. It holds
+  personal data and password hashes: encrypt it and limit who can read it.
+- **Keep `.env.production` somewhere safe too**, apart from the backups. Without the same
+  `DEVICE_ID_SECRET`, every resident loses their device ID and with it their "my reports".
+
+To restore, on the same server or a new one with the same `.env.production`:
+
+```bash
+scripts/restore.sh /var/backups/nit/20260131T020000Z            # onto an empty server
+scripts/restore.sh /var/backups/nit/20260131T020000Z --replace  # deletes the current data
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+- Everything after the backup is lost: with a nightly backup, up to a day.
+- All dumps are loaded beside the current databases before anything is replaced, so a damaged
+  backup changes nothing. That needs free disk space for a second copy.
+- Newer migrations are applied, and the worker rebuilds the public index and picks up reports
+  that were not processed yet.
+- The databases are dumped one after the other. An issue transferred to another municipality
+  during those seconds can end up in both or in neither, so run the backup at night.
+- **Try a restore on another machine before going live**, and again now and then.
+
+For option 2, use the provider's automatic backups, for **every** database (each municipality
+has its own) and with versioning on for the bucket. After restoring one of them, run
+`node packages/db/dist/cli/republish-index.js` once with the settings of the API.
 
 ## Settings
 
