@@ -186,7 +186,7 @@ export const issueDetailSchema = issueSummarySchema.extend({
   possibleDuplicateOf: idSchema('issue')
     .nullable()
     .describe(
-      'An open issue the AI thinks may be the same problem, without being sure. Offer the manager to compare the two and merge them. Null once merged, or when there is none.',
+      'An open issue the AI thinks may be the same problem, without being sure. Offer the manager to compare the two and merge them. Null once either of the two is closed or moved to another municipality, or when there is none.',
     ),
 });
 export type IssueDetail = z.infer<typeof issueDetailSchema>;

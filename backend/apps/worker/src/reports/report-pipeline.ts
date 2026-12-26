@@ -351,26 +351,31 @@ export class ReportPipeline {
       sameAs: string | null;
     },
   ): Promise<{ issueId: string; data?: Record<string, unknown> } | null> {
-    if (input.sameAs) {
-      const [target] = await tx
-        .select({ status: municipalitySchema.issue.status })
-        .from(municipalitySchema.issue)
-        .where(eq(municipalitySchema.issue.id, input.sameAs))
-        .limit(1);
-      if (target && isOpen(target.status)) {
-        return {
-          issueId: input.sameAs,
-          data: { matchedBy: 'ai', confidence: input.judged?.match.confidence },
-        };
-      }
+    if (input.sameAs && (await this.lockIfOpen(tx, input.sameAs))) {
+      return {
+        issueId: input.sameAs,
+        data: { matchedBy: 'ai', confidence: input.judged?.match.confidence },
+      };
     }
     const nearest = await findDuplicateCandidate(tx, {
       category: input.category,
       location: input.location,
     });
-    if (!nearest) return null;
-    if (!input.judged) return { issueId: nearest };
-    return input.judged.seen.has(nearest) ? null : { issueId: nearest };
+    if (!nearest || input.judged?.seen.has(nearest)) return null;
+    return (await this.lockIfOpen(tx, nearest)) ? { issueId: nearest } : null;
+  }
+
+  /**
+   * Holds the issue until the report is added to it, so staff cannot close it in between
+   * and leave the report on a closed issue. False when it is closed already.
+   */
+  private async lockIfOpen(tx: MunicipalityTx, issueId: string): Promise<boolean> {
+    const [target] = await tx
+      .select({ status: municipalitySchema.issue.status })
+      .from(municipalitySchema.issue)
+      .where(eq(municipalitySchema.issue.id, issueId))
+      .for('update');
+    return target !== undefined && isOpen(target.status);
   }
 
   private async matchFieldRole(
