@@ -144,11 +144,11 @@ export const issue = pgTable(
   (t) => [
     uniqueIndex('issue_ref_code_key').on(t.refCode),
     // Staff queues: by status, newest first (IDs sort by time).
-    index('issue_status_idx').on(t.status, t.id.desc()),
-    index('issue_field_role_idx').on(t.fieldRoleId, t.status, t.id.desc()),
+    index('issue_status_idx').on(t.status, t.id),
+    index('issue_field_role_idx').on(t.fieldRoleId, t.status, t.id),
     index('issue_assignee_idx').on(t.assigneeId, t.status),
     // The staff list sorted by priority.
-    index('issue_priority_idx').on(t.priorityScore.desc(), t.id.desc()),
+    index('issue_priority_idx').on(t.priorityScore, t.id),
     // Duplicate search only looks at open issues.
     index('issue_open_gix')
       .using('gist', t.location)
@@ -233,7 +233,7 @@ export const issueEvent = pgTable(
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
   },
   (t) => [
-    index('issue_event_issue_idx').on(t.issueId, t.id.desc()),
+    index('issue_event_issue_idx').on(t.issueId, t.id),
     oneOf('issue_event_type_valid', t.type, ISSUE_EVENT_TYPES),
     oneOf('issue_event_actor_valid', t.actorType, ACTOR_TYPES),
   ],
@@ -281,8 +281,8 @@ export const auditLog = pgTable(
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
   },
   (t) => [
-    index('audit_log_target_idx').on(t.targetType, t.targetId, t.id.desc()),
-    index('audit_log_actor_idx').on(t.actorId, t.id.desc()),
+    index('audit_log_target_idx').on(t.targetType, t.targetId, t.id),
+    index('audit_log_actor_idx').on(t.actorId, t.id),
     oneOf('audit_log_action_valid', t.action, AUDIT_ACTIONS),
     oneOf('audit_log_target_valid', t.targetType, AUDIT_TARGET_TYPES),
   ],

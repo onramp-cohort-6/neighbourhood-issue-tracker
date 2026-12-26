@@ -43,6 +43,13 @@
       "when": 1798061275680,
       "tag": "0005_viewer_role",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798229273897,
+      "tag": "0006_opposite_sentinels",
+      "breakpoints": true
     }
   ]
 }

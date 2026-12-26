@@ -217,7 +217,7 @@ export const report = pgTable(
   (t) => [
     uniqueIndex('report_ref_code_key').on(t.refCode),
     // "My reports", newest first: IDs sort by time.
-    index('report_device_idx').on(t.deviceKey, t.id.desc()),
+    index('report_device_idx').on(t.deviceKey, t.id),
     // The sweep that re-enqueues stuck reports reads only these.
     index('report_received_idx')
       .on(t.createdAt)
@@ -268,7 +268,14 @@ export const issueIndex = pgTable(
       .using('gist', t.location)
       .where(sql`${t.status} in ('reported', 'acknowledged', 'in_progress', 'resolved')`),
     index('issue_index_status_idx').on(t.municipalityId, t.status),
-    index('issue_index_reported_idx').on(t.reportedAt.desc()),
+    // The public list: newest first (IDs sort by time), and most upvoted first. The first
+    // one also finds an issue by its ID alone.
+    index('issue_index_public_newest_idx')
+      .on(t.issueId)
+      .where(sql`${t.status} in ('reported', 'acknowledged', 'in_progress', 'resolved')`),
+    index('issue_index_public_upvoted_idx')
+      .on(t.upvoteCount, t.issueId)
+      .where(sql`${t.status} in ('reported', 'acknowledged', 'in_progress', 'resolved')`),
     oneOf('issue_index_status_valid', t.status, ISSUE_STATUSES),
     oneOf('issue_index_category_valid', t.category, ISSUE_CATEGORIES),
     oneOf('issue_index_severity_valid', t.severity, ISSUE_SEVERITIES),
