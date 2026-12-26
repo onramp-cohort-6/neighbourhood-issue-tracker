@@ -17,6 +17,7 @@ import {
   type MunicipalityDb,
   findDuplicateCandidate,
 } from '@nit/db';
+import type { IssueCategory } from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
@@ -26,7 +27,7 @@ const { report, issueIndex } = mainSchema;
 const { issue, issueEvent, issueReport, outbox } = municipalitySchema;
 const MUNICIPALITY = 'mun_demo';
 
-// A random spot inside the demo boundary, so runs never see each other's issues.
+// A random spot inside the demo boundary.
 function randomPointInDemo() {
   return { lat: 33.962 + Math.random() * 0.035, lng: 35.602 + Math.random() * 0.055 };
 }
@@ -65,6 +66,23 @@ describe('Report pipeline and index sync (e2e)', () => {
     await moduleRef.close();
   });
 
+  /**
+   * A random spot with no open issue of the category near it (seeded or from another test),
+   * nor at the given distances north of it: a report there would join that issue.
+   */
+  async function freePoint(category: IssueCategory, alsoNorth: readonly number[] = []) {
+    for (let tries = 0; tries < 50; tries += 1) {
+      const point = randomPointInDemo();
+      const taken = await Promise.all(
+        [0, ...alsoNorth].map((meters) =>
+          findDuplicateCandidate(tenantDb, { category, location: north(point, meters) }),
+        ),
+      );
+      if (taken.every((id) => id === null)) return point;
+    }
+    throw new Error(`No free spot for a ${category} report in the demo municipality`);
+  }
+
   async function submit(input: {
     point: { lat: number; lng: number };
     description?: string;
@@ -92,7 +110,10 @@ describe('Report pipeline and index sync (e2e)', () => {
   }
 
   it('creates an issue, classified and routed to the matching field role', async () => {
-    const reportId = await submit({ point: randomPointInDemo(), description: 'Huge pothole here' });
+    const reportId = await submit({
+      point: await freePoint('pothole'),
+      description: 'Huge pothole here',
+    });
 
     const outcome = await run(reportId);
 
@@ -107,17 +128,7 @@ describe('Report pipeline and index sync (e2e)', () => {
   });
 
   it('adds a nearby report of the same thing as an upvote, not a new issue', async () => {
-    // Away from any open garbage issue (seeded or from another test), at both spots used.
-    let point = randomPointInDemo();
-    for (let tries = 0; tries < 50; tries += 1) {
-      const taken = await Promise.all(
-        [point, north(point, 400)].map((location) =>
-          findDuplicateCandidate(tenantDb, { category: 'garbage', location }),
-        ),
-      );
-      if (taken.every((id) => id === null)) break;
-      point = randomPointInDemo();
-    }
+    const point = await freePoint('garbage', [400]);
     const first = await run(await submit({ point, description: 'Garbage everywhere' }));
     const second = await run(await submit({ point: north(point, 60), description: 'Trash pile' }));
     const far = await run(await submit({ point: north(point, 400), description: 'Garbage again' }));
@@ -135,7 +146,7 @@ describe('Report pipeline and index sync (e2e)', () => {
   });
 
   it('is safe to run twice for the same report', async () => {
-    const point = randomPointInDemo();
+    const point = await freePoint('streetlight');
     const reportId = await submit({ point, description: 'Street light is off' });
     const first = await run(reportId);
 
@@ -188,7 +199,7 @@ describe('Report pipeline and index sync (e2e)', () => {
   });
 
   it('copies every change to the issue index, newest version winning', async () => {
-    const point = randomPointInDemo();
+    const point = await freePoint('water_leak');
     const created = await run(await submit({ point, description: 'Water leak from a pipe' }));
     const issueId = (created as { issueId: string }).issueId;
     await run(await submit({ point: north(point, 20), description: 'water leaking' }));
