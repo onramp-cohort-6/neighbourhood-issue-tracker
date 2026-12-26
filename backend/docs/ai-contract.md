@@ -192,8 +192,9 @@ Response: `{ "verdict": "same", "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b", "co
   the same category.
 - The candidates are the five nearest open issues within 150 m, of any category, that
   were reported in the last 30 days and have a photo.
-- No answer in time, a failure, or an issue that was not a candidate: the backend falls
-  back on its fixed rule (same category within 150 m).
+- No answer in time, a failure, an issue that was not a candidate, or `unsure` with a
+  confidence of 0 (the photos could not be compared): the backend falls back on its
+  fixed rule (same category within 150 m).
 
 ### `POST /verify-resolution`
 
