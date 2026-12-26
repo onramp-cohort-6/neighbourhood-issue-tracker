@@ -19,7 +19,6 @@ import {
 } from '@nit/db';
 import { DUPLICATE_AUTO_CONFIDENCE, type CivicAI, type IssueCategory } from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
 import { ReportPipeline } from '../src/reports/report-pipeline.js';
