@@ -85,12 +85,13 @@ export class AdminMunicipalitiesService {
 
   async createManager(
     id: string,
+    callerId: string,
     body: CreateManagerBody,
   ): Promise<{ accountId: string; setupLink: SetupLink }> {
     const current = await this.repo.find(id);
     if (!current || current.status === 'suspended') throw notFound();
     const db = await this.tenants.forMunicipality(id, ['active', 'onboarding']);
-    const created = await this.staffAccounts.create(db, id, {
+    const created = await this.staffAccounts.create(db, id, callerId, {
       ...body,
       role: 'municipality_manager',
       fieldRoleId: null,
@@ -98,8 +99,8 @@ export class AdminMunicipalitiesService {
     return { accountId: created.member.id, setupLink: created.setupLink };
   }
 
-  accountSetupLink(accountId: string): Promise<SetupLink> {
-    return this.staffAccounts.setupLink(accountId, null);
+  accountSetupLink(accountId: string, callerId: string): Promise<SetupLink> {
+    return this.staffAccounts.setupLink(accountId, null, callerId);
   }
 
   private async checkBoundary(boundary: Boundary): Promise<void> {

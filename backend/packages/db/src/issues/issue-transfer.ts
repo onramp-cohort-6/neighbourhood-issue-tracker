@@ -2,6 +2,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { MainDb, MunicipalityDb } from '../client.js';
 import { issueIndex, report } from '../main/schema.js';
 import { issue, issueEvent, issueMedia, issueReport, outbox } from '../municipality/schema.js';
+import { recordAudit } from '../audit/audit-writes.js';
 import { recordIssueChange } from './issue-writes.js';
 
 export interface TransferInput {
@@ -97,6 +98,7 @@ export async function transferIssue(input: TransferInput): Promise<TransferResul
           fromStatus: row.status,
           toStatus: 'reported',
           note: input.note,
+          auditAction: 'issue.transferred_in',
           data: {
             reason: 'TRANSFERRED',
             fromMunicipalityId: input.sourceMunicipalityId,
@@ -125,6 +127,19 @@ export async function transferIssue(input: TransferInput): Promise<TransferResul
 
     await source.delete(outbox).where(eq(outbox.aggregateId, issueId));
     await source.delete(issue).where(eq(issue.id, issueId));
+    // The history left with the issue; this entry is what the source keeps of it.
+    await recordAudit(source, [
+      {
+        action: 'issue.transferred_out',
+        actorId: input.actorId,
+        targetId: issueId,
+        data: {
+          refCode: row.refCode,
+          fromMunicipalityId: input.sourceMunicipalityId,
+          toMunicipalityId: input.targetMunicipalityId,
+        },
+      },
+    ]);
     return { result: 'transferred', refCode: row.refCode };
   });
 }

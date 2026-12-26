@@ -1,5 +1,6 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
+import { withRequestId } from '@nit/logging';
 import { QUEUES, indexSyncDeduplication, translationJobId, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import { JobProcessor } from '../jobs/job-processor.js';
@@ -41,16 +42,18 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
     if (outcome.result === 'created') {
       await this.translation.add(
         'translate',
-        { municipalityId: outcome.municipalityId, target: 'issue', id: outcome.issueId },
+        withRequestId({
+          municipalityId: outcome.municipalityId,
+          target: 'issue',
+          id: outcome.issueId,
+        }),
         { deduplication: { id: translationJobId(outcome.municipalityId, outcome.issueId) } },
       );
     }
     if ('municipalityId' in outcome) {
-      await this.indexSync.add(
-        'sync',
-        { municipalityId: outcome.municipalityId },
-        { deduplication: indexSyncDeduplication(outcome.municipalityId) },
-      );
+      await this.indexSync.add('sync', withRequestId({ municipalityId: outcome.municipalityId }), {
+        deduplication: indexSyncDeduplication(outcome.municipalityId),
+      });
     }
     return outcome;
   }

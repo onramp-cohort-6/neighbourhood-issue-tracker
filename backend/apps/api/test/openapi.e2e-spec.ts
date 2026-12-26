@@ -45,6 +45,7 @@ describe('OpenAPI documentation (e2e)', () => {
 
   it('covers every route', () => {
     expect(operations.map(({ id }) => id).sort()).toEqual([
+      'DELETE /v1/issues/{issueId}/support',
       'GET /v1/admin/municipalities',
       'GET /v1/admin/overview',
       'GET /v1/auth/me',
@@ -52,12 +53,16 @@ describe('OpenAPI documentation (e2e)', () => {
       'GET /v1/geo/resolve',
       'GET /v1/health',
       'GET /v1/health/ready',
+      'GET /v1/issues',
+      'GET /v1/issues/stats',
       'GET /v1/issues/{issueId}',
       'GET /v1/map/issues',
       'GET /v1/map/nearby',
       'GET /v1/media/{path}',
+      'GET /v1/metrics',
       'GET /v1/municipalities',
       'GET /v1/reports/mine',
+      'GET /v1/staff/audit-log',
       'GET /v1/staff/dashboard/summary',
       'GET /v1/staff/field-roles',
       'GET /v1/staff/issues',
@@ -126,6 +131,31 @@ describe('OpenAPI documentation (e2e)', () => {
       }),
     );
     expect(resolve?.responses['400']?.description).toContain('VALIDATION_FAILED');
+  });
+
+  it('describes requests as they are sent, so a generated client is right', () => {
+    const list = operations.find(({ id }) => id === 'GET /v1/staff/issues')?.operation;
+    const parameter = (name: string) =>
+      list?.parameters?.find((entry) => (entry as { name: string }).name === name);
+
+    // A default, or a value the server converts, does not make a field required.
+    for (const name of ['cursor', 'limit', 'sort', 'search', 'assignedToMe']) {
+      expect(parameter(name), name).toMatchObject({ required: false });
+    }
+    expect(parameter('cursor')).toMatchObject({ schema: { type: 'string' } });
+    expect(parameter('assignedToMe')).toMatchObject({ schema: { enum: ['true', 'false'] } });
+    expect(parameter('status')).toMatchObject({
+      schema: { type: 'array' },
+      style: 'form',
+      explode: false,
+    });
+
+    for (const { id, operation } of operations) {
+      for (const entry of operation.parameters ?? []) {
+        const { name, schema } = entry as { name: string; schema?: Record<string, unknown> };
+        expect(schema?.type ?? schema?.enum ?? schema?.anyOf, `${id} ${name}`).toBeDefined();
+      }
+    }
   });
 
   it('documents the device header and its error on resident routes', () => {
