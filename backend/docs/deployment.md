@@ -210,5 +210,5 @@ To collect numbers, set `METRICS_TOKEN` and point a Prometheus-compatible tool a
 
 - **Email provider:** invite and password-reset emails are only written to the log.
 - **Hosting:** where the team will deploy, which decides between option 1 and option 2.
-- **Swagger in production:** `/v1/docs` is public today. It holds no secrets, but the team
-  may want to hide it.
+- **Swagger in production:** `/v1/docs` is public by default. It holds no secrets; to hide it,
+  set `API_DOCS_ENABLED=false` in `.env.production` and restart the API.

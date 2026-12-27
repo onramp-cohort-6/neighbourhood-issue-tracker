@@ -13,10 +13,11 @@ const app = await NestFactory.create(AppModule, {
 const env = app.get<Env>(ENV);
 
 configureApp(app, env);
-setupOpenApi(app);
+if (env.API_DOCS_ENABLED) setupOpenApi(app);
 
 app.enableShutdownHooks();
 await app.listen(env.API_PORT);
 
 const base = `http://localhost:${env.API_PORT}`;
-new Logger('Bootstrap').log(`API on ${base}/${API_PREFIX}, docs on ${base}/${DOCS_PATH}`);
+const docs = env.API_DOCS_ENABLED ? `docs on ${base}/${DOCS_PATH}` : 'docs hidden';
+new Logger('Bootstrap').log(`API on ${base}/${API_PREFIX}, ${docs}`);
