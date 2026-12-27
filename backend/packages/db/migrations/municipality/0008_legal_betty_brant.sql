@@ -1,0 +1,2 @@
+ALTER TABLE "audit_log" DROP CONSTRAINT "audit_log_action_valid";--> statement-breakpoint
+ALTER TABLE "audit_log" ADD CONSTRAINT "audit_log_action_valid" CHECK ("audit_log"."action" in ('issue.status_changed', 'issue.assigned', 'issue.classified', 'issue.merged', 'issue.transferred_out', 'issue.transferred_in', 'staff.invited', 'staff.updated', 'staff.setup_link_sent', 'staff.signed_in', 'staff.password_set', 'staff.password_changed', 'field_role.created', 'field_role.updated'));

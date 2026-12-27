@@ -36,6 +36,7 @@ export class AuditRepository {
       .where(
         and(
           query.targetType ? eq(auditLog.targetType, query.targetType) : undefined,
+          query.action ? eq(auditLog.action, query.action) : undefined,
           query.targetId ? eq(auditLog.targetId, query.targetId) : undefined,
           query.actorId ? eq(auditLog.actorId, query.actorId) : undefined,
           typeof after === 'number' ? afterCursor([auditLog.id], [after], 'desc') : undefined,

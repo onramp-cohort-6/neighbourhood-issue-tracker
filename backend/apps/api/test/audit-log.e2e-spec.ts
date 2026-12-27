@@ -101,23 +101,31 @@ describe('Audit log (e2e)', () => {
   it('records who invited whom, including the platform admin who added the manager', async () => {
     const all = await entries();
     expect(all.map((entry) => entry.action)).toEqual([
+      'staff.password_set',
       'staff.invited',
       'field_role.created',
+      'staff.password_set',
       'staff.invited',
     ]);
+    // Choosing a password is done by the person, to their own account.
     expect(all[0]).toMatchObject({
+      actor: { id: officerId, displayName: 'Town Officer' },
+      target: { type: 'staff', id: officerId },
+      data: {},
+    });
+    expect(all[1]).toMatchObject({
       actor: { id: town.managerId, displayName: 'Test Manager' },
       target: { type: 'staff', id: officerId },
       data: { role: 'field_officer', fieldRoleId: roleId },
     });
-    expect(all[1]).toMatchObject({ target: { type: 'field_role', id: roleId } });
+    expect(all[2]).toMatchObject({ target: { type: 'field_role', id: roleId } });
     // The admin is not staff of the municipality, so there is no name to show.
-    expect(all[2]).toMatchObject({
+    expect(all[4]).toMatchObject({
       actor: { id: adminId, displayName: null },
       target: { type: 'staff', id: town.managerId },
       data: { role: 'municipality_manager' },
     });
-    expect(Date.parse(all[0]!.at)).not.toBeNaN();
+    expect(Date.parse(all[1]!.at)).not.toBeNaN();
   });
 
   it('records each staff change to an issue, and nothing the system or residents did', async () => {
@@ -180,6 +188,7 @@ describe('Audit log (e2e)', () => {
     expect(ofOfficer.map((entry) => entry.action)).toEqual([
       'staff.setup_link_sent',
       'staff.updated',
+      'staff.password_set',
       'staff.invited',
     ]);
     expect(ofOfficer[0]!.data).toEqual({ purpose: 'reset' });
@@ -195,13 +204,40 @@ describe('Audit log (e2e)', () => {
       data: { changed: ['categories'] },
     });
     // Secrets never reach the log.
-    expect(JSON.stringify(await entries())).not.toMatch(/tok_|setupToken|password/i);
+    expect(JSON.stringify((await entries()).map((entry) => entry.data))).not.toMatch(
+      /tok_|setupToken|password/i,
+    );
+  });
+
+  it('records sign-ins and password changes, and only the ones that worked', async () => {
+    const signInAs = (password: string) =>
+      request(http).post('/v1/auth/sign-in').send({ email: town.managerEmail, password });
+    await signInAs('not-the-password').expect(401);
+    await signInAs(town.managerPassword).expect(200);
+    const change = (currentPassword: string) =>
+      request(http)
+        .post('/v1/auth/password')
+        .set(manager)
+        .send({ currentPassword, newPassword: 'another-long-password-2' });
+    await change('not-the-password').expect(400);
+    await change(town.managerPassword).expect(200);
+
+    const self = { actor: { id: town.managerId }, target: { type: 'staff', id: town.managerId } };
+    const signIns = await entries({ action: 'staff.signed_in' });
+    expect(signIns).toHaveLength(1);
+    expect(signIns[0]).toMatchObject(self);
+    const changes = await entries({ action: 'staff.password_changed' });
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject(self);
   });
 
   it('filters by the person and pages through the whole log without repeats', async () => {
     const all = await entries();
     const byOfficer = await entries({ actorId: officerId });
-    expect(byOfficer.map((entry) => entry.action)).toEqual(['issue.status_changed']);
+    expect(byOfficer.map((entry) => entry.action)).toEqual([
+      'issue.status_changed',
+      'staff.password_set',
+    ]);
 
     const seen: number[] = [];
     let cursor: string | null | undefined;
@@ -234,6 +270,7 @@ describe('Audit log (e2e)', () => {
   it('rejects filters it does not know', async () => {
     const bad = await log({ targetType: 'report' }).expect(400);
     expect(bad.body.error.details.fields[0]).toMatchObject({ path: 'targetType' });
+    await log({ action: 'staff.promoted' }).expect(400);
     await log({ cursor: 'not-a-cursor' }).expect(400);
     await log({ anything: 'else' }).expect(400);
   });
