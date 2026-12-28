@@ -67,6 +67,15 @@ type ReportRow = Pick<
   'id' | 'refCode' | 'municipalityId' | 'description' | 'locale' | 'photos' | 'status' | 'createdAt'
 > & { lat: number; lng: number };
 
+/** The AI's opinion on whether a report is an issue that is already open. */
+interface Judged {
+  match: DuplicateMatch;
+  /** False when it names an issue it could not compare the report with. */
+  compared: boolean;
+  /** The issues it was shown. */
+  seen: ReadonlySet<string>;
+}
+
 /**
  * REPORT -> ISSUE
  *
@@ -154,21 +163,25 @@ export class ReportPipeline {
     const analysis = await this.analyze(row);
     const location = { lat: row.lat, lng: row.lng };
     const valid = analysis.ok && analysis.valid;
+    // A report that tries to give the model orders may have steered its answer. It always
+    // becomes an issue of its own: as a +1 on another issue, nobody would look at it.
+    const suspicious = analysis.ok && analysis.instructionsInInput === true;
 
     // Decided outside the transaction first (the AI is slow), so the AI is not asked to
     // route an issue that is about to become an upvote. Checked again under the lock below.
     const judged = valid && analysis.ok ? await this.judgeDuplicate(tenantDb, row, analysis) : null;
     const sameAs =
-      judged?.match.verdict === 'same' && judged.match.confidence >= DUPLICATE_AUTO_CONFIDENCE
+      !suspicious &&
+      judged?.match.verdict === 'same' &&
+      judged.match.confidence >= DUPLICATE_AUTO_CONFIDENCE
         ? judged.match.issueId
         : null;
     // The AI named an issue without being sure enough to merge: staff get a suggestion.
     const maybeSameAs = judged && !sameAs ? judged.match.issueId : null;
     const likelyDuplicate =
-      valid && analysis.ok
-        ? judged
-          ? sameAs
-          : await findDuplicateCandidate(tenantDb, { category: analysis.category, location })
+      valid && analysis.ok && !suspicious
+        ? (sameAs ??
+          (await this.byFixedRule(tenantDb, { category: analysis.category, location, judged })))
         : null;
     const fieldRoleId =
       valid && analysis.ok && !likelyDuplicate
@@ -186,7 +199,7 @@ export class ReportPipeline {
           municipalityId,
         };
       }
-      if (valid && analysis.ok) {
+      if (valid && analysis.ok && !suspicious) {
         await lockCategory(tx, analysis.category);
         const duplicate = await this.duplicateUnderLock(tx, {
           category: analysis.category,
@@ -200,8 +213,6 @@ export class ReportPipeline {
         }
       }
 
-      // A report that tries to give the model orders may have steered its answer.
-      const suspicious = analysis.ok && analysis.instructionsInInput === true;
       const writtenIn = (analysis.ok && analysis.detectedLocale) || row.locale;
       const fallbackTitle = Object.fromEntries(
         CORE_LOCALES.map((locale) => [locale, UNCLASSIFIED_TITLE[locale](row.refCode)]),
@@ -300,15 +311,16 @@ export class ReportPipeline {
 
   /**
    * The AI's opinion on whether the report is one of the open issues around it, and
-   * which issues it looked at. Null when there is no opinion (the service does not offer
-   * the comparison, could not compare, failed or timed out): duplicates are then matched by the fixed rule.
+   * which issues it was shown. Null when there is no opinion (the service does not offer
+   * the comparison, failed or timed out): duplicates are then matched by the fixed rule.
    */
   private async judgeDuplicate(
     tenantDb: MunicipalityDb,
     row: ReportRow,
     analysis: Extract<ReportAnalysis, { ok: true }>,
-  ): Promise<{ match: DuplicateMatch; seen: ReadonlySet<string> } | null> {
+  ): Promise<Judged | null> {
     const candidates = await findNearbyOpenIssues(tenantDb, {
+      category: analysis.category,
       location: { lat: row.lat, lng: row.lng },
       limit: DUPLICATE_MAX_CANDIDATES,
     });
@@ -327,9 +339,19 @@ export class ReportPipeline {
         ),
         null,
       );
-      // "Unsure" with no confidence at all: it could not compare them (unusable photos).
-      if (!match || (match.verdict === 'unsure' && match.confidence === 0)) return null;
-      return { match, seen: new Set(candidates.map((candidate) => candidate.issueId)) };
+      if (!match) return null;
+      return {
+        match,
+        // "Unsure" with no confidence at all: it could not compare the report with the
+        // issue it names (unusable photos). It may still have ruled out the others.
+        compared: match.verdict !== 'unsure' || match.confidence > 0,
+        // An issue without a photo is never compared, so the AI has no opinion on it.
+        seen: new Set(
+          candidates
+            .filter((candidate) => candidate.photoPaths.length > 0)
+            .map((candidate) => candidate.issueId),
+        ),
+      };
     } catch (error) {
       this.logger.warn(`AI threw comparing ${row.id} with nearby issues: ${String(error)}`);
       return null;
@@ -340,16 +362,14 @@ export class ReportPipeline {
    * The issue to add the report to, decided again inside the transaction.
    *
    * - The AI said "same" and was sure: that issue, if it is still open.
-   * - No AI opinion: the nearest open issue of the category (the fixed rule).
-   * - The AI looked and found none: only an issue it did not see, which is one created
-   *   in the meantime by a report that arrived together with this one.
+   * - Otherwise the fixed rule, for what the AI has no opinion on.
    */
   private async duplicateUnderLock(
     tx: MunicipalityTx,
     input: {
       category: IssueCategory;
       location: { lat: number; lng: number };
-      judged: { match: DuplicateMatch; seen: ReadonlySet<string> } | null;
+      judged: Judged | null;
       sameAs: string | null;
     },
   ): Promise<{ issueId: string; data?: Record<string, unknown> } | null> {
@@ -359,12 +379,28 @@ export class ReportPipeline {
         data: { matchedBy: 'ai', confidence: input.judged?.match.confidence },
       };
     }
-    const nearest = await findDuplicateCandidate(tx, {
-      category: input.category,
-      location: input.location,
-    });
-    if (!nearest || input.judged?.seen.has(nearest)) return null;
-    return (await this.lockIfOpen(tx, nearest)) ? { issueId: nearest } : null;
+    const nearest = await this.byFixedRule(tx, input);
+    return nearest && (await this.lockIfOpen(tx, nearest)) ? { issueId: nearest } : null;
+  }
+
+  /**
+   * The fixed rule: the nearest open issue of the category within 150 m. It never
+   * overrules the AI: an issue the AI was shown counts only when it is the one the AI
+   * could not compare. An issue it was not shown is, most often, one created in the
+   * meantime by a report that arrived together with this one.
+   */
+  private async byFixedRule(
+    db: MunicipalityDb | MunicipalityTx,
+    input: {
+      category: IssueCategory;
+      location: { lat: number; lng: number };
+      judged: Judged | null;
+    },
+  ): Promise<string | null> {
+    const { category, location, judged } = input;
+    const nearest = await findDuplicateCandidate(db, { category, location });
+    if (!nearest || !judged?.seen.has(nearest)) return nearest;
+    return !judged.compared && judged.match.issueId === nearest ? nearest : null;
   }
 
   /**

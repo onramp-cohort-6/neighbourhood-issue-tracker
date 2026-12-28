@@ -409,12 +409,19 @@ export async function findDuplicateCandidate(
 }
 
 /**
- * The open issues closest to a point, whatever their category, with what the AI needs to
- * compare a new report with each: nearest first, within the duplicate radius and window.
+ * The open issues around a point, whatever their category, with what the AI needs to
+ * compare a new report with each, within the duplicate radius and window. Those of the
+ * report's category come first, then the nearest: on a busy street, closer issues about
+ * something else must not crowd out the one the report is most likely about.
  */
 export async function findNearbyOpenIssues(
   db: MunicipalityExecutor,
-  input: { location: { lat: number; lng: number }; limit: number; now?: Date },
+  input: {
+    category: IssueCategory;
+    location: { lat: number; lng: number };
+    limit: number;
+    now?: Date;
+  },
 ): Promise<
   {
     issueId: string;
@@ -447,7 +454,7 @@ export async function findNearbyOpenIssues(
         sql`ST_DWithin(${issue.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
       ),
     )
-    .orderBy(sql`${issue.location} <-> ${point}`)
+    .orderBy(sql`(${issue.category} = ${input.category}) desc`, sql`${issue.location} <-> ${point}`)
     .limit(input.limit);
   if (rows.length === 0) return [];
 
