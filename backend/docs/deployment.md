@@ -172,7 +172,9 @@ matter most:
   `OPENROUTER_MODEL`, and spends at most `AI_DAILY_BUDGET_USD` a day. The worker reaches it
   at `http://ai:8000`, and it downloads report photos from the API inside the network
   (`http://api:3000`), so it needs no public address. When it is down or over budget,
-  reports are still routed, with a placeholder title, for staff to review.
+  reports are still routed, with a placeholder title, for staff to review. The three
+  `FEATURE_...` settings switch off, one by one, the comparison with nearby issues, the
+  check of repair photos and the category suggestions; the backend then does without them.
 - **`STAFF_SETUP_URL`**: the dashboard page that opens invite and password-reset links.
 - **`NODE_ENV=production`**: the API then no longer creates the bucket by itself (the setup
   step does), and the email stand-in stops writing email contents, such as setup links, to

@@ -1,0 +1,89 @@
+name: Link check
+
+# Runs the backend and the AI service together, as nothing else in CI does: their own tests
+# each talk to a stand-in for the other side. The AI service runs without a model: no key,
+# no cost. See ai/scripts/link-check.mjs for what is checked.
+on:
+  push:
+    branches: [main]
+    paths: ["ai/**", "backend/**", ".github/workflows/link.yml"]
+  pull_request:
+    paths: ["ai/**", "backend/**", ".github/workflows/link.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: link-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Not a secret: a throwaway value for services that live for this job only.
+      CIVIC_AI_TOKEN: ci-link-token-0123456789abcdef
+      LOGS: ${{ github.workspace }}/link-logs
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: backend/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: backend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: |
+            ai/pnpm-lock.yaml
+            backend/pnpm-lock.yaml
+
+      - name: Build the backend
+        working-directory: backend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      # After the backend: the AI service uses its contract package.
+      - name: Build the AI service
+        working-directory: ai
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Start PostgreSQL, Redis and the photo storage, then migrate and seed
+        working-directory: backend
+        run: |
+          cp .env.example .env
+          pnpm infra:up
+          pnpm db:migrate
+          pnpm db:seed
+
+      # The addresses are the ones .env.example suggests for a developer's machine.
+      - name: Start the AI service, the API and the worker
+        run: |
+          mkdir -p "$LOGS"
+          (
+            cd ai
+            AI_PROVIDER=stub AI_STUB_CHECK_PHOTOS=true \
+              PHOTO_ALLOWED_ORIGINS=http://localhost:3000 \
+              FEATURE_MATCH_DUPLICATE=true FEATURE_VERIFY_RESOLUTION=true \
+              FEATURE_SUGGEST_CATEGORY=true \
+              nohup node dist/main.js > "$LOGS/ai.log" 2>&1 &
+          )
+          cd backend
+          export CIVIC_AI_URL=http://localhost:8000
+          nohup node apps/api/dist/main.js > "$LOGS/api.log" 2>&1 &
+          nohup node apps/worker/dist/main.js > "$LOGS/worker.log" 2>&1 &
+
+      - name: Follow a report through all of them
+        run: |
+          export STAFF_PASSWORD="$(sed -n 's/^SEED_STAFF_PASSWORD=//p' backend/.env)"
+          AI_LOG="$LOGS/ai.log" API_LOG="$LOGS/api.log" WORKER_LOG="$LOGS/worker.log" \
+            node ai/scripts/link-check.mjs
+
+      - name: Logs
+        if: failure()
+        run: tail -n 200 "$LOGS"/*.log

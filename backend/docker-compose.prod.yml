@@ -144,6 +144,10 @@ services:
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENROUTER_REASONING_EFFORT: ${OPENROUTER_REASONING_EFFORT:-}
       AI_DAILY_BUDGET_USD: ${AI_DAILY_BUDGET_USD:-2}
+      # The questions beyond analysing a report. Off: the backend carries on without them.
+      FEATURE_MATCH_DUPLICATE: ${FEATURE_MATCH_DUPLICATE:-true}
+      FEATURE_VERIFY_RESOLUTION: ${FEATURE_VERIFY_RESOLUTION:-true}
+      FEATURE_SUGGEST_CATEGORY: ${FEATURE_SUGGEST_CATEGORY:-true}
       LOG_LEVEL: ${AI_LOG_LEVEL:-info}
     # Same limits as ai/docker-compose.yml: the service writes nothing to disk.
     read_only: true

@@ -14,6 +14,7 @@ import type {
   MatchFieldRoleResponse,
   TranslateResponse,
 } from '../ports/civic-engine.js';
+import type { PhotoLoader } from './photo-loader.js';
 
 const SEVERITY: Partial<Record<IssueCategory, IssueSeverity>> = {
   water_leak: 'high',
@@ -48,9 +49,15 @@ const TITLES: Record<IssueCategory, AnalyzeReportResponse['title']> = {
  * pointing the worker at this service changes nothing yet: category from keywords
  * in the description, "spam" is not a report, the team is the first one listing the
  * category. It never looks at the photos and never translates.
+ *
+ * Given `loadPhotos`, it downloads a report's photos before answering and refuses the
+ * report when none can be used, as a model-backed service does. The answer stays the same.
  */
 export class StubEngine implements CivicEngine {
+  constructor(private readonly loadPhotos?: PhotoLoader) {}
+
   async analyzeReport(request: AnalyzeReportRequest): Promise<AnalyzeReportResponse> {
+    await this.loadPhotos?.(request.photoUrls);
     const text = (request.description ?? '').trim().slice(0, LOCALIZED_TEXT_MAX_LENGTH);
     // `locale` is the app's language and may be one the backend cannot store.
     const locale = isSupportedLocale(request.locale) ? request.locale : DEFAULT_LOCALE;
