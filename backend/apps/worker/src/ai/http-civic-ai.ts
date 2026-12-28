@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { signedMediaPath } from '@nit/db';
+import { currentLogContext } from '@nit/logging';
 import {
   AI_CONTRACT_VERSION,
   AI_ENDPOINTS,
@@ -168,6 +169,9 @@ export class HttpCivicAI implements CivicAI, Translator {
     schema: S,
   ): Promise<{ ok: true; value: z.infer<S> } | { ok: false; reason: string }> {
     const url = new URL(endpoint.replace(/^\//, ''), withSlash(this.env.CIVIC_AI_URL as string));
+    // The ID on this job's log lines, so the AI service's lines can be joined to them.
+    const { requestId, jobId } = currentLogContext();
+    const correlationId = requestId ?? jobId;
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -175,6 +179,7 @@ export class HttpCivicAI implements CivicAI, Translator {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.env.CIVIC_AI_TOKEN}`,
           'X-Contract-Version': AI_CONTRACT_VERSION,
+          ...(correlationId ? { 'X-Request-Id': correlationId } : {}),
         },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(CIVIC_AI_TIMEOUT_MS),

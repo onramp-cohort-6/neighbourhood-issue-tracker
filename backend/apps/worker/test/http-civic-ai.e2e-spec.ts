@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { verifyMediaSignature } from '@nit/db';
+import { runWithLogContext } from '@nit/logging';
 import { AI_CONTRACT_VERSION } from '@nit/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Env } from '../src/config/env.js';
@@ -89,6 +90,20 @@ describe('HttpCivicAI against a stand-in AI service', () => {
       locale: 'ar',
       description: 'حفرة كبيرة',
     });
+  });
+
+  it("sends the ID on the job's log lines as X-Request-Id, so both logs can be joined", async () => {
+    answer = { status: 500, body: {} };
+
+    await runWithLogContext({ requestId: 'req_abc', jobId: '7' }, () => ai.analyzeReport(report));
+    expect(last?.headers['x-request-id']).toBe('req_abc');
+
+    // A job no request queued (a sweep): its own ID, which its log lines carry too.
+    await runWithLogContext({ jobId: '7' }, () => ai.analyzeReport(report));
+    expect(last?.headers['x-request-id']).toBe('7');
+
+    await ai.analyzeReport(report);
+    expect(last?.headers['x-request-id']).toBeUndefined();
   });
 
   it('asks whether a report is an open issue, and trusts only an answer about a candidate', async () => {

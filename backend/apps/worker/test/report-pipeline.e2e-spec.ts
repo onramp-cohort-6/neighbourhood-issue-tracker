@@ -20,6 +20,7 @@ import {
 import { DUPLICATE_AUTO_CONFIDENCE, type CivicAI, type IssueCategory } from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
+import { parseEnv } from '../src/config/env.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
 import { ReportPipeline } from '../src/reports/report-pipeline.js';
 
@@ -171,6 +172,34 @@ describe('Report pipeline and index sync (e2e)', () => {
       .where(eq(issueEvent.issueId, orderedId))
       .orderBy(asc(issueEvent.id));
     expect(classified?.data).toMatchObject({ reason: 'INSTRUCTIONS_IN_INPUT' });
+  });
+
+  it('flags an analysis the AI was not sure of, and not one at the threshold', async () => {
+    const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+    const threshold = parseEnv().AI_REVIEW_BELOW_CONFIDENCE;
+    const spy = vi.spyOn(ai, 'analyzeReport');
+    const analysed = async (confidence: number) => {
+      spy.mockResolvedValueOnce({
+        ok: true,
+        valid: true,
+        category: 'graffiti',
+        severity: 'low',
+        title: { en: 'Paint on a wall' },
+        description: null,
+        confidence,
+      });
+      const outcome = await run(await submit({ point: await freePoint('graffiti') }));
+      const issueId = (outcome as { issueId: string }).issueId;
+      const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
+      return row;
+    };
+
+    const below = await analysed(threshold - 0.01);
+    const at = await analysed(threshold);
+    spy.mockRestore();
+
+    expect(below).toMatchObject({ status: 'reported', category: 'graffiti', needsReview: true });
+    expect(at).toMatchObject({ status: 'reported', category: 'graffiti', needsReview: false });
   });
 
   it("follows the AI's opinion on whether a nearby report is the same issue", async () => {
