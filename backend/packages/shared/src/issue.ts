@@ -78,7 +78,7 @@ export const UNCLASSIFIED_TITLE: Record<CoreLocale, (refCode: string) => string>
 /** Reports of the same category this close together, and this recent, are one issue. */
 export const DUPLICATE_RADIUS_METERS = 150;
 export const DUPLICATE_WINDOW_DAYS = 30;
-/** Open issues near a new report that the AI is asked to compare it with, nearest first. */
+/** Open issues near a new report that the AI is asked to compare it with, at most. */
 export const DUPLICATE_MAX_CANDIDATES = 5;
 /**
  * The AI saying "same issue" adds the report as a +1 only at this confidence or above.

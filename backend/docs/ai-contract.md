@@ -192,11 +192,15 @@ Response: `{ "verdict": "same", "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b", "co
   manager (`possibleDuplicateOf`), who compares the two and merges them or not.
 - `different` makes the report its own issue, even when it is close to an open issue of
   the same category.
-- The candidates are the five nearest open issues within 150 m, of any category, that
-  were reported in the last 30 days and have a photo.
-- No answer in time, a failure, an issue that was not a candidate, or `unsure` with a
-  confidence of 0 (the photos could not be compared): the backend falls back on its
-  fixed rule (same category within 150 m).
+- The candidates are at most five open issues within 150 m that were reported in the last
+  30 days and have a photo: those of the report's category first, then the nearest of the
+  others.
+- No answer in time, a failure, or an issue that was not a candidate: the backend falls
+  back on its fixed rule (same category within 150 m).
+- `unsure` with a confidence of 0 means the photos of `issueId` could not be compared. The
+  fixed rule then applies to that issue only; the others count as looked at.
+- A report with `instructionsInInput` is never added to another issue, whatever the
+  verdict: `same` then only leaves the note for the manager.
 
 ### `POST /verify-resolution`
 
