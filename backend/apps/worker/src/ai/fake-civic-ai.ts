@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { categoryFromKeywords } from '@nit/shared';
 import type {
   CivicAI,
   FieldRoleCandidate,
@@ -11,20 +12,6 @@ import type {
 
 /** Injection token for the AI. The real implementation from the AI package replaces the fake. */
 export const CIVIC_AI = Symbol('CIVIC_AI');
-
-const KEYWORDS: [IssueCategory, RegExp][] = [
-  ['pothole', /pothole|hole|حفر|nid/i],
-  ['streetlight', /light|lamp|إنارة|ضو|lampadaire/i],
-  ['garbage', /garbage|trash|rubbish|نفايات|زبالة|ordures/i],
-  ['water_leak', /water|leak|pipe|مياه|مي|fuite/i],
-  ['sewage', /sewage|drain|مجارير|صرف|égout/i],
-  ['sidewalk', /sidewalk|pavement|رصيف|trottoir/i],
-  ['fallen_tree', /tree|شجر|arbre/i],
-  ['traffic_sign', /sign|إشارة|panneau/i],
-  ['graffiti', /graffiti|كتابة على/i],
-  ['stray_animals', /dog|cat|stray|كلاب|قطط|chien/i],
-  ['road_damage', /road|asphalt|طريق|route/i],
-];
 
 const SEVERITY: Partial<Record<IssueCategory, IssueSeverity>> = {
   water_leak: 'high',
@@ -74,7 +61,7 @@ export class FakeCivicAI implements CivicAI {
         confidence: 0.9,
       };
     }
-    const category = KEYWORDS.find(([, pattern]) => pattern.test(text))?.[0] ?? 'other';
+    const category = categoryFromKeywords(text) ?? 'other';
     return {
       ok: true,
       valid: true,
