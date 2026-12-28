@@ -185,7 +185,12 @@ const reads = {
     const names = ['main', ...(await store.municipalities()).map(({ id }) => id)];
     return Promise.all(names.map(async (db) => ({ db, tables: await store.tables(db) })));
   },
-  '/api/rows': (query) => store.rows(query.get('db'), query.get('table')),
+  '/api/rows': (query) =>
+    store.rows(
+      query.get('db'),
+      query.get('table'),
+      Math.min(Number(query.get('limit')) || 50, 500),
+    ),
   '/api/jobs': (query) => store.jobs(query.get('queue')),
 };
 

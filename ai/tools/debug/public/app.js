@@ -61,7 +61,12 @@ const time = (at) => (at ? new Date(at).toLocaleTimeString([], { hour12: false }
 const seconds = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 const heading = (title, about) => [h('h2', {}, title), h('p', { class: 'muted' }, about)];
 const photoOf = (path) =>
-  h('img', { src: `/photo?path=${encodeURIComponent(path)}`, alt: 'Stored photo' });
+  h('img', {
+    src: `/photo?path=${encodeURIComponent(path)}`,
+    alt: 'Stored photo',
+    onerror: (event) =>
+      event.target.replaceWith(h('span', { class: 'muted' }, 'This photo is not in storage.')),
+  });
 
 const STATE_WORDS = {
   works: ['Works', 'good'],
@@ -73,6 +78,7 @@ const STATE_WORDS = {
   running: ['Running…', 'warn'],
   waiting: ['Waiting', 'muted'],
   skipped: ['Skipped', 'muted'],
+  done: ['Done', 'good'],
 };
 const stateWord = (state) => {
   const [word, tone] = STATE_WORDS[state] ?? ['Not run', 'muted'];
@@ -522,171 +528,201 @@ const MOVES = {
   resolved: ['in_progress'],
 };
 
+/** How far a report got: one card per program, with what it answered. */
+function flowView(stages) {
+  const goTo = (step) => () =>
+    document.getElementById(`step-${step}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return h(
+    'ol',
+    { class: 'flow', 'aria-label': 'How far the report got' },
+    stages.map(({ name, state, says, step }) =>
+      h(
+        'li',
+        {},
+        h(
+          'button',
+          { class: `stage ${state}`, title: 'Show the details', onclick: goTo(step) },
+          h('span', { class: 'row' }, h('strong', {}, name), stateWord(state)),
+          h('span', { class: 'says', dir: 'auto' }, says),
+        ),
+      ),
+    ),
+  );
+}
+
 async function traceView(id) {
   const found = await get(`/api/trace?id=${encodeURIComponent(id)}`);
   if (!found) return h('p', {}, 'No such report.');
   const { report, issueId, stored } = found;
   const issue = stored.find(({ table }) => table === 'issue')?.rows[0];
   const events = stored.find(({ table }) => table === 'issue_event')?.rows ?? [];
-  const step = (title, ...content) => h('li', {}, h('h3', {}, title), content);
+  const step = (title, ...content) =>
+    h('li', { id: /^\d/.test(title) ? `step-${title[0]}` : null }, h('h3', {}, title), content);
   const moves = MOVES[issue?.status] ?? [];
   const resolvePhotos = moves.includes('resolve') ? photoPicker(await get('/api/samples')) : null;
-  return h(
-    'ol',
-    { class: 'steps' },
-    step(
-      '1. The resident sent',
-      h(
-        'div',
-        { class: 'photos' },
-        report.photos.map(({ path }) => photoOf(path)),
-      ),
-      h('p', { dir: 'auto' }, report.description ?? 'No text.'),
-      h(
-        'p',
-        { class: 'muted' },
-        `${report.ref_code}, ${time(report.created_at)}, app language ${report.locale}, status ${report.status}`,
-      ),
-      found.api.map((call) =>
-        h('div', {}, `${call.method} ${call.path} → ${call.status} in ${seconds(call.ms)}`),
-      ),
-    ),
-    step(
-      '2. The queue handed it to the worker',
-      found.jobs.length === 0
-        ? h(
-            'p',
-            { class: 'muted' },
-            'No job: nothing to process outside a municipality, or the job has expired.',
-          )
-        : null,
-      found.jobs.map((job) =>
+  return [
+    flowView(found.stages),
+    h(
+      'ol',
+      { class: 'steps' },
+      step(
+        '1. The resident sent',
         h(
-          'details',
-          {},
-          h(
-            'summary',
-            {},
-            `Job ${job.id}`,
-            h(
-              'span',
-              { class: job.failed ? 'bad' : 'good' },
-              job.failed ??
-                (job.finishedAt
-                  ? `done in ${seconds(job.finishedAt - job.startedAt)}`
-                  : 'not finished'),
-            ),
-            h(
-              'span',
-              { class: 'muted' },
-              job.startedAt ? `waited ${seconds(job.startedAt - job.addedAt)}` : '',
-            ),
-          ),
-          code(job),
+          'div',
+          { class: 'photos' },
+          report.photos.map(({ path }) => photoOf(path)),
+        ),
+        h('p', { dir: 'auto' }, report.description ?? 'No text.'),
+        h(
+          'p',
+          { class: 'muted' },
+          `${report.ref_code}, ${time(report.created_at)}, app language ${report.locale}, status ${report.status}`,
+        ),
+        found.api.map((call) =>
+          h('div', {}, `${call.method} ${call.path} → ${call.status} in ${seconds(call.ms)}`),
         ),
       ),
-      report.last_error ? h('p', { class: 'bad' }, report.last_error) : null,
-    ),
-    step(
-      '3. The backend asked the AI service',
-      found.calls.length === 0
-        ? h(
-            'p',
-            { class: 'muted' },
-            'No recorded call. Calls are kept only while this console runs.',
-          )
-        : found.calls.map(callView),
-    ),
-    step(
-      '4. The backend decided',
-      issue
-        ? [
-            h(
+      step(
+        '2. The queue handed it to the worker',
+        found.jobs.length === 0
+          ? h(
               'p',
+              { class: 'muted' },
+              'No job: nothing to process outside a municipality, or the job has expired.',
+            )
+          : null,
+        found.jobs.map((job) =>
+          h(
+            'details',
+            {},
+            h(
+              'summary',
               {},
-              `${issue.category}, ${issue.severity}, ${issue.status}, priority ${issue.priority_score}, +${issue.upvote_count}, `,
-              issue.needs_review
-                ? h('span', { class: 'warn' }, 'needs review')
-                : 'no review needed',
-              issue.field_role_id ? '' : ', no team',
+              `Job ${job.id}`,
+              h(
+                'span',
+                { class: job.failed ? 'bad' : 'good' },
+                job.failed ??
+                  (job.finishedAt
+                    ? `done in ${seconds(job.finishedAt - job.startedAt)}`
+                    : 'not finished'),
+              ),
+              h(
+                'span',
+                { class: 'muted' },
+                job.startedAt ? `waited ${seconds(job.startedAt - job.addedAt)}` : '',
+              ),
             ),
-            ['en', 'ar', 'fr'].map((language) =>
+            code(job),
+          ),
+        ),
+        report.last_error ? h('p', { class: 'bad' }, report.last_error) : null,
+      ),
+      step(
+        '3. The backend asked the AI service',
+        found.calls.length === 0
+          ? h(
+              'p',
+              { class: 'muted' },
+              'No recorded call. Calls are kept only while this console runs.',
+            )
+          : found.calls.map(callView),
+      ),
+      step(
+        '4. The backend decided',
+        issue
+          ? [
               h(
                 'p',
-                { dir: 'auto' },
-                `${language}: `,
-                issue[`title_${language}`] ?? h('span', { class: 'warn' }, 'missing'),
-              ),
-            ),
-            events.map((event) =>
-              h(
-                'details',
                 {},
+                `${issue.category}, ${issue.severity}, ${issue.status}, priority ${issue.priority_score}, +${issue.upvote_count}, `,
+                issue.needs_review
+                  ? h('span', { class: 'warn' }, 'needs review')
+                  : 'no review needed',
+                issue.field_role_id ? '' : ', no team',
+              ),
+              ['en', 'ar', 'fr'].map((language) =>
                 h(
-                  'summary',
-                  {},
-                  h('span', { class: 'muted' }, time(event.created_at)),
-                  `${event.type}${event.to_status ? ` → ${event.to_status}` : ''}`,
-                  h('span', { class: 'muted' }, event.data?.reason ?? `by ${event.actor_type}`),
+                  'p',
+                  { dir: 'auto' },
+                  `${language}: `,
+                  issue[`title_${language}`] ?? h('span', { class: 'warn' }, 'missing'),
                 ),
-                code(event.data),
+              ),
+              events.map((event) =>
+                h(
+                  'details',
+                  {},
+                  h(
+                    'summary',
+                    {},
+                    h('span', { class: 'muted' }, time(event.created_at)),
+                    `${event.type}${event.to_status ? ` → ${event.to_status}` : ''}`,
+                    h('span', { class: 'muted' }, event.data?.reason ?? `by ${event.actor_type}`),
+                  ),
+                  code(event.data),
+                ),
+              ),
+            ]
+          : h(
+              'p',
+              { class: 'muted' },
+              report.status === 'unassigned'
+                ? 'Unassigned: no municipality covers the place.'
+                : 'Not decided yet.',
+            ),
+      ),
+      step('5. What is stored', stored.map(storedView)),
+      moves.length > 0
+        ? step(
+            '6. Act as the manager',
+            resolvePhotos
+              ? [
+                  h(
+                    'p',
+                    { class: 'muted' },
+                    'To resolve, choose the photo that proves the repair.',
+                  ),
+                  resolvePhotos,
+                ]
+              : null,
+            h(
+              'p',
+              { class: 'row' },
+              moves.map((action) =>
+                h(
+                  'button',
+                  {
+                    onclick: act(async () => {
+                      if (action === 'resolve' && draft.photos.length === 0)
+                        throw new Error('Choose a photo of the repair.');
+                      const answer = await post('/api/move', {
+                        issueId,
+                        action,
+                        photos: action === 'resolve' ? chosenPhotos() : [],
+                      });
+                      if (!answer.ok) throw new Error(pretty(answer.body));
+                      await show();
+                    }),
+                  },
+                  action.replaceAll('_', ' '),
+                ),
               ),
             ),
-          ]
-        : h(
-            'p',
-            { class: 'muted' },
-            report.status === 'unassigned'
-              ? 'Unassigned: no municipality covers the place.'
-              : 'Not decided yet.',
-          ),
-    ),
-    step('5. What is stored', stored.map(storedView)),
-    moves.length > 0
-      ? step(
-          '6. Act as the manager',
-          resolvePhotos
-            ? [
-                h('p', { class: 'muted' }, 'To resolve, choose the photo that proves the repair.'),
-                resolvePhotos,
-              ]
-            : null,
-          h(
-            'p',
-            { class: 'row' },
-            moves.map((action) =>
-              h(
-                'button',
-                {
-                  onclick: act(async () => {
-                    if (action === 'resolve' && draft.photos.length === 0)
-                      throw new Error('Choose a photo of the repair.');
-                    const answer = await post('/api/move', {
-                      issueId,
-                      action,
-                      photos: action === 'resolve' ? chosenPhotos() : [],
-                    });
-                    if (!answer.ok) throw new Error(pretty(answer.body));
-                    await show();
-                  }),
-                },
-                action.replaceAll('_', ' '),
-              ),
+          )
+        : null,
+      step(
+        'Log lines that name it',
+        found.logs.length === 0
+          ? h('p', { class: 'muted' }, 'None.')
+          : h(
+              'pre',
+              {},
+              found.logs.map(({ service, line }) => `${service.padEnd(7)}${line}`).join('\n'),
             ),
-          ),
-        )
-      : null,
-    step(
-      'Log lines that name it',
-      found.logs.length === 0
-        ? h('p', { class: 'muted' }, 'None.')
-        : h(
-            'pre',
-            {},
-            found.logs.map(({ service, line }) => `${service.padEnd(7)}${line}`).join('\n'),
-          ),
+      ),
     ),
-  );
+  ];
 }
 
 async function reportsView() {
@@ -809,22 +845,137 @@ async function askView() {
   ];
 }
 
+const dbView = { table: null, filter: '', limit: 50 };
+
 async function databaseView() {
   const databases = await get('/api/databases');
   const [db, table] = current.id?.split('/') ?? ['main', 'report'];
+  if (dbView.table !== `${db}/${table}`)
+    Object.assign(dbView, { table: `${db}/${table}`, filter: '' });
   const rows = await get(
-    `/api/rows?db=${encodeURIComponent(db)}&table=${encodeURIComponent(table)}`,
+    `/api/rows?db=${encodeURIComponent(db)}&table=${encodeURIComponent(table)}&limit=${dbView.limit}`,
   );
-  const cell = (value) =>
-    value === null
-      ? h('span', { class: 'muted' }, 'null')
-      : typeof value === 'object'
-        ? JSON.stringify(value)
-        : String(value);
+  const total = databases
+    .find((found) => found.db === db)
+    ?.tables.find(({ name }) => name === table);
+  const text = (value) =>
+    value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value);
+  const detail = h('div', {});
+  const body = h('div', { class: 'scroll' });
+  const count = h('span', { class: 'muted' });
+
+  const showRow = (row) => {
+    const photos = [
+      ...(Array.isArray(row.photos) ? row.photos.map(({ path }) => path) : []),
+      ...(table === 'issue_media' ? [row.path] : []),
+    ];
+    const reportId = table === 'report' ? row.id : row.report_id;
+    detail.replaceChildren(
+      h(
+        'div',
+        { class: 'panel' },
+        h(
+          'div',
+          { class: 'row' },
+          h('strong', {}, `One row of ${table}`),
+          reportId
+            ? h(
+                'button',
+                { class: 'small', onclick: () => open('reports', reportId) },
+                'Follow this report',
+              )
+            : null,
+          h('button', { class: 'small', onclick: () => detail.replaceChildren() }, 'Close'),
+        ),
+        photos.length > 0 ? h('div', { class: 'photos' }, photos.map(photoOf)) : null,
+        h(
+          'table',
+          { class: 'fields' },
+          Object.entries(row).map(([name, value]) =>
+            h(
+              'tr',
+              {},
+              h('th', { scope: 'row' }, name),
+              h(
+                'td',
+                { dir: 'auto' },
+                value === null
+                  ? h('span', { class: 'muted' }, 'null')
+                  : typeof value === 'object'
+                    ? code(value)
+                    : String(value),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  const filter = h('input', {
+    type: 'search',
+    placeholder: 'Only rows that contain…',
+    'aria-label': 'Filter rows',
+  });
+  filter.value = dbView.filter;
+  const draw = () => {
+    dbView.filter = filter.value;
+    const wanted = rows.filter((row) =>
+      JSON.stringify(row).toLowerCase().includes(filter.value.toLowerCase()),
+    );
+    count.textContent = `Showing ${wanted.length} of the newest ${rows.length}; the table holds ${total?.count ?? rows.length}.`;
+    body.replaceChildren(
+      wanted.length === 0
+        ? h(
+            'p',
+            { class: 'muted' },
+            rows.length === 0 ? 'The table is empty.' : 'No row contains that.',
+          )
+        : h(
+            'table',
+            { class: 'rows' },
+            h(
+              'tr',
+              {},
+              h('th', {}, ''),
+              Object.keys(rows[0]).map((name) => h('th', {}, name)),
+            ),
+            wanted.map((row) =>
+              h(
+                'tr',
+                { onclick: () => showRow(row) },
+                h('td', {}, h('button', { class: 'small' }, 'Open')),
+                Object.values(row).map((value) =>
+                  h(
+                    'td',
+                    { title: text(value) },
+                    value === null ? h('span', { class: 'muted' }, 'null') : text(value),
+                  ),
+                ),
+              ),
+            ),
+          ),
+    );
+  };
+  filter.addEventListener('input', draw);
+  draw();
+
+  const limit = h(
+    'select',
+    { 'aria-label': 'Rows to load' },
+    [50, 200, 500].map((value) => h('option', { value: String(value) }, `Newest ${value}`)),
+  );
+  limit.value = String(dbView.limit);
+  limit.addEventListener('change', () => {
+    dbView.limit = Number(limit.value);
+    void show();
+  });
+
   return [
     heading(
       'Databases',
-      'What is stored, read-only. The main database holds reports and accounts; each municipality has its own.',
+      'Everything that is stored, read-only. The main database holds reports and accounts; each municipality has its own. Open a row to see it in full.',
     ),
     h(
       'div',
@@ -833,8 +984,8 @@ async function databaseView() {
         'div',
         { class: 'list' },
         databases.map((database) => [
-          h('h3', {}, database.db),
-          database.tables.map(({ name, count }) =>
+          h('h3', {}, database.db === 'main' ? 'Main database' : `Municipality ${database.db}`),
+          database.tables.map(({ name, count: size }) =>
             h(
               'button',
               {
@@ -842,39 +993,29 @@ async function databaseView() {
                 onclick: () => open('database', `${database.db}/${name}`),
               },
               `${name} `,
-              h('span', { class: 'muted' }, String(count)),
+              h('span', { class: 'muted' }, String(size)),
             ),
           ),
         ]),
       ),
       h(
         'div',
-        { class: 'panel scroll' },
-        h('strong', {}, `${table}, newest 50`),
-        rows.length === 0
-          ? h('p', { class: 'muted' }, 'Empty.')
-          : h(
-              'table',
-              { class: 'rows' },
-              h(
-                'tr',
-                {},
-                Object.keys(rows[0]).map((name) => h('th', {}, name)),
-              ),
-              rows.map((row) =>
-                h(
-                  'tr',
-                  {},
-                  Object.values(row).map((value) =>
-                    h(
-                      'td',
-                      { title: typeof value === 'object' ? JSON.stringify(value) : String(value) },
-                      cell(value),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+        {},
+        detail,
+        h(
+          'div',
+          { class: 'panel' },
+          h(
+            'div',
+            { class: 'row' },
+            h('strong', {}, table),
+            filter,
+            limit,
+            h('button', { onclick: act(show) }, 'Reload'),
+          ),
+          h('p', {}, count),
+          body,
+        ),
       ),
     ),
   ];
@@ -1058,6 +1199,8 @@ window.addEventListener('hashchange', () => {
 const fingerprint = () =>
   JSON.stringify([
     status?.calls,
+    // A page drawn while a service was still starting is drawn again once it is up.
+    Object.values(status?.services ?? {}).map((service) => service.healthy),
     status?.run,
     status?.queues?.map(({ counts }) => counts.completed),
   ]);
