@@ -11,15 +11,21 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  CATEGORY_SUGGESTIONS_PER_MINUTE,
+  CATEGORY_SUGGESTION_MIN_CONFIDENCE,
   DAILY_REPORT_LIMIT,
   PHOTO_CONTENT_TYPES,
   REPORT_PHOTO_MAX_BYTES,
   REPORT_PHOTO_MAX_COUNT,
+  categorySuggestionBodySchema,
+  categorySuggestionSchema,
   myReportSchema,
   myReportsQuerySchema,
   pageSchema,
   reportReceiptSchema,
   submitReportFieldsSchema,
+  type CategorySuggestion,
+  type CategorySuggestionBody,
   type MyReport,
   type Page,
   type PageQuery,
@@ -34,12 +40,16 @@ import {
   PHOTOS_FIELD,
   PhotoUploadInterceptor,
 } from '../../common/upload/photo-upload.interceptor.js';
+import { CategorySuggestionService } from './category-suggestion.service.js';
 import { ReportsService } from './reports.service.js';
 
 @ApiTags('reports')
 @Controller('reports')
 export class ReportsController {
-  constructor(@Inject(ReportsService) private readonly reports: ReportsService) {}
+  constructor(
+    @Inject(ReportsService) private readonly reports: ReportsService,
+    @Inject(CategorySuggestionService) private readonly suggestions: CategorySuggestionService,
+  ) {}
 
   @Post()
   @HttpCode(202)
@@ -90,6 +100,39 @@ export class ReportsController {
     @UploadedFiles(new PhotoFilesPipe({ min: 1 })) photos: ValidatedPhoto[],
   ): Promise<ReportReceipt> {
     return this.reports.submit(deviceId, fields, photos);
+  }
+
+  @Post('category-suggestion')
+  @HttpCode(200)
+  @ApiDoc({
+    summary: 'Suggest a category while the resident types',
+    description:
+      'Reads what the resident has typed and suggests the category it describes. A suggestion only: the category of the issue is still decided from the photos after the report is sent. Stores nothing.',
+    whenToUse: `While the description field of the report form is filled, after the resident pauses typing (debounce about one second). Preselect the category when \`confidence\` is at least ${CATEGORY_SUGGESTION_MIN_CONFIDENCE}; otherwise suggest nothing.`,
+    usedBy: ['resident-app'],
+    access: 'device',
+    body: categorySuggestionBodySchema,
+    response: {
+      description: 'The suggestion. `category` is null when the text does not say enough.',
+      schema: categorySuggestionSchema,
+      example: { category: 'pothole', confidence: 0.82 },
+    },
+    errors: [
+      {
+        code: 'RATE_LIMITED',
+        when: `More than ${CATEGORY_SUGGESTIONS_PER_MINUTE} suggestions in a minute from one device. \`Retry-After\` says when to ask again; keep the form usable meanwhile.`,
+      },
+    ],
+    notes: [
+      'Always answers, even when the AI service is down: it then suggests from keywords.',
+      'Does not count against the daily report limit.',
+    ],
+  })
+  suggestCategory(
+    @CurrentDevice() deviceId: string,
+    @Body(new ZodValidationPipe(categorySuggestionBodySchema)) body: CategorySuggestionBody,
+  ): Promise<CategorySuggestion> {
+    return this.suggestions.suggest(deviceId, body);
   }
 
   @Get('mine')
