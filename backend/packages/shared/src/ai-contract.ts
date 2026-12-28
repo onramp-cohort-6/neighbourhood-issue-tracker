@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HAZARDS } from './hazards.js';
+import { HAZARDS, type Hazard } from './hazards.js';
 import { REF_CODE_PATTERN } from './ids.js';
 import { ISSUE_CATEGORIES, ISSUE_SEVERITIES } from './issue.js';
 import { CORE_LOCALES, localizedTextSchema } from './locale.js';
@@ -60,11 +60,25 @@ const photoUrls = z.array(z.string().min(1).max(2000)).min(1).max(3);
 const lenient = <S extends z.ZodType>(schema: S) => schema.optional().catch(undefined);
 
 /**
+ * The hazards this version knows, out of a list that also holds something else. A code
+ * added on the other side first must not cost an issue the hazard that lifts its priority.
+ */
+function knownHazards(value: unknown): Hazard[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const known = HAZARDS.filter((hazard) => value.includes(hazard));
+  return known.length > 0 ? known : undefined;
+}
+
+/**
  * What /analyze-report may answer on top of the required fields. Every one is optional.
  */
 function optionalAnalysisFields() {
   return {
-    hazards: lenient(z.array(z.enum(HAZARDS))).describe('What makes it dangerous, as codes.'),
+    hazards: z
+      .array(z.enum(HAZARDS))
+      .optional()
+      .catch((ctx) => knownHazards(ctx?.value))
+      .describe('What makes it dangerous, as codes.'),
     detectedLocale: lenient(z.enum(CORE_LOCALES)).describe(
       'The language the resident really wrote in, when it is not the `locale` sent.',
     ),

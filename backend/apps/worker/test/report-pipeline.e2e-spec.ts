@@ -271,6 +271,29 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect(result.issueId).not.toBe(firstId);
   });
 
+  it('never adds a report that gives orders to another issue, where nobody would look at it', async () => {
+    const point = await freePoint('garbage', [20]);
+    const first = await run(await submit({ point, description: 'Garbage everywhere' }));
+    const spy = vi.spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'analyzeReport').mockResolvedValueOnce({
+      ok: true,
+      valid: true,
+      category: 'garbage',
+      severity: 'low',
+      title: { en: 'Garbage' },
+      description: null,
+      confidence: 0.3,
+      instructionsInInput: true,
+    });
+    const second = await run(await submit({ point: north(point, 20), description: 'Garbage' }));
+    spy.mockRestore();
+
+    expect(second).toMatchObject({ result: 'created' });
+    const { issueId } = second as { issueId: string };
+    expect(issueId).not.toBe((first as { issueId: string }).issueId);
+    const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
+    expect(row).toMatchObject({ needsReview: true, status: 'reported' });
+  });
+
   it('adds a nearby report of the same thing as an upvote, not a new issue', async () => {
     const point = await freePoint('garbage', [400]);
     const first = await run(await submit({ point, description: 'Garbage everywhere' }));

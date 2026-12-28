@@ -94,6 +94,27 @@ function ours(schema: z.ZodType, io: 'input' | 'output') {
   };
 }
 
+/** Every list of codes in a JSON schema, by where it is: `candidates[].category`. */
+function codes(document: Json, schema: Json, at = ''): Record<string, string[]> {
+  if (typeof schema.$ref === 'string') {
+    const name = schema.$ref.split('/').at(-1) as string;
+    const schemas = (document.components as Json).schemas as Record<string, Json>;
+    return codes(document, schemas[name] as Json, at);
+  }
+  const found: Record<string, string[]> = {};
+  if (Array.isArray(schema.enum)) found[at] = [...(schema.enum as string[])].sort();
+  for (const part of [...((schema.allOf ?? []) as Json[]), ...((schema.anyOf ?? []) as Json[])]) {
+    Object.assign(found, codes(document, part, at));
+  }
+  for (const [name, property] of Object.entries(
+    (schema.properties ?? {}) as Record<string, Json>,
+  )) {
+    Object.assign(found, codes(document, property, at ? `${at}.${name}` : name));
+  }
+  if (schema.items) Object.assign(found, codes(document, schema.items as Json, `${at}[]`));
+  return found;
+}
+
 describe.skipIf(!existsSync(OPENAPI_PATH))('AI contract against ai/openapi.json', () => {
   const document = existsSync(OPENAPI_PATH)
     ? (JSON.parse(readFileSync(OPENAPI_PATH, 'utf8')) as Json)
@@ -120,6 +141,21 @@ describe.skipIf(!existsSync(OPENAPI_PATH))('AI contract against ai/openapi.json'
       const theirs = shape(document, body(document, paths[endpoint]?.post as Json, 'response'));
       const read = ours(response, 'input');
       expect(theirs.properties).toEqual(expect.arrayContaining(read.required));
+    },
+  );
+
+  it.each(Object.entries(CONTRACT))(
+    '%s: both sides know the same codes (categories, hazards, verdicts)',
+    (endpoint, { request, response }) => {
+      const operation = paths[endpoint]?.post as Json;
+      const json = (schema: z.ZodType, io: 'input' | 'output') =>
+        codes({}, z.toJSONSchema(schema, { io, unrepresentable: 'any' }) as Json);
+      expect(json(request, 'output')).toEqual(
+        codes(document, body(document, operation, 'request')),
+      );
+      expect(json(response, 'input')).toEqual(
+        codes(document, body(document, operation, 'response')),
+      );
     },
   );
 
@@ -154,6 +190,15 @@ describe('optional analysis fields', () => {
     expect(parsed.hazards).toBeUndefined();
     expect(parsed.sceneDescription).toBeUndefined();
     expect(parsed.meta).toBeUndefined();
+  });
+
+  it('keeps the hazards it knows when the service names one it does not', () => {
+    const parsed = analyzeReportResponseSchema.parse({
+      ...answer,
+      hazards: ['electrical', 'not_a_hazard'],
+    });
+    // One new code must not cost an issue the hazard that lifts its priority.
+    expect(parsed.hazards).toEqual(['electrical']);
   });
 
   it('reads the optional fields when they are well formed', () => {
