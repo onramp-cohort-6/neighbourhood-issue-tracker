@@ -12,6 +12,8 @@ import { CleanupProcessor } from './processors/cleanup.processor.js';
 import { IndexSyncProcessor } from './processors/index-sync.processor.js';
 import { MediaProcessor } from './processors/media.processor.js';
 import { PriorityProcessor } from './processors/priority.processor.js';
+import { ResolutionCheckProcessor } from './processors/resolution-check.processor.js';
+import { ResolutionCheckService } from './resolution/resolution-check.service.js';
 import { ReportProcessingProcessor } from './processors/report-processing.processor.js';
 import { MunicipalitiesRepository } from './municipalities/municipalities.repository.js';
 import { TranslationProcessor } from './processors/translation.processor.js';
@@ -40,6 +42,7 @@ import { TranslationService } from './translation/translation.service.js';
       { name: QUEUES.cleanup },
       { name: QUEUES.translation },
       { name: QUEUES.sla },
+      { name: QUEUES.verification },
       { name: QUEUES.media },
     ),
   ],
@@ -55,6 +58,8 @@ import { TranslationService } from './translation/translation.service.js';
     OrphanPhotosService,
     CleanupProcessor,
     PriorityProcessor,
+    ResolutionCheckProcessor,
+    ResolutionCheckService,
     SchedulesService,
     MunicipalitiesRepository,
   ],

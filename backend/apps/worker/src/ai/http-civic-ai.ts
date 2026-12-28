@@ -8,6 +8,7 @@ import {
   analyzeReportResponseSchema,
   matchDuplicateResponseSchema,
   matchFieldRoleResponseSchema,
+  verifyResolutionResponseSchema,
   translateResponseSchema,
   type AnalyzeReportRequest,
   type CivicAI,
@@ -20,6 +21,8 @@ import {
   type MatchFieldRoleRequest,
   type ReportAnalysis,
   type ReportForAnalysis,
+  type ResolutionVerdict,
+  type VerifyResolutionRequest,
   type TranslateRequest,
   type Translator,
 } from '@nit/shared';
@@ -113,6 +116,29 @@ export class HttpCivicAI implements CivicAI, Translator {
       return null;
     }
     return { verdict, issueId, confidence };
+  }
+
+  async verifyResolution(input: {
+    category: IssueCategory;
+    title: LocalizedText;
+    beforePhotoPaths: readonly string[];
+    afterPhotoPaths: readonly string[];
+  }): Promise<{ verdict: ResolutionVerdict; confidence: number } | null> {
+    if (input.beforePhotoPaths.length === 0 || input.afterPhotoPaths.length === 0) return null;
+    const photos = (paths: readonly string[]) =>
+      paths.slice(0, PHOTOS_PER_SIDE).map((path) => this.photoUrl(path));
+    const body = {
+      category: input.category,
+      title: input.title,
+      beforePhotoUrls: photos(input.beforePhotoPaths),
+      afterPhotoUrls: photos(input.afterPhotoPaths),
+    } as VerifyResolutionRequest;
+    const answer = await this.call(
+      AI_OPTIONAL_ENDPOINTS.verifyResolution,
+      body,
+      verifyResolutionResponseSchema,
+    );
+    return answer.ok ? answer.value : null;
   }
 
   async translate(input: {

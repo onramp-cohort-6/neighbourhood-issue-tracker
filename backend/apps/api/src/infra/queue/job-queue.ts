@@ -16,6 +16,7 @@ type EnqueuedQueue =
   | typeof QUEUES.reportProcessing
   | typeof QUEUES.indexSync
   | typeof QUEUES.translation
+  | typeof QUEUES.verification
   | typeof QUEUES.media;
 
 /**
@@ -31,12 +32,14 @@ export class JobQueue {
     @InjectQueue(QUEUES.reportProcessing) reportProcessing: Queue,
     @InjectQueue(QUEUES.indexSync) indexSync: Queue,
     @InjectQueue(QUEUES.translation) translation: Queue,
+    @InjectQueue(QUEUES.verification) verification: Queue,
     @InjectQueue(QUEUES.media) media: Queue,
   ) {
     this.queues = {
       [QUEUES.reportProcessing]: reportProcessing,
       [QUEUES.indexSync]: indexSync,
       [QUEUES.translation]: translation,
+      [QUEUES.verification]: verification,
       [QUEUES.media]: media,
     };
   }
@@ -63,6 +66,14 @@ export class JobQueue {
       // block the translation of a later edit.
       { deduplication: { id: translationJobId(municipalityId, id), ttl: 5_000 }, delay: 2_000 },
     );
+  }
+
+  /**
+   * Asks the worker for the AI's opinion on the photos of a fix. Never throws: the
+   * opinion is a nice-to-have, and the issue is resolved whether or not it arrives.
+   */
+  async requestResolutionCheck(municipalityId: string, issueId: string): Promise<void> {
+    await this.addBestEffort(QUEUES.verification, { municipalityId, issueId });
   }
 
   /** Asks the worker to resize saved photos and make their thumbnails. Never throws. */
@@ -96,7 +107,7 @@ export class JobQueue {
     try {
       await this.add(queue, payload, options);
     } catch (error) {
-      this.logger.warn(`Could not enqueue ${queue} (a sweep will retry): ${String(error)}`);
+      this.logger.warn(`Could not enqueue ${queue}: ${String(error)}`);
     }
   }
 }

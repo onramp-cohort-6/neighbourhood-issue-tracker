@@ -15,7 +15,7 @@ export const QUEUES = {
   sla: 'sla',
   /** Weekly summaries per municipality. Trigger: Mondays 08:00 Beirut. */
   digest: 'digest',
-  /** "Is this still there?" prompts. Trigger: daily. */
+  /** The AI's opinion on the photos of a fix (later: "is this still there?" prompts). Trigger: each resolved issue. */
   verification: 'verification',
   /** Fill the languages nobody entered. Trigger: new issue, team change, hourly sweep. */
   translation: 'translation',
@@ -29,6 +29,7 @@ export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 export const PROCESSED_QUEUES = [
   QUEUES.reportProcessing,
   QUEUES.media,
+  QUEUES.verification,
   QUEUES.indexSync,
   QUEUES.translation,
   QUEUES.sla,
