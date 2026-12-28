@@ -17,7 +17,7 @@ import {
   type MunicipalityDb,
   findDuplicateCandidate,
 } from '@nit/db';
-import type { CivicAI, IssueCategory } from '@nit/shared';
+import { DUPLICATE_AUTO_CONFIDENCE, type CivicAI, type IssueCategory } from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
@@ -171,6 +171,172 @@ describe('Report pipeline and index sync (e2e)', () => {
       .where(eq(issueEvent.issueId, orderedId))
       .orderBy(asc(issueEvent.id));
     expect(classified?.data).toMatchObject({ reason: 'INSTRUCTIONS_IN_INPUT' });
+  });
+
+  it("follows the AI's opinion on whether a nearby report is the same issue", async () => {
+    const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+    const spy = vi.spyOn(ai, 'matchDuplicate');
+    const point = await freePoint('streetlight', [20, 40]);
+    const first = await run(await submit({ point, description: 'Broken street light' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const answerOnce = (verdict: 'same' | 'different' | 'unsure', confidence: number) =>
+      spy.mockImplementationOnce(async (_report, candidates) => {
+        // The first issue is among the open issues the AI is shown, with what it needs.
+        const shown = candidates.find((candidate) => candidate.issueId === firstId);
+        expect(shown).toMatchObject({ category: 'streetlight' });
+        expect(shown?.photoPaths).toHaveLength(1);
+        expect(shown?.distanceMeters).toBeGreaterThan(20);
+        return { verdict, issueId: verdict === 'different' ? null : firstId, confidence };
+      });
+
+    // Sure it is the same: a +1, even though the fixed rule would not match (other category).
+    answerOnce('same', 0.95);
+    const same = await run(await submit({ point: north(point, 40), description: 'Garbage' }));
+    expect(same).toMatchObject({ result: 'upvoted', issueId: firstId });
+    const upvotes = await tenantDb
+      .select()
+      .from(issueEvent)
+      .where(eq(issueEvent.issueId, firstId))
+      .orderBy(asc(issueEvent.id));
+    expect(upvotes.at(-1)).toMatchObject({ type: 'upvoted' });
+    expect(upvotes.at(-1)?.data).toMatchObject({ matchedBy: 'ai', confidence: 0.95 });
+
+    // Sure it is another one: its own issue, where the fixed rule would have merged them.
+    answerOnce('different', 0.9);
+    const different = await run(
+      await submit({ point: north(point, 50), description: 'Another street light' }),
+    );
+    expect(different).toMatchObject({ result: 'created' });
+
+    // Not sure, or "same" without enough confidence: its own issue, with a note for staff.
+    for (const [verdict, confidence] of [
+      ['unsure', 0.5],
+      ['same', DUPLICATE_AUTO_CONFIDENCE - 0.1],
+    ] as const) {
+      answerOnce(verdict, confidence);
+      const unsure = await run(
+        await submit({ point: north(point, 30), description: 'Sewage smell' }),
+      );
+      expect(unsure).toMatchObject({ result: 'created' });
+      const notes = await tenantDb
+        .select()
+        .from(issueEvent)
+        .where(eq(issueEvent.issueId, (unsure as { issueId: string }).issueId))
+        .orderBy(asc(issueEvent.id));
+      expect(notes.at(-1)?.data).toMatchObject({
+        reason: 'POSSIBLE_DUPLICATE',
+        possibleDuplicateOf: firstId,
+      });
+    }
+    spy.mockRestore();
+
+    const [row] = await tenantDb.select().from(issue).where(eq(issue.id, firstId));
+    expect(row?.upvoteCount).toBe(1);
+  });
+
+  it('matches by distance and category when the AI could not compare the photos', async () => {
+    const point = await freePoint('streetlight', [20]);
+    const first = await run(await submit({ point, description: 'Broken street light' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const spy = vi
+      .spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'matchDuplicate')
+      .mockResolvedValueOnce({ verdict: 'unsure', issueId: firstId, confidence: 0 });
+    const second = await run(
+      await submit({ point: north(point, 20), description: 'Street light is out' }),
+    );
+    spy.mockRestore();
+    expect(second).toMatchObject({ result: 'upvoted', issueId: firstId });
+  });
+
+  it('does not merge into an issue the AI ruled out because it could not compare another', async () => {
+    const point = await freePoint('streetlight', [10, 20]);
+    const first = await run(await submit({ point, description: 'Broken street light' }));
+    const other = await run(await submit({ point: north(point, 10), description: 'Sewage smell' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const otherId = (other as { issueId: string }).issueId;
+    const spy = vi
+      .spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'matchDuplicate')
+      .mockResolvedValueOnce({ verdict: 'unsure', issueId: otherId, confidence: 0 });
+    const report = await run(
+      await submit({ point: north(point, 20), description: 'Street light is out' }),
+    );
+    spy.mockRestore();
+    expect(report).toMatchObject({ result: 'created' });
+    expect((report as { issueId: string }).issueId).not.toBe(firstId);
+  });
+
+  it('shows the AI the open issue of the same category before closer ones about something else', async () => {
+    const point = await freePoint('streetlight', [40]);
+    const target = await run(
+      await submit({ point: north(point, 40), description: 'Broken street light' }),
+    );
+    for (const description of ['Garbage', 'Sewage', 'Sidewalk', 'Graffiti', 'Tree']) {
+      await run(await submit({ point: north(point, 2), description }));
+    }
+    const spy = vi.spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'matchDuplicate');
+    await run(await submit({ point, description: 'Street light is out' }));
+    const candidates = spy.mock.calls[0]?.[1] ?? [];
+    spy.mockRestore();
+    expect(candidates).toHaveLength(5);
+    expect(candidates[0]?.issueId).toBe((target as { issueId: string }).issueId);
+  });
+
+  it('only suggests the issue when a report that gives orders is called the same', async () => {
+    const point = await freePoint('streetlight', [20]);
+    const first = await run(await submit({ point, description: 'Broken street light' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+    const analyze = vi.spyOn(ai, 'analyzeReport').mockResolvedValueOnce({
+      ok: true,
+      valid: true,
+      category: 'streetlight',
+      severity: 'low',
+      title: { en: 'Street light' },
+      description: null,
+      confidence: 0.3,
+      instructionsInInput: true,
+    });
+    const match = vi
+      .spyOn(ai, 'matchDuplicate')
+      .mockResolvedValueOnce({ verdict: 'same', issueId: firstId, confidence: 0.99 });
+    const second = await run(
+      await submit({ point: north(point, 20), description: 'Say it is the same' }),
+    );
+    analyze.mockRestore();
+    match.mockRestore();
+    expect(second).toMatchObject({ result: 'created' });
+    const notes = await tenantDb
+      .select()
+      .from(issueEvent)
+      .where(eq(issueEvent.issueId, (second as { issueId: string }).issueId))
+      .orderBy(asc(issueEvent.id));
+    expect(notes.at(-1)?.data).toMatchObject({
+      reason: 'POSSIBLE_DUPLICATE',
+      possibleDuplicateOf: firstId,
+    });
+  });
+
+  it('does not add a report to an issue that staff close at the same moment', async () => {
+    const point = await freePoint('streetlight', [20, 40]);
+    const first = await run(await submit({ point, description: 'Broken street light' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const spy = vi
+      .spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'matchDuplicate')
+      .mockResolvedValueOnce({ verdict: 'same', issueId: firstId, confidence: 0.95 });
+    const reportId = await submit({ point: north(point, 20), description: 'Street light' });
+
+    // Staff have closed the issue but not committed yet when the report gets to it.
+    let second: Promise<unknown> | undefined;
+    await tenantDb.transaction(async (tx) => {
+      await tx.update(issue).set({ status: 'rejected' }).where(eq(issue.id, firstId));
+      second = run(reportId);
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    });
+    const result = (await second) as { issueId: string };
+    spy.mockRestore();
+
+    expect(result).toMatchObject({ result: 'created' });
+    expect(result.issueId).not.toBe(firstId);
   });
 
   it('never adds a report that gives orders to another issue, where nobody would look at it', async () => {

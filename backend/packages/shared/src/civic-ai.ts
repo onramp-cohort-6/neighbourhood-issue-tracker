@@ -60,6 +60,24 @@ export interface FieldRoleCandidate {
   categories: readonly IssueCategory[];
 }
 
+/** An open issue near a new report: could the report be about it? */
+export interface DuplicateCandidate {
+  issueId: string;
+  category: IssueCategory;
+  title: LocalizedText;
+  /** Paths of its report photos in storage, three at most. */
+  photoPaths: readonly string[];
+  distanceMeters: number;
+  ageHours: number;
+}
+
+export interface DuplicateMatch {
+  verdict: 'same' | 'different' | 'unsure';
+  /** One of the candidates, or null when the verdict is `different`. */
+  issueId: string | null;
+  confidence: number;
+}
+
 export interface CivicAI {
   analyzeReport(report: ReportForAnalysis): Promise<ReportAnalysis>;
   /**
@@ -70,4 +88,17 @@ export interface CivicAI {
     issue: { category: IssueCategory; title: LocalizedText; description: LocalizedText | null },
     roles: readonly FieldRoleCandidate[],
   ): Promise<string | null>;
+  /**
+   * Is the report one of these open issues? Null when it cannot say (the service does
+   * not offer it, or failed): the backend then falls back on distance and category.
+   */
+  matchDuplicate(
+    report: {
+      category: IssueCategory;
+      title: LocalizedText;
+      sceneDescription?: string;
+      photoPaths: readonly string[];
+    },
+    candidates: readonly DuplicateCandidate[],
+  ): Promise<DuplicateMatch | null>;
 }

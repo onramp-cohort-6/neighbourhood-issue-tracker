@@ -408,6 +408,15 @@ export class IssuesService {
     }
   }
 
+  /**
+   * Whether the caller could still merge into this issue: it is in this municipality
+   * (a transfer leaves the other one behind), in their scope and open.
+   */
+  private async isOpenFor(db: MunicipalityDb, id: string, scope: IssueScope): Promise<boolean> {
+    const other = await this.repo.find(db, id, scope);
+    return other !== null && isOpen(other.status);
+  }
+
   private async detail(
     db: MunicipalityDb,
     issueId: string,
@@ -420,6 +429,7 @@ export class IssuesService {
       this.repo.history(db, issueId),
     ]);
     if (!row) throw notFound();
+    const suggested = isOpen(row.status) ? possibleDuplicateOf(history) : null;
     const description = localizedFrom(row, 'description');
     // Computed now, so the reasons always add up to the score shown next to them.
     const priority = issuePriority(row);
@@ -432,6 +442,8 @@ export class IssuesService {
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
       duplicateOf: row.status === 'duplicate' ? duplicateOf(history) : null,
+      possibleDuplicateOf:
+        suggested && (await this.isOpenFor(db, suggested, scope)) ? suggested : null,
       media: media.map((item) => ({
         id: item.id,
         kind: item.kind,
@@ -451,6 +463,12 @@ export class IssuesService {
       })),
     } as IssueDetail;
   }
+}
+
+/** The open issue the AI suggested this one may repeat, from the newest such note. */
+function possibleDuplicateOf(history: { data: Record<string, unknown> }[]) {
+  const note = history.find((event) => event.data.reason === 'POSSIBLE_DUPLICATE');
+  return typeof note?.data.possibleDuplicateOf === 'string' ? note.data.possibleDuplicateOf : null;
 }
 
 /** The issue this one was merged into: the newest entry that closed it as a duplicate. */
