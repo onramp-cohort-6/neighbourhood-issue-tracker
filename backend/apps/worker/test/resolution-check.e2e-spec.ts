@@ -97,6 +97,82 @@ describe('Resolution check (e2e)', () => {
     spy.mockRestore();
   });
 
+  /** What the API writes when staff resolve an issue. */
+  const resolvedWith = (id: string, photos: number) =>
+    db.insert(issueEvent).values({
+      issueId: id,
+      type: 'status_changed',
+      actorType: 'staff',
+      fromStatus: 'in_progress',
+      toStatus: 'resolved',
+      data: { photos },
+    });
+
+  it('judges an issue resolved twice on the photos of the last fix only', async () => {
+    const id = await resolvedIssue();
+    await resolvedWith(id, 1);
+    await db.insert(issueMedia).values({
+      id: newId('media'),
+      issueId: id,
+      contentType: 'image/jpeg',
+      bytes: 1,
+      kind: 'resolution',
+      path: `resolutions/${id}-second.jpg`,
+      createdAt: new Date(Date.now() + 1_000),
+    });
+    await resolvedWith(id, 1);
+    const spy = vi
+      .spyOn(ai, 'verifyResolution')
+      .mockResolvedValueOnce({ verdict: 'resolved', confidence: 0.9 });
+
+    expect(await checks.check('mun_demo', id)).toBe('resolved');
+    expect(spy.mock.calls[0]?.[0].afterPhotoPaths).toEqual([`resolutions/${id}-second.jpg`]);
+    spy.mockRestore();
+  });
+
+  it('drops an opinion on a fix that was replaced while the AI was looking', async () => {
+    const id = await resolvedIssue();
+    const spy = vi.spyOn(ai, 'verifyResolution').mockImplementationOnce(async () => {
+      await db
+        .update(issue)
+        .set({ resolvedAt: new Date(Date.now() + 60_000) })
+        .where(eq(issue.id, id));
+      return { verdict: 'not_resolved', confidence: 0.9 };
+    });
+
+    expect(await checks.check('mun_demo', id)).toBeNull();
+    expect(await events(id)).toHaveLength(0);
+    spy.mockRestore();
+  });
+
+  it('asks once for one fix, also when the job runs twice', async () => {
+    const id = await resolvedIssue();
+    await resolvedWith(id, 1);
+    const spy = vi
+      .spyOn(ai, 'verifyResolution')
+      .mockResolvedValue({ verdict: 'resolved', confidence: 0.9 });
+
+    expect(await checks.check('mun_demo', id)).toBe('resolved');
+    expect(await checks.check('mun_demo', id)).toBeNull();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(await events(id)).toHaveLength(2);
+
+    // Resolved again: a new fix, so a new opinion.
+    await resolvedWith(id, 1);
+    expect(await checks.check('mun_demo', id)).toBe('resolved');
+    spy.mockRestore();
+  });
+
+  it('writes nothing when nobody could look at the photos', async () => {
+    const id = await resolvedIssue();
+    const spy = vi
+      .spyOn(ai, 'verifyResolution')
+      .mockResolvedValueOnce({ verdict: 'cannot_tell', confidence: 0 });
+    expect(await checks.check('mun_demo', id)).toBeNull();
+    expect(await events(id)).toHaveLength(0);
+    spy.mockRestore();
+  });
+
   it('writes nothing without an opinion, or for an issue that is no longer resolved', async () => {
     const silent = await resolvedIssue();
     // The stand-in cannot look at photos.

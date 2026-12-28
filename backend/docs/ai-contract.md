@@ -215,9 +215,11 @@ Response: `{ "verdict": "resolved", "confidence": 0.88 }`
 `cannot_tell`. `cannot_tell` never means "probably fine".
 
 When the backend asks: once for every issue staff resolve, in the background, with up to
-three photos of the report and the photos of that fix. The answer goes to the issue's
-history and shows on the staff issue detail as `resolutionCheck`. The issue stays
-resolved whatever the verdict; a manager who disagrees with the fix reopens it.
+three photos of the report and the photos of that fix, not those of an earlier one.
+`cannot_tell` with a confidence of 0 means nobody looked, and leaves no entry. Any other
+answer goes to the issue's history and shows on the staff issue detail as
+`resolutionCheck`. The issue stays resolved whatever the verdict; a manager who disagrees
+with the fix reopens it.
 
 ### `POST /suggest-category`
 
