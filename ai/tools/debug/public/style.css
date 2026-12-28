@@ -269,6 +269,7 @@ textarea.code {
 }
 .photos img {
   display: block;
+  cursor: zoom-in;
   width: 88px;
   height: 66px;
   object-fit: cover;

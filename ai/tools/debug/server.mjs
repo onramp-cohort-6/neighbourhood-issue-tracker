@@ -13,8 +13,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { copyFile, readFile } from 'node:fs/promises';
 import http from 'node:http';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
@@ -227,27 +229,82 @@ async function readBody(request) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
 
-function send(response, status, body, type = 'application/json') {
-  response.writeHead(status, {
+/** A photo never changes under its name, so the browser may keep it. Nothing else is kept. */
+const KEEP_PHOTO = 'private, max-age=86400, immutable';
+
+function send(response, status, body, type = 'application/json', cache = 'no-store') {
+  let bytes = type === 'application/json' ? JSON.stringify(body ?? null) : body;
+  const headers = {
     'Content-Type': `${type}; charset=utf-8`,
-    'Cache-Control': 'no-store',
+    'Cache-Control': cache,
     'Content-Security-Policy': "default-src 'self'; img-src 'self' data:",
     'X-Content-Type-Options': 'nosniff',
-  });
-  response.end(type === 'application/json' ? JSON.stringify(body ?? null) : body);
+  };
+  // The page is often read through a forwarded port, which is slow: text travels compressed.
+  if (response.gzip && !type.startsWith('image/') && bytes.length > 1024) {
+    bytes = gzipSync(bytes);
+    headers['Content-Encoding'] = 'gzip';
+  }
+  response.writeHead(status, headers);
+  response.end(bytes);
 }
 
+const THUMBNAILS_KEPT = 300;
+const thumbnails = new Map();
+let resizing = Promise.resolve();
+
+/**
+ * A photo as the page shows it in a list: about 10 KB instead of several hundred. Made once
+ * and one at a time, so a page of twenty photos does not take the machine's memory.
+ */
+function thumbnail(key, load) {
+  if (!thumbnails.has(key)) {
+    // The AI service's own image library, from its node_modules.
+    const sharp = createRequire(join(ROOT, 'ai', 'package.json'))('sharp');
+    const made = resizing.then(async () =>
+      sharp(await load())
+        .rotate()
+        .resize({ width: 220, height: 165, fit: 'cover' })
+        .jpeg({ quality: 70 })
+        .toBuffer(),
+    );
+    resizing = made.catch(() => {});
+    made.catch(() => thumbnails.delete(key));
+    thumbnails.set(key, made);
+    if (thumbnails.size > THUMBNAILS_KEPT) thumbnails.delete(thumbnails.keys().next().value);
+  }
+  return thumbnails.get(key);
+}
+
+/** `size=small` asks for the thumbnail; without it the photo is sent as it is stored. */
 async function sendPhoto(response, query) {
   const sample = query.get('sample');
-  if (sample) return send(response, 200, await backend.sampleBytes(sample), 'image/jpeg');
-  const photo = await fetch(services.API_URL + store.photoPath(query.get('path')));
-  if (!photo.ok) return send(response, photo.status, { error: 'not stored' });
-  const type = photo.headers.get('content-type');
-  return send(response, 200, Buffer.from(await photo.arrayBuffer()), type);
+  const path = query.get('path');
+  const load = async () => {
+    if (sample) return { bytes: await backend.sampleBytes(sample), type: 'image/jpeg' };
+    const photo = await fetch(services.API_URL + store.photoPath(path));
+    if (!photo.ok) throw new Error('not stored');
+    return {
+      bytes: Buffer.from(await photo.arrayBuffer()),
+      type: photo.headers.get('content-type'),
+    };
+  };
+  try {
+    if (query.get('size') !== 'small') {
+      const { bytes, type } = await load();
+      return send(response, 200, bytes, type, KEEP_PHOTO);
+    }
+    const key = sample ? `sample:${sample}` : `stored:${path}`;
+    const small = await thumbnail(key, async () => (await load()).bytes);
+    return send(response, 200, small, 'image/jpeg', KEEP_PHOTO);
+  } catch {
+    return send(response, 404, { error: 'This photo is not in storage.' });
+  }
 }
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, CONSOLE_URL);
+  response.gzip = /\bgzip\b/.test(request.headers['accept-encoding'] ?? '');
   try {
     if (url.pathname === '/ingest') {
       if (request.headers['x-debug-key'] !== services.INGEST_KEY) return send(response, 403);

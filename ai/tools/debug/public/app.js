@@ -18,8 +18,11 @@ function h(tag, attributes = {}, ...children) {
   return node;
 }
 
+/** No request waits for ever: a slow link must not leave the page hanging without a word. */
+const WAIT_MS = 30_000;
+
 async function get(path) {
-  const response = await fetch(path);
+  const response = await fetch(path, { signal: AbortSignal.timeout(WAIT_MS) });
   const body = await response.json();
   if (!response.ok) throw new Error(body?.error ?? `status ${response.status}`);
   return body;
@@ -60,13 +63,28 @@ const code = (value) => h('pre', { dir: 'auto' }, pretty(value));
 const time = (at) => (at ? new Date(at).toLocaleTimeString([], { hour12: false }) : '–');
 const seconds = (ms) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 const heading = (title, about) => [h('h2', {}, title), h('p', { class: 'muted' }, about)];
+/** A stored photo, small; the link opens it in full size. */
 const photoOf = (path) =>
-  h('img', {
-    src: `/photo?path=${encodeURIComponent(path)}`,
-    alt: 'Stored photo',
-    onerror: (event) =>
-      event.target.replaceWith(h('span', { class: 'muted' }, 'This photo is not in storage.')),
-  });
+  h(
+    'a',
+    {
+      href: `/photo?path=${encodeURIComponent(path)}`,
+      target: '_blank',
+      rel: 'noopener',
+      title: 'Open the photo in full size',
+    },
+    h('img', {
+      src: `/photo?size=small&path=${encodeURIComponent(path)}`,
+      alt: 'Stored photo',
+      width: 88,
+      height: 66,
+      loading: 'lazy',
+      onerror: (event) =>
+        event.target.parentElement.replaceWith(
+          h('span', { class: 'muted' }, 'This photo is not in storage.'),
+        ),
+    }),
+  );
 
 const STATE_WORDS = {
   works: ['Works', 'good'],
@@ -386,7 +404,7 @@ function photoPicker(samples) {
             },
           },
           h('img', {
-            src: draft.uploads[image] ?? `/photo?sample=${encodeURIComponent(image)}`,
+            src: draft.uploads[image] ?? `/photo?size=small&sample=${encodeURIComponent(image)}`,
             alt: '',
             loading: 'lazy',
           }),
@@ -1209,7 +1227,9 @@ const LIVE = new Set(['scenarios', 'reports', 'calls', 'gaps', 'queues']);
 await refresh();
 await show();
 let last = fingerprint();
-setInterval(async () => {
+const POLL_MS = 2000;
+
+async function poll() {
   if (document.hidden) return;
   await refresh();
   // Something is open or being read: leave it alone.
@@ -1218,4 +1238,13 @@ setInterval(async () => {
   if (fingerprint() === last || !LIVE.has(current.name) || busy) return;
   last = fingerprint();
   await show();
-}, 2000);
+}
+
+// The next question is asked only after the last one was answered, so requests cannot pile
+// up on a slow link.
+(async function keepPolling() {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    await poll().catch(() => {});
+  }
+})();

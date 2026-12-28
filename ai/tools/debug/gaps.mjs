@@ -21,7 +21,18 @@ const PIPELINE = 'apps/worker/src/reports/report-pipeline.ts';
 /** The confidence the AI side proposes to review below (measured, not agreed yet). */
 const REVIEW_BELOW = 0.9;
 
-async function sourceText(folder) {
+const SOURCE_KEPT_MS = 60_000;
+const sources = new Map();
+/** The code of a folder as one text. Kept for a minute: reading it is hundreds of files. */
+function sourceText(folder) {
+  const kept = sources.get(folder);
+  if (kept && kept.until > Date.now()) return kept.text;
+  const text = readSource(folder);
+  sources.set(folder, { text, until: Date.now() + SOURCE_KEPT_MS });
+  return text;
+}
+
+async function readSource(folder) {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   const files = entries.filter(
     (entry) => entry.isFile() && /\.tsx?$/.test(entry.name) && !entry.name.includes('.spec.'),
