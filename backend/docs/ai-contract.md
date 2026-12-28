@@ -71,7 +71,8 @@ Response:
 - `confidence` is 0 to 1. It is kept in the issue history, for staff and for tuning the model.
 
 Optional fields. Send any of them, or none. One that is malformed is dropped on its own;
-it never costs the rest of the answer.
+it never costs the rest of the answer. In `hazards`, only the codes the backend does not
+know are dropped.
 
 | Field                 | What it is                                                                                                                                                            |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -218,8 +219,9 @@ Response: `headline`, `summary` and up to five `highlights`, each a text and the
 
 `packages/shared/src/ai-contract.spec.ts` holds these schemas against `ai/openapi.json`,
 the file the AI service generates from its own schemas. The test fails when an endpoint
-is missing on either side, when the backend sends a field the service does not know, or
-when the service stops answering a field the backend requires.
+is missing on either side, when the backend sends a field the service does not know,
+when the service stops answering a field the backend requires, or when the two sides list
+different codes (categories, hazards, verdicts).
 
 ## Testing your service against the backend
 
