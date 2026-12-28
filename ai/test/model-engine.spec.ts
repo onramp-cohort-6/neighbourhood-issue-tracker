@@ -238,13 +238,13 @@ describe('over HTTP', () => {
     return response;
   }
 
-  it('answers inside the contract, and adds the fields the contract does not have yet', async () => {
+  it('answers inside the contract, with its optional fields', async () => {
     const response = await post(new FakeLlm([analysis]), report());
     expect(response.statusCode).toBe(200);
     const body = response.json();
-    // What the worker does with it today: the answer passes, the new fields are dropped.
+    // What the worker reads: the optional fields are part of the contract now.
     const asTheWorkerReadsIt = analyzeReportResponseSchema.parse(body);
-    expect(asTheWorkerReadsIt).not.toHaveProperty('hazards');
+    expect(asTheWorkerReadsIt).toHaveProperty('hazards', ['traffic_hazard']);
     expect(body).toMatchObject({
       hazards: ['traffic_hazard'],
       detectedLocale: 'ar',
@@ -265,14 +265,14 @@ describe('over HTTP', () => {
     },
   );
 
-  it('sends the answer without the new fields when one of them is malformed', async () => {
+  it('leaves out only the optional field that is malformed', async () => {
     // A provider that does not enforce the schema lets a made-up hazard through.
     const llm = new FakeLlm([{ ...analysis, hazards: ['zombies'] }], { trusting: true });
     const response = await post(llm, report());
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ category: 'pothole', severity: 'high' });
     expect(response.json()).not.toHaveProperty('hazards');
-    expect(response.json()).not.toHaveProperty('meta');
+    expect(response.json()).toHaveProperty('meta');
   });
 
   it.each([
