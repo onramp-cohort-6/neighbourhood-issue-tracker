@@ -68,7 +68,7 @@ jobs:
           (
             cd ai
             AI_PROVIDER=stub AI_STUB_CHECK_PHOTOS=true \
-              PHOTO_ALLOWED_ORIGINS=http://127.0.0.1:3000 \
+              PHOTO_ALLOWED_ORIGINS=http://localhost:3000 \
               FEATURE_MATCH_DUPLICATE=true FEATURE_VERIFY_RESOLUTION=true \
               FEATURE_SUGGEST_CATEGORY=true \
               nohup node dist/main.js > "$LOGS/ai.log" 2>&1 &
