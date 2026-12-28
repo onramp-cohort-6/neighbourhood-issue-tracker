@@ -6,7 +6,12 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
-import { buildOpenApiDocument, setupOpenApi } from '../src/common/docs/openapi.js';
+import {
+  DOCS_LIGHT_MODE_SCRIPT_PATH,
+  DOCS_PATH,
+  buildOpenApiDocument,
+  setupOpenApi,
+} from '../src/common/docs/openapi.js';
 import { ENV, type Env } from '../src/config/env.js';
 
 interface Operation {
@@ -41,6 +46,15 @@ describe('OpenAPI documentation (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('opens the docs page in light mode whatever the browser theme', async () => {
+    const page = await request(app.getHttpServer()).get(`/${DOCS_PATH}`).redirects(1).expect(200);
+    expect(page.text).toContain(`<script src='${DOCS_LIGHT_MODE_SCRIPT_PATH}'></script>`);
+
+    const script = await request(app.getHttpServer()).get(DOCS_LIGHT_MODE_SCRIPT_PATH).expect(200);
+    expect(script.headers['content-type']).toContain('javascript');
+    expect(script.text).toContain('prefers-color-scheme');
   });
 
   it('covers every route', () => {

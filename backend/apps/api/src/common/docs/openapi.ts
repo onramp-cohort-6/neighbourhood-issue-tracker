@@ -170,10 +170,43 @@ export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   return SwaggerModule.createDocument(app, config);
 }
 
+export const DOCS_LIGHT_MODE_SCRIPT_PATH = `/${DOCS_PATH}-light.js`;
+
+// Swagger UI turns itself dark when the browser prefers a dark theme. This answers "no" to
+// that one question, so the page always opens light; the bulb in its top bar still switches.
+const DOCS_LIGHT_MODE_SCRIPT = `(function () {
+  var matchMedia = window.matchMedia.bind(window);
+  var noop = function () {};
+  window.matchMedia = function (query) {
+    if (!/prefers-color-scheme:\\s*dark/.test(String(query))) return matchMedia(query);
+    return {
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: noop,
+      removeEventListener: noop,
+      addListener: noop,
+      removeListener: noop,
+      dispatchEvent: function () { return false; },
+    };
+  };
+})();
+`;
+
 export function setupOpenApi(app: INestApplication): void {
+  // Served as a file because the page's content security policy refuses inline scripts.
+  app
+    .getHttpAdapter()
+    .get(
+      DOCS_LIGHT_MODE_SCRIPT_PATH,
+      (_request: unknown, response: { type(type: string): { send(body: string): void } }) => {
+        response.type('application/javascript').send(DOCS_LIGHT_MODE_SCRIPT);
+      },
+    );
   SwaggerModule.setup(DOCS_PATH, app, buildOpenApiDocument(app), {
     customSiteTitle: 'Neighbourhood Issue Tracker API',
-    // In dark mode Swagger UI leaves table cells in endpoint descriptions dark-on-dark.
+    customJs: DOCS_LIGHT_MODE_SCRIPT_PATH,
+    // In dark mode (the reader's own choice) Swagger UI leaves table cells in endpoint descriptions dark-on-dark.
     customCss: 'html.dark-mode .swagger-ui .opblock-description table td { color: #e4e6e6; }',
     swaggerOptions: { docExpansion: 'list', tagsSorter: 'alpha', displayRequestDuration: true },
   });
