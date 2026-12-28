@@ -49,10 +49,20 @@ export type ReportAnalysis =
       sceneDescription?: string;
       /** The report tries to give the model orders: staff should look at it. */
       instructionsInInput?: boolean;
+      /**
+       * The issue as a vector, with the model that made it. Stored with the issue and
+       * compared with the vectors of nearby issues in the duplicate check.
+       */
+      embedding?: IssueEmbedding;
       /** What produced the analysis. Kept in the issue's history. */
       meta?: { model: string; promptVersion: string; latencyMs: number };
     }
   | { ok: false; reason: string };
+
+export interface IssueEmbedding {
+  model: string;
+  vector: readonly number[];
+}
 
 export interface FieldRoleCandidate {
   id: string;
@@ -70,6 +80,11 @@ export interface DuplicateCandidate {
   photoPaths: readonly string[];
   distanceMeters: number;
   ageHours: number;
+  /**
+   * Cosine similarity (-1 to 1) of the report's vector and the issue's. Null when either
+   * has none, or when two different models made them.
+   */
+  similarity: number | null;
 }
 
 export interface DuplicateMatch {

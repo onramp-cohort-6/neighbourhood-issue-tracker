@@ -1,9 +1,11 @@
 import {
   DUPLICATE_RADIUS_METERS,
   DUPLICATE_WINDOW_DAYS,
+  EMBEDDING_DIMENSIONS,
   type ActorType,
   type AuditAction,
   type IssueCategory,
+  type IssueEmbedding,
   type IssueEventType,
   type IssueSeverity,
   type IssueStatus,
@@ -187,6 +189,8 @@ export interface NewIssueFromReport {
   photos: readonly { path: string; contentType: PhotoContentType; bytes: number }[];
   /** Hazard codes the AI saw. They raise the priority. */
   hazards?: readonly string[];
+  /** The issue as a vector, for the duplicate check. One of another length is not stored. */
+  embedding?: IssueEmbedding | null;
   /** Extra history entries after "created", e.g. the AI rejecting it. */
   events?: readonly NewIssueEvent[];
 }
@@ -222,6 +226,7 @@ export async function createIssueFromReport(
   const issueId = newId('issue', input.reportedAt.getTime());
   const title = toLocalizedColumns(input.title);
   const description = input.description ? toLocalizedColumns(input.description) : null;
+  const embedding = storable(input.embedding);
 
   await tx.insert(issue).values({
     id: issueId,
@@ -243,6 +248,8 @@ export async function createIssueFromReport(
     fieldRoleId: input.fieldRoleId,
     needsReview: input.needsReview,
     hazards: [...(input.hazards ?? [])],
+    embedding: embedding ? [...embedding.vector] : null,
+    embeddingModel: embedding?.model ?? null,
     reportedAt: input.reportedAt,
   });
   await tx.insert(issueReport).values({ reportId: input.reportId, issueId, original: true });
@@ -268,6 +275,15 @@ export async function createIssueFromReport(
     ...(input.events ?? []),
   ]);
   return { issueId, created: true };
+}
+
+/** The vector if the column can hold it and cosine distance can be taken from it. */
+function storable(embedding: IssueEmbedding | null | undefined): IssueEmbedding | null {
+  if (!embedding || embedding.vector.length !== EMBEDDING_DIMENSIONS) return null;
+  // A vector of zeros has no direction: its similarity to anything is undefined.
+  return embedding.vector.some((value) => value !== 0) && embedding.vector.every(Number.isFinite)
+    ? embedding
+    : null;
 }
 
 /**
@@ -413,6 +429,9 @@ export async function findDuplicateCandidate(
  * compare a new report with each, within the duplicate radius and window. Those of the
  * report's category come first, then the nearest: on a busy street, closer issues about
  * something else must not crowd out the one the report is most likely about.
+ *
+ * `similarity` is the cosine similarity of the report's vector and the issue's, computed
+ * by the database. Null when either has no vector or another model made the issue's.
  */
 export async function findNearbyOpenIssues(
   db: MunicipalityExecutor,
@@ -420,6 +439,8 @@ export async function findNearbyOpenIssues(
     category: IssueCategory;
     location: { lat: number; lng: number };
     limit: number;
+    /** The report's vector, from its analysis. */
+    embedding?: IssueEmbedding | null;
     now?: Date;
   },
 ): Promise<
@@ -430,15 +451,23 @@ export async function findNearbyOpenIssues(
     photoPaths: string[];
     distanceMeters: number;
     ageHours: number;
+    similarity: number | null;
   }[]
 > {
   const point = geoPoint(input.location);
   const now = input.now ?? new Date();
   const since = new Date(now.getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS);
+  const embedding = storable(input.embedding);
   const rows = await db
     .select({
       id: issue.id,
       category: issue.category,
+      // `<=>` is pgvector's cosine distance: 0 for the same direction, 2 for the opposite.
+      similarity: embedding
+        ? sql<
+            number | null
+          >`case when ${issue.embeddingModel} = ${embedding.model} then 1 - (${issue.embedding} <=> ${JSON.stringify(embedding.vector)}::vector) end`
+        : sql<null>`null`,
       titleEn: issue.titleEn,
       titleAr: issue.titleAr,
       titleFr: issue.titleFr,
@@ -478,7 +507,14 @@ export async function findNearbyOpenIssues(
     photoPaths: photos.filter((photo) => photo.issueId === row.id).map((photo) => photo.path),
     distanceMeters: Math.round(row.distance * 10) / 10,
     ageHours: Math.max(0, Math.round((now.getTime() - row.reportedAt.getTime()) / 360_000) / 10),
+    similarity: similarityOf(row.similarity),
   }));
+}
+
+/** Inside -1 to 1 whatever rounding did, as the AI contract wants; null when there is none. */
+function similarityOf(value: unknown): number | null {
+  const similarity = value === null ? Number.NaN : Number(value);
+  return Number.isFinite(similarity) ? Math.min(1, Math.max(-1, similarity)) : null;
 }
 
 /**

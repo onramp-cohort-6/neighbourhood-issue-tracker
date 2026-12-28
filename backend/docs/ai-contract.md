@@ -84,7 +84,7 @@ know are dropped.
 | `detectedLocale`      | The language the resident really wrote in (`en`, `ar`, `fr`), when it is not the `locale` sent.                                                                       |
 | `sceneDescription`    | What the photos show, in one or two sentences (600 characters at most). The backend sends it back in `/match-duplicate`.                                              |
 | `instructionsInInput` | `true` when the report tries to give the model orders. Staff then review the issue.                                                                                   |
-| `embedding`           | `{ "model", "dimensions", "vector" }`: the issue as a vector. Read and checked, not stored yet.                                                                       |
+| `embedding`           | `{ "model", "dimensions", "vector" }`: the issue as a vector. Stored with the issue when it has 1024 values.                                                          |
 | `meta`                | `{ "model", "promptVersion", "latencyMs" }`: what produced the analysis. Kept in the issue's history.                                                                 |
 
 What the backend does with them:
@@ -185,7 +185,9 @@ Request:
 ```
 
 - Three photo links at most per report and per candidate, twenty candidates at most.
-- `similarity` is null for now: the backend does not store embeddings yet.
+- `similarity` is the cosine similarity (-1 to 1) of the report's `embedding` and the
+  candidate's stored one, computed by the database. It is null when either has no vector,
+  when the vector is not 1024 long, or when two different models made them.
 
 Response: `{ "verdict": "same", "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b", "confidence": 0.93 }`
 

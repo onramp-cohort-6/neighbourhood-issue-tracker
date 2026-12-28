@@ -54,9 +54,12 @@ export class HttpCivicAI implements CivicAI, Translator {
     };
     const answer = await this.call(AI_ENDPOINTS.analyzeReport, body, analyzeReportResponseSchema);
     if (!answer.ok) return { ok: false, reason: answer.reason };
-    // The vector is checked by the contract but not stored yet.
-    const { embedding: _embedding, ...analysis } = answer.value;
-    return { ok: true, ...analysis };
+    const { embedding, ...analysis } = answer.value;
+    return {
+      ok: true,
+      ...analysis,
+      ...(embedding ? { embedding: { model: embedding.model, vector: embedding.vector } } : {}),
+    };
   }
 
   async matchFieldRole(
@@ -101,8 +104,7 @@ export class HttpCivicAI implements CivicAI, Translator {
         photoUrls: photos(candidate.photoPaths),
         distanceMeters: candidate.distanceMeters,
         ageHours: candidate.ageHours,
-        // No embeddings are stored yet.
-        similarity: null,
+        similarity: candidate.similarity,
       })),
     } as MatchDuplicateRequest;
     const answer = await this.call(

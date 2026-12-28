@@ -26,11 +26,13 @@ import {
   pgTable,
   text,
   uniqueIndex,
+  vector,
 } from 'drizzle-orm/pg-core';
 import {
   ACTOR_TYPES,
   AUDIT_ACTIONS,
   AUDIT_TARGET_TYPES,
+  EMBEDDING_DIMENSIONS,
   ISSUE_CATEGORIES,
   ISSUE_EVENT_TYPES,
   ISSUE_SEVERITIES,
@@ -135,6 +137,13 @@ export const issue = pgTable(
     priorityScore: integer('priority_score').notNull().default(0),
     /** The AI could not classify it; staff should check category and severity. */
     needsReview: flag('needs_review', false),
+    /**
+     * The issue as a vector, from the AI's analysis of the report that created it, and the
+     * model that made it. Null without AI. Compared by cosine distance in the duplicate
+     * check, only with vectors of the same model.
+     */
+    embedding: vector('embedding', { dimensions: EMBEDDING_DIMENSIONS }),
+    embeddingModel: text('embedding_model'),
     /** Optimistic locking: every update bumps it, a stale one gets VERSION_CONFLICT. */
     version: integer('version').notNull().default(1),
     reportedAt: timestampColumn('reported_at').notNull(),
@@ -153,6 +162,11 @@ export const issue = pgTable(
     index('issue_open_gix')
       .using('gist', t.location)
       .where(sql`${t.status} in ('reported', 'acknowledged', 'in_progress')`),
+    index('issue_embedding_idx').using('hnsw', t.embedding.op('vector_cosine_ops')),
+    check(
+      'issue_embedding_has_model',
+      sql`(${t.embedding} is null) = (${t.embeddingModel} is null)`,
+    ),
     anyLanguage('issue_title_present', {
       en: t.titleEn,
       ar: t.titleAr,

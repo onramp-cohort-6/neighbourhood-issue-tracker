@@ -87,6 +87,11 @@ export const DUPLICATE_MAX_CANDIDATES = 5;
  * Below it, the report becomes its own issue with a suggestion for staff.
  */
 export const DUPLICATE_AUTO_CONFIDENCE = 0.8;
+/**
+ * Length of the vector stored with an issue for the duplicate check: the AI service's
+ * `EMBEDDING_DIMENSIONS` default. A vector of another length is not stored.
+ */
+export const EMBEDDING_DIMENSIONS = 1024;
 
 const refCode = z
   .string()

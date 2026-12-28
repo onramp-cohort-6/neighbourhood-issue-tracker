@@ -240,6 +240,7 @@ export class ReportPipeline {
         location,
         fieldRoleId,
         needsReview: !analysis.ok || suspicious || unsure,
+        embedding: analysis.ok && analysis.valid ? analysis.embedding : null,
         hazards: analysis.ok && analysis.valid ? (analysis.hazards ?? []) : [],
         reportedAt: row.createdAt,
         photos: row.photos,
@@ -327,6 +328,7 @@ export class ReportPipeline {
       category: analysis.category,
       location: { lat: row.lat, lng: row.lng },
       limit: DUPLICATE_MAX_CANDIDATES,
+      embedding: analysis.embedding,
     });
     // Nothing nearby: nothing to ask, and nothing for the fixed rule to find either.
     if (candidates.length === 0) return null;
