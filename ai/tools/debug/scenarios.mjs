@@ -7,6 +7,7 @@
 import {
   OUTSIDE,
   api,
+  apiDocument,
   askAi,
   moveIssue,
   mustApi,
@@ -17,7 +18,7 @@ import {
   sendReport,
   staff,
 } from './backend.mjs';
-import { AI_URL, API_URL, mode, start, stop } from './services.mjs';
+import { AI_URL, mode, start, stop } from './services.mjs';
 import { main, shared, tenant } from './store.mjs';
 import { trace } from './trace.mjs';
 
@@ -346,8 +347,7 @@ async function readRoute(path) {
 
 /** Every route the API describes in its own documentation. */
 export async function endpoints() {
-  const response = await fetch(`${API_URL}/v1/docs-json`, { signal: AbortSignal.timeout(8000) });
-  const { paths } = await response.json();
+  const { paths } = await apiDocument();
   return Object.entries(paths).flatMap(([path, methods]) =>
     Object.entries(methods).map(([method, { summary }]) => ({
       method: method.toUpperCase(),

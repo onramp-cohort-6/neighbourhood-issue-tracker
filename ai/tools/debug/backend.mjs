@@ -39,7 +39,11 @@ export async function api(method, path, { headers = {}, json, form } = {}) {
     body: json ? JSON.stringify(json) : form,
     signal: AbortSignal.timeout(25_000),
   });
-  const text = await response.text();
+  const type = response.headers.get('content-type') ?? '';
+  // A photo is not text: its kind and its size say enough.
+  const text = type.startsWith('image/')
+    ? `[${type}, ${(await response.arrayBuffer()).byteLength} bytes]`
+    : await response.text();
   let body = text;
   try {
     body = JSON.parse(text);
@@ -48,9 +52,18 @@ export async function api(method, path, { headers = {}, json, form } = {}) {
   }
   const requestId = response.headers.get('x-request-id');
   const call = { method, path: `/v1${path}`, status: response.status, requestId };
-  apiCalls.push({ ...call, at: started, ms: Date.now() - started });
+  const ms = Date.now() - started;
+  apiCalls.push({ ...call, at: started, ms });
   if (apiCalls.length > 1000) apiCalls.shift();
-  return { ...call, ok: response.ok, body };
+  const retryAfter = response.headers.get('retry-after');
+  return { ...call, ok: response.ok, body, ms, retryAfter };
+}
+
+/** What the API says about itself: every route, as OpenAPI. */
+export async function apiDocument() {
+  const response = await fetch(`${API_URL}/v1/docs-json`, { signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error(`The API answered ${response.status} for its description.`);
+  return response.json();
 }
 
 /** The same, for steps that cannot go on without an answer. */
@@ -69,9 +82,10 @@ export async function resident({ fresh = false } = {}) {
 }
 
 const tokens = new Map();
-export async function staff(role = 'manager') {
+/** `fresh` signs in again: the API refused the token this console kept. */
+export async function staff(role = 'manager', { fresh = false } = {}) {
   const known = tokens.get(role);
-  if (known && known.until > Date.now()) return known.headers;
+  if (!fresh && known && known.until > Date.now()) return known.headers;
   const { accessToken } = await mustApi('POST', '/auth/sign-in', {
     json: { email: `${role}@demo.test`, password: backendEnv.SEED_STAFF_PASSWORD },
   });
@@ -81,7 +95,7 @@ export async function staff(role = 'manager') {
 }
 
 /** `photos`: names of samples, or data URLs of pictures chosen in the page. */
-async function formOf(fields, photos) {
+export async function formOf(fields, photos, field = 'photos') {
   const form = new FormData();
   for (const [name, value] of Object.entries(fields)) {
     if (value !== undefined && value !== '') form.append(name, String(value));
@@ -90,7 +104,7 @@ async function formOf(fields, photos) {
     const upload = /^data:([\w/+.-]+);base64,(.*)$/s.exec(photo);
     const bytes = upload ? Buffer.from(upload[2], 'base64') : await sampleBytes(photo);
     const type = upload ? upload[1] : 'image/jpeg';
-    form.append('photos', new Blob([bytes], { type }), `photo-${index + 1}`);
+    form.append(field, new Blob([bytes], { type }), `photo-${index + 1}`);
   }
   return form;
 }

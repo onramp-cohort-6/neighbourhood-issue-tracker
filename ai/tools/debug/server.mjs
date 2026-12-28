@@ -9,6 +9,11 @@
  * other, and reads what they stored. Local development only: it listens on this machine
  * alone and shows residents' reports. Uses the real model when ai/.env holds an OpenRouter
  * key (each report then costs money, up to DEBUG_BUDGET_USD per start), fixed rules otherwise.
+ *
+ * The page has ten tabs: Gaps, Scenarios, Send a report, Reports, Calls, Ask the AI, Ask the
+ * backend, Databases, Queues and Logs. "Ask the backend" lists every endpoint the API
+ * describes at /v1/docs-json and calls the chosen one as nobody, a resident or a seeded
+ * staff account. The sign-in happens here, so no token or device ID reaches the page.
  */
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -41,6 +46,7 @@ const backend = await import('./backend.mjs');
 const { callsSeen, callTree, costUsd, record, recentReports, trace } = await import('./trace.mjs');
 const { EXAMPLES, SCENARIOS, endpoints } = await import('./scenarios.mjs');
 const { findGaps } = await import('./gaps.mjs');
+const { askBackend, backendApi } = await import('./ask-backend.mjs');
 
 async function setup() {
   const pnpm = (folder, ...args) => run(folder, 'corepack', 'pnpm', ...args);
@@ -208,6 +214,7 @@ const reads = {
       return { ...route, last: last?.status ?? null };
     });
   },
+  '/api/backend': backendApi,
   '/api/examples': () => ({
     examples: EXAMPLES,
     categories: store.shared.ISSUE_CATEGORIES,
@@ -245,6 +252,7 @@ const writes = {
   '/api/move': ({ issueId, action, photos }) => backend.moveIssue(issueId, action, { photos }),
   '/api/ask': askAi,
   '/api/ask-photo': keepUpload,
+  '/api/backend': askBackend,
   '/api/run': ({ ids }) => {
     const known = ids.filter((id) => id in SCENARIOS);
     runScenarios(known);
@@ -380,7 +388,9 @@ const server = http.createServer(async (request, response) => {
     const read = reads[url.pathname];
     return read ? send(response, 200, await read(url.searchParams)) : send(response, 404);
   } catch (error) {
-    return send(response, 500, { error: error.message || error.code || String(error) });
+    // What the page asked wrongly is its own mistake (400), not a failure of the console.
+    const status = error instanceof SyntaxError ? 400 : (error.status ?? 500);
+    return send(response, status, { error: error.message || error.code || String(error) });
   }
 });
 
