@@ -107,7 +107,7 @@ const engine: CivicEngine = model
           app.log.warn({ reason }, 'analysis answered without a vector'),
       }),
     })
-  : new StubEngine();
+  : new StubEngine(env.AI_STUB_CHECK_PHOTOS ? loadPhotos : undefined);
 
 /** The endpoints beyond contract v1 that are switched on. */
 const features: Features = {

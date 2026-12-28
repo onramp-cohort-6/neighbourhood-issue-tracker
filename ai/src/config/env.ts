@@ -23,6 +23,11 @@ const envSchema = z
     /** What answers the contract: fixed keyword rules, or a model through OpenRouter. */
     AI_PROVIDER: z.enum(['stub', 'openrouter']).default('stub'),
     /**
+     * The stub downloads the photos of a report, and refuses it when it cannot: shows a
+     * wrong photo address without a model (.github/workflows/link.yml).
+     */
+    AI_STUB_CHECK_PHOTOS: flag,
+    /**
      * Where report photos may be downloaded from, comma-separated: the API's public
      * address (the backend's PUBLIC_API_URL). Nothing else is ever fetched.
      */

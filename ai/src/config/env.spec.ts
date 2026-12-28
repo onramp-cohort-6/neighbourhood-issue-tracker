@@ -11,6 +11,7 @@ describe('parseEnv', () => {
       AI_PORT: 8000,
       CIVIC_AI_TOKEN: TOKEN,
       AI_PROVIDER: 'stub',
+      AI_STUB_CHECK_PHOTOS: false,
       PHOTO_ALLOWED_ORIGINS: ['http://localhost:3000'],
       PHOTO_MAX_BYTES: 8 * 1024 * 1024,
       PHOTO_FETCH_TIMEOUT_MS: 5000,
