@@ -41,6 +41,14 @@ export async function municipalities() {
   return main('select id, slug, name_en, status, db_ref from municipality order by id');
 }
 
+/** The municipality the seed creates. Every test of this tool happens in it. */
+const DEMO_ID = 'mun_demo';
+export async function demoMunicipality() {
+  const [row] = await main('select id, slug from municipality where id = $1', [DEMO_ID]);
+  if (!row) throw new Error(`no municipality ${DEMO_ID}: run the seed (--setup)`);
+  return row;
+}
+
 export async function tenant(municipalityId, text, values) {
   const [row] = await main('select db_ref from municipality where id = $1', [municipalityId]);
   if (!row) throw new Error(`no municipality ${municipalityId}`);
@@ -117,16 +125,25 @@ function queue(name) {
   return queues.get(name);
 }
 
-const jobView = (found) => ({
-  id: found.id,
-  data: found.data,
-  result: found.returnvalue,
-  failed: found.failedReason,
-  attempts: found.attemptsMade,
-  addedAt: found.timestamp,
-  startedAt: found.processedOn,
-  finishedAt: found.finishedOn,
-});
+/**
+ * `failed` only when the job ended as failed: BullMQ keeps the reason of an earlier try on a
+ * job that a later try completed, and that old reason is in `lastError`.
+ */
+async function jobView(found) {
+  const state = await found.getState();
+  return {
+    id: found.id,
+    data: found.data,
+    result: found.returnvalue,
+    state,
+    failed: state === 'failed' ? (found.failedReason ?? 'failed') : null,
+    lastError: found.failedReason ?? null,
+    attempts: found.attemptsMade,
+    addedAt: found.timestamp,
+    startedAt: found.processedOn,
+    finishedAt: found.finishedOn,
+  };
+}
 
 export async function queueCounts() {
   return Promise.all(
@@ -145,7 +162,7 @@ export async function jobs(name, limit = 25) {
     0,
     limit - 1,
   );
-  return found.filter(Boolean).map(jobView);
+  return Promise.all(found.filter(Boolean).map(jobView));
 }
 
 export async function job(name, id) {

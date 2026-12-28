@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AI_TOKEN, AI_URL, API_URL, ROOT, backendEnv } from './services.mjs';
-import { main, municipalities, shared, tenant } from './store.mjs';
+import { demoMunicipality, main, shared, tenant } from './store.mjs';
 
 const IMAGES = join(ROOT, 'ai', 'eval', 'images');
 const DATASET = join(ROOT, 'ai', 'eval', 'datasets', 'classification-photos-v1.jsonl');
@@ -133,21 +133,30 @@ export async function askAi(endpoint, body) {
   };
 }
 
-/** A place inside the demo municipality with no issue within 400 m, so nothing merges. */
+/**
+ * A place inside the demo municipality where a new report merges with nothing: the backend
+ * looks for duplicates among the open issues within DUPLICATE_RADIUS_METERS, so twice that
+ * from every open issue is clear. Closed issues do not count, or the area would fill up.
+ */
 export async function quietPlace() {
-  const [demo] = await municipalities();
+  const demo = await demoMunicipality();
+  const clear = 2 * shared.DUPLICATE_RADIUS_METERS;
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const lat = 33.962 + Math.random() * 0.036;
     const lng = 35.602 + Math.random() * 0.056;
     const [near] = await tenant(
       demo.id,
       `select 1 from issue
-       where ST_DWithin(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, 400) limit 1`,
-      [lng, lat],
+       where status in ('reported', 'acknowledged', 'in_progress')
+         and ST_DWithin(location, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3)
+       limit 1`,
+      [lng, lat, clear],
     );
     if (!near) return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
   }
-  throw new Error('no free place left in the demo municipality: clear the test data');
+  throw new Error(
+    `No place in the demo municipality is ${clear} m from every open issue. Resolve or reject some test issues (tab Reports), or type coordinates yourself.`,
+  );
 }
 
 /** In the sea: no municipality covers it. */

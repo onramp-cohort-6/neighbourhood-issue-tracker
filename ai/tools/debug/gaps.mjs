@@ -14,7 +14,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { askAi } from './backend.mjs';
 import { BACKEND, FEATURES, ROOT, mode } from './services.mjs';
-import { municipalities, shared, tenant } from './store.mjs';
+import { demoMunicipality, municipalities, shared, tenant } from './store.mjs';
 import { calls, kindOf } from './trace.mjs';
 
 const PIPELINE = 'apps/worker/src/reports/report-pipeline.ts';
@@ -126,7 +126,7 @@ function modelLines() {
 }
 
 async function embeddingLines() {
-  const [demo] = await municipalities();
+  const demo = await demoMunicipality();
   const columns = await tenant(
     demo.id,
     `select table_name, column_name from information_schema.columns where udt_name = 'vector'`,

@@ -37,7 +37,7 @@ if (
 const services = await import('./services.mjs');
 const store = await import('./store.mjs');
 const backend = await import('./backend.mjs');
-const { calls, callTree, costUsd, record, recentReports, trace } = await import('./trace.mjs');
+const { callsSeen, callTree, costUsd, record, recentReports, trace } = await import('./trace.mjs');
 const { EXAMPLES, SCENARIOS, endpoints } = await import('./scenarios.mjs');
 const { findGaps } = await import('./gaps.mjs');
 
@@ -52,20 +52,31 @@ async function setup() {
   }
   pnpm('ai', 'install', '--frozen-lockfile');
   pnpm('ai', 'build');
+  // The sample photos are not in git. This downloads the missing ones from Wikimedia Commons;
+  // without them the page has nothing to send, but everything else works.
+  if (spawnIn('ai', 'corepack', ['pnpm', 'eval:images']) !== 0) {
+    console.error('\nNot every sample photo arrived. Run "pnpm eval:images" in ai/ again later.');
+  }
   run('backend', 'docker', 'compose', 'up', '-d', '--wait');
   // The root scripts call pnpm themselves, which fails where only corepack has it.
   pnpm('backend', '--filter', '@nit/db', 'migrate');
   pnpm('backend', '--filter', '@nit/db', 'seed');
 }
 
-function run(folder, command, ...args) {
+function spawnIn(folder, command, args) {
   console.log(`\n> ${folder}: ${command} ${args.join(' ')}`);
   const { status } = spawnSync(command, args, {
     cwd: join(ROOT, folder),
     stdio: 'inherit',
     env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' },
   });
-  if (status !== 0) process.exit(status ?? 1);
+  return status ?? 1;
+}
+
+/** A step the setup cannot go on without. */
+function run(folder, command, ...args) {
+  const status = spawnIn(folder, command, args);
+  if (status !== 0) process.exit(status);
 }
 
 const probe = (url) =>
@@ -81,21 +92,23 @@ async function state() {
     store.queueCounts().catch(() => null),
   ]);
   const worker = services.processState('worker');
-  const started = services.logs.some(
-    ({ service, at, line }) =>
-      service === 'worker' &&
-      at >= (worker.startedAt ?? Infinity) &&
-      line.includes('Worker started'),
-  );
+  // An answer from the port is not enough: it can come from a program this console did not
+  // start, whose calls it does not see and which it cannot stop.
+  const own = (name, answer) => {
+    const child = services.processState(name);
+    if (child.running) return { ...child, healthy: answer.ok, detail: answer.body };
+    const detail = answer.ok ? 'Another program answers on this port: stop it first' : answer.body;
+    return { ...child, healthy: false, detail };
+  };
   return {
     services: {
-      ai: { ...services.processState('ai'), healthy: ai.ok, detail: ai.body },
-      api: { ...services.processState('api'), healthy: api.ok, detail: api.body },
-      worker: { ...worker, healthy: worker.running && started },
+      ai: own('ai', ai),
+      api: own('api', api),
+      worker: { ...worker, healthy: worker.running && worker.ready },
     },
     mode: services.mode,
     queues,
-    calls: calls.length,
+    calls: callsSeen(),
     costUsd: costUsd(),
     run: scenarioRun,
     urls: { docs: `${services.API_URL}/v1/docs`, storage: 'http://localhost:9001' },
@@ -304,8 +317,15 @@ async function sendPhoto(response, query) {
 }
 
 const server = http.createServer(async (request, response) => {
-  const url = new URL(request.url, CONSOLE_URL);
   response.gzip = /\bgzip\b/.test(request.headers['accept-encoding'] ?? '');
+  // A target such as "//" does not parse. Nothing in this handler may throw outside a try:
+  // an unhandled error would stop the console and the three services with it.
+  let url;
+  try {
+    url = new URL(request.url, CONSOLE_URL);
+  } catch {
+    return send(response, 400, { error: 'This address cannot be read.' });
+  }
   try {
     if (url.pathname === '/ingest') {
       if (request.headers['x-debug-key'] !== services.INGEST_KEY) return send(response, 403);
@@ -350,6 +370,9 @@ server.listen(PORT, '127.0.0.1', () => {
   const how =
     provider === 'stub'
       ? 'ai/.env has no key or names no model, so no model and no cost'
-      : `real model ${model}, at most $${budgetUsd} until the next start`;
+      : `real model ${model}, at most $${budgetUsd} while this console runs`;
   console.log(`Debug console on http://localhost:${PORT} (${how}; stop it with Ctrl+C)`);
+  if (backend.samples.length === 0) {
+    console.error('No sample photos in ai/eval/images. Run "pnpm eval:images" in ai/, or --setup.');
+  }
 });

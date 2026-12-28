@@ -18,7 +18,7 @@ import {
   staff,
 } from './backend.mjs';
 import { AI_URL, API_URL, mode, start, stop } from './services.mjs';
-import { shared, tenant } from './store.mjs';
+import { main, shared, tenant } from './store.mjs';
 import { trace } from './trace.mjs';
 
 const WAIT_MS = 60_000;
@@ -139,6 +139,13 @@ export const SCENARIOS = {
         description: mode.provider === 'stub' ? 'spam' : undefined,
         photos: [sampleOf('not_an_issue')],
       });
+      // The public route reads the index, which is filled a moment after the worker is done.
+      // Asked before that, it says "not found" whatever the backend does with a rejected issue.
+      await until(
+        'the rejected issue to reach the index',
+        async () => (await main('select 1 from issue_index where issue_id = $1', [issue.id]))[0],
+        15_000,
+      );
       const hidden = !(await api('GET', `/issues/${issue.id}`)).ok;
       return {
         reportId: row.id,

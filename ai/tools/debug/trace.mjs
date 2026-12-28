@@ -1,17 +1,23 @@
 /** Recorded calls, and everything known about one report from the phone to the map. */
 import { apiCalls } from './backend.mjs';
-import { logs, processState } from './services.mjs';
+import { logs, processState, spent } from './services.mjs';
 import { job, jobs, main, rowsWhere, shared } from './store.mjs';
 
 const KEEP = 600;
-/** Every HTTP call the services reported, oldest first. */
+/** The HTTP calls the services reported, oldest first: the newest 600. */
 export const calls = [];
+let seen = 0;
+/** How many calls were reported since the console started, the forgotten ones included. */
+export const callsSeen = () => seen;
 
 export function record(call) {
   // Asked while somebody had stopped the AI service here: expected to fail, and no finding.
   const aiStopped = Boolean(call.error) && call.from !== 'ai' && !processState('ai').running;
   calls.push({ ...call, aiStopped });
   if (calls.length > KEEP) calls.shift();
+  // Counted apart from the list, so that forgetting an old call does not lower the total.
+  seen += 1;
+  spent.usd += Number(call.response?.usage?.cost) || 0;
 }
 
 const HOST_NAMES = [
@@ -34,9 +40,8 @@ export function callTree(selected = calls) {
   return selected.filter((call) => !known.has(call.parentId)).map(view);
 }
 
-/** The cost OpenRouter reported for the calls recorded since the console started. */
-export const costUsd = () =>
-  calls.reduce((sum, { response }) => sum + (Number(response?.usage?.cost) || 0), 0);
+/** The cost OpenRouter reported for every call since the console started. */
+export const costUsd = () => spent.usd;
 
 const PUBLIC_STATUSES = ['reported', 'acknowledged', 'in_progress', 'resolved'];
 const OUTCOMES = {
@@ -142,15 +147,30 @@ export async function trace(reportId) {
   if (!report) return null;
   const { municipality_id: municipalityId, issue_id: issueId } = report;
 
-  const reportJob = await job(shared.QUEUES.reportProcessing, reportId);
+  // The first job carries the report's ID. When it is lost or fails, the worker's sweep
+  // queues the report again as `<report>-retry-<attempts so far>`: the newest job counts.
+  const retry = `${reportId}-retry-`;
+  const queued = shared.QUEUES.reportProcessing;
+  const reportJobs = (
+    await Promise.all([
+      job(queued, reportId),
+      ...Array.from({ length: (report.attempts ?? 0) + 1 }, (_, n) => job(queued, retry + n)),
+    ])
+  ).filter(Boolean);
+  const reportJob = reportJobs.at(-1) ?? null;
   const checks = issueId
     ? (await jobs(shared.QUEUES.verification)).filter(({ data }) => data.issueId === issueId)
     : [];
   // The API's request ID travels in every job it leads to, and from there into the calls.
   const requestIds = new Set(
-    [reportJob, ...checks].map((found) => found?.data.requestId).filter(Boolean),
+    [...reportJobs, ...checks].map((found) => found.data.requestId).filter(Boolean),
   );
-  const own = calls.filter((call) => requestIds.has(call.requestId) || call.jobId === reportId);
+  const own = calls.filter(
+    (call) =>
+      requestIds.has(call.requestId) ||
+      call.jobId === reportId ||
+      String(call.jobId ?? '').startsWith(retry),
+  );
 
   const stored = [{ db: 'main', table: 'report', rows: [report] }];
   if (issueId) {
@@ -185,7 +205,7 @@ export async function trace(reportId) {
       tree,
     }),
     api,
-    jobs: [reportJob, ...checks].filter(Boolean),
+    jobs: [...reportJobs, ...checks],
     calls: tree,
     stored,
     logs: logs.filter(({ line }) => words.some((word) => line.includes(word))),

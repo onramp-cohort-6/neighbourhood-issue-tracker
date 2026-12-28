@@ -144,7 +144,7 @@ function drawHeader() {
   const whyNoModel = missing ? `ai/.env has no ${missing}` : 'switched off here';
   $('mode').replaceChildren(
     h('span', {}, live ? `Real model: ${model}` : `No model (free): ${whyNoModel}`),
-    h('span', { class: 'muted' }, `spent $${status.costUsd.toFixed(4)}`),
+    h('span', { class: 'muted' }, `spent $${status.costUsd.toFixed(4)} of $${budgetUsd}`),
     h(
       'button',
       {
@@ -152,7 +152,7 @@ function drawHeader() {
         disabled: !live && Boolean(missing),
         title: missing ? whyNoModel : '',
         onclick: act(async () => {
-          const question = `Use ${model}? Each report then costs about $0.003 to $0.007. The AI service stops at $${budgetUsd} and counts again after a restart.`;
+          const question = `Use ${model}? Each report then costs about $0.003 to $0.007. The console stops paying at $${budgetUsd}, counted until it is started again.`;
           if (!live && !confirm(question)) return;
           await post('/api/mode', { provider: live ? 'stub' : 'openrouter' });
           await refresh();
@@ -456,7 +456,12 @@ async function sendView() {
     lng.value = at.lng;
   };
   if (draft.place) place(draft.place);
-  else place(await get('/api/place'));
+  else {
+    // Without a free place the form still works: with typed coordinates, or outside.
+    await get('/api/place').then(place, (error) =>
+      answer.replaceChildren(h('p', { class: 'bad' }, error.message)),
+    );
+  }
   const placeButton = (label, at) =>
     h(
       'button',

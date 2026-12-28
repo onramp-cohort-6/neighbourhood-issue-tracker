@@ -39,10 +39,29 @@ export const mode = {
   model: aiEnv.OPENROUTER_MODEL || null,
   embeddingModel: aiEnv.OPENROUTER_EMBEDDING_MODEL || null,
   hasKey: Boolean(aiEnv.OPENROUTER_API_KEY),
-  /** Counted by the AI service in memory, so each restart starts again from zero. */
+  /** The most to pay the model while this console runs; `spent` is what went so far. */
   budgetUsd: Number(process.env.DEBUG_BUDGET_USD ?? 0.5),
   features: Object.fromEntries(FEATURES.map((name) => [name, true])),
 };
+
+/** What the model has cost since the console started, added up from the recorded calls. */
+export const spent = { usd: 0 };
+
+/**
+ * What the AI service may still spend. It counts in memory and from zero at each of its
+ * starts, and several things here restart it, so it is handed what is left, not the whole
+ * budget. It keeps a second budget of a quarter of this for category suggestions: giving
+ * it four fifths keeps the two together under the limit.
+ */
+const budgetLeft = () => Math.max(mode.budgetUsd - spent.usd, 0) / 1.25;
+
+/** Every address a photo link can carry: the worker's, the API's public one, the console's. */
+const photoOrigins = () =>
+  [backendEnv.CIVIC_AI_PHOTO_BASE_URL, backendEnv.PUBLIC_API_URL, API_URL]
+    .filter(Boolean)
+    .map((url) => new URL(url).origin)
+    .filter((origin, at, all) => all.indexOf(origin) === at)
+    .join(',');
 
 const DEFINITIONS = {
   ai: {
@@ -53,8 +72,8 @@ const DEFINITIONS = {
       CIVIC_AI_TOKEN: AI_TOKEN,
       AI_PROVIDER: mode.provider,
       AI_STUB_CHECK_PHOTOS: 'true',
-      AI_DAILY_BUDGET_USD: String(mode.budgetUsd),
-      PHOTO_ALLOWED_ORIGINS: backendEnv.PUBLIC_API_URL || API_URL,
+      AI_DAILY_BUDGET_USD: String(budgetLeft()),
+      PHOTO_ALLOWED_ORIGINS: photoOrigins(),
       ...Object.fromEntries(FEATURES.map((name) => [name, String(mode.features[name])])),
     }),
   },
@@ -93,6 +112,11 @@ function isHealthCheck(line) {
 function keep(service, chunk) {
   for (const raw of stripVTControlCharacters(String(chunk)).split('\n')) {
     if (raw.trim() && !isHealthCheck(raw)) logs.push({ at: Date.now(), service, line: raw });
+    // The worker has no port to ask. Remembered on the process: the line itself is forgotten
+    // once the log is full.
+    if (service === 'worker' && raw.includes('Worker started') && running.has(service)) {
+      running.get(service).ready = true;
+    }
   }
   if (logs.length > LOG_LINES) logs.splice(0, logs.length - LOG_LINES);
 }
@@ -142,6 +166,6 @@ export async function stop(name) {
 export function processState(name) {
   const child = running.get(name);
   return child
-    ? { running: true, pid: child.pid, startedAt: child.startedAt }
+    ? { running: true, pid: child.pid, startedAt: child.startedAt, ready: Boolean(child.ready) }
     : { running: false, exit: exits.get(name) ?? null };
 }
