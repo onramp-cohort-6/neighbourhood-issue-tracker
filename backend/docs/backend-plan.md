@@ -179,6 +179,8 @@ there, the backend answers from its fixed rules and nothing fails.
   roles, read by managers at `GET /v1/staff/audit-log`.
 - A request ID on every log line, in the API and the worker; requests, errors and queue
   backlog at `GET /v1/metrics`.
+- The Swagger page always opens in light mode, whatever the browser's theme; the bulb in its top
+  bar still switches to dark.
 
 ## Next, in order
 
