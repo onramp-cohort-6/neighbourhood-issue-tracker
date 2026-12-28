@@ -10,8 +10,12 @@ import {
 } from '@nit/shared';
 import { ENV, type Env } from '../../config/env.js';
 
-/** A resident is typing: an answer that takes longer than this is no use to the form. */
-export const SUGGESTION_TIMEOUT_MS = 2_500;
+/**
+ * A resident is typing, so not for long. Suggestions measured with a model took 2 s in the
+ * median and 3.2 s at the 95th percentile (ai/eval/results): a shorter wait would throw away
+ * answers that were already paid for.
+ */
+export const SUGGESTION_TIMEOUT_MS = 4_000;
 /** How sure a keyword match is. Enough to preselect a field the resident can change. */
 export const KEYWORD_CONFIDENCE = 0.6;
 

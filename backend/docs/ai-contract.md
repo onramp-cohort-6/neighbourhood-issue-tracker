@@ -203,7 +203,7 @@ Response: `{ "category": "pothole", "confidence": 0.8 }`, or `"category": null` 
 text does not say enough.
 
 Called by the API, not the worker, behind `POST /v1/reports/category-suggestion`: a
-resident is typing, so the API waits 2.5 seconds at most and then answers from keywords.
+resident is typing, so the API waits 4 seconds at most and then answers from keywords.
 One device may ask 20 times a minute.
 
 ### `POST /summarize-digest`
