@@ -384,11 +384,15 @@ async function scenariosView() {
 
 const draft = { photos: [], uploads: {} };
 
-function photoPicker(samples) {
+/**
+ * Sample pictures and your own files to choose from, three at most. `state` keeps what is
+ * chosen: the report form's by default, or a form's own.
+ */
+function photoPicker(samples, state = draft, changed = () => {}) {
   const box = h('div', { class: 'photos' });
   const draw = () => {
     const choices = [
-      ...Object.keys(draft.uploads).map((name) => ({ image: name, label: name })),
+      ...Object.keys(state.uploads).map((name) => ({ image: name, label: name })),
       ...samples,
     ];
     box.replaceChildren(
@@ -397,16 +401,17 @@ function photoPicker(samples) {
           'button',
           {
             type: 'button',
-            'aria-pressed': String(draft.photos.includes(image)),
+            'aria-pressed': String(state.photos.includes(image)),
             onclick: () => {
-              draft.photos = draft.photos.includes(image)
-                ? draft.photos.filter((other) => other !== image)
-                : [...draft.photos, image].slice(-3);
+              state.photos = state.photos.includes(image)
+                ? state.photos.filter((other) => other !== image)
+                : [...state.photos, image].slice(-3);
               draw();
+              changed();
             },
           },
           h('img', {
-            src: draft.uploads[image] ?? `/photo?size=small&sample=${encodeURIComponent(image)}`,
+            src: state.uploads[image] ?? `/photo?size=small&sample=${encodeURIComponent(image)}`,
             alt: '',
             loading: 'lazy',
           }),
@@ -422,15 +427,16 @@ function photoPicker(samples) {
     multiple: true,
     onchange: async () => {
       for (const file of upload.files) {
-        draft.uploads[file.name] = await new Promise((resolve, reject) => {
+        state.uploads[file.name] = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
           reader.onerror = reject;
           reader.readAsDataURL(file);
         });
-        draft.photos = [...draft.photos, file.name].slice(-3);
+        state.photos = [...state.photos, file.name].slice(-3);
       }
       draw();
+      changed();
     },
   });
   return h('div', {}, box, h('label', {}, 'Or your own photos', upload));
@@ -809,33 +815,271 @@ async function callsView() {
   ];
 }
 
+// ---- ask the AI: a form for each endpoint ---------------------------------------------
+
+const LOCALES = ['en', 'ar', 'fr'];
+
+/** How a field's text becomes the value in the body, and back. */
+const plain = { read: (value) => value ?? '', write: (value) => value };
+const orNull = { read: (value) => value ?? '', write: (value) => value || null };
+/** `undefined` takes the field out of the body. */
+const optional = { read: (value) => value ?? '', write: (value) => value || undefined };
+/** A text the contract keeps per language, written here in English alone. */
+const english = { read: (text) => text?.en ?? '', write: (value) => ({ en: value }) };
+const englishOrNull = { ...english, write: (value) => (value ? { en: value } : null) };
+
+/**
+ * What the form of each endpoint asks for. A path names the place in the body a field
+ * fills ("candidates.0.title": the title of the first candidate); a list inside the list is
+ * a row of fields side by side. What has no field here is changed in the body itself.
+ */
+function askForms(categories) {
+  const text = (label, path, as = plain, rows = 0) => ({ kind: 'text', label, path, as, rows });
+  const pick = (label, path, options) => ({ kind: 'pick', label, path, options });
+  const many = (label, path, options) => ({ kind: 'many', label, path, options });
+  const number = (label, path, nullable = false) => ({ kind: 'number', label, path, nullable });
+  const date = (label, path) => ({ kind: 'date', label, path });
+  const photos = (label, path) => ({ kind: 'photos', label, path });
+  const part = (title) => ({ kind: 'part', title });
+  const note = (words) => ({ kind: 'note', words });
+  const category = (path) => pick('Category', path, categories);
+  const title = (path) => text('Title (English)', path, english);
+  return {
+    '/analyze-report': [
+      photos('Photos (1 to 3)', 'photoUrls'),
+      text('What the resident wrote (empty: nothing)', 'description', orNull, 3),
+      [
+        pick('App language', 'locale', LOCALES),
+        number('Latitude', 'location.lat'),
+        number('Longitude', 'location.lng'),
+      ],
+    ],
+    '/match-field-role': [
+      [category('issue.category'), title('issue.title')],
+      text('Description (English; empty: none)', 'issue.description', englishOrNull, 2),
+      note('The teams to choose from are in the body, under "roles".'),
+    ],
+    '/translate': [
+      text('Text', 'text', plain, 3),
+      [pick('From', 'from', LOCALES), many('Into', 'to', LOCALES)],
+    ],
+    '/match-duplicate': [
+      part('The new report'),
+      photos('Its photos (1 to 3)', 'report.photoUrls'),
+      [category('report.category'), title('report.title')],
+      text('What its photo shows (optional)', 'report.sceneDescription', optional, 2),
+      part('The open issue it is compared with'),
+      photos('Its photos (1 to 3)', 'candidates.0.photoUrls'),
+      [category('candidates.0.category'), title('candidates.0.title')],
+      [
+        number('Distance in metres', 'candidates.0.distanceMeters'),
+        number('Age in hours', 'candidates.0.ageHours'),
+        number('Likeness of the vectors (empty: none)', 'candidates.0.similarity', true),
+      ],
+      note('More open issues: add them in the body, under "candidates".'),
+    ],
+    '/verify-resolution': [
+      [category('category'), title('title')],
+      photos('Photos before the repair (1 to 3)', 'beforePhotoUrls'),
+      photos('Photos after the repair (1 to 3)', 'afterPhotoUrls'),
+    ],
+    '/suggest-category': [
+      text('What the resident typed', 'description', plain, 2),
+      pick('App language', 'locale', LOCALES),
+    ],
+    '/summarize-digest': [
+      [date('From', 'period.from'), date('To', 'period.to')],
+      part('In this period'),
+      [
+        number('Reported', 'totals.reported'),
+        number('Resolved', 'totals.resolved'),
+        number('Open', 'totals.open'),
+        number('Overdue', 'totals.overdue'),
+      ],
+      part('In the period before'),
+      [number('Reported', 'previous.reported'), number('Resolved', 'previous.resolved')],
+      number('Median hours to resolve (empty: unknown)', 'medianHoursToResolve', true),
+      note('The lists (by category, overdue issues, hot spots) are in the body.'),
+    ],
+  };
+}
+
+const keysOf = (path) => path.split('.').map((key) => (/^\d+$/.test(key) ? Number(key) : key));
+const getAt = (value, path) => keysOf(path).reduce((at, key) => at?.[key], value);
+
+function setAt(value, path, to) {
+  const keys = keysOf(path);
+  const last = keys.pop();
+  let at = value;
+  for (const [index, key] of keys.entries()) {
+    at[key] ??= typeof (keys[index + 1] ?? last) === 'number' ? [] : {};
+    at = at[key];
+  }
+  if (to === undefined) delete at[last];
+  else at[last] = to;
+}
+
+/** Kept while the page is open, so a look at another tab does not empty the form. */
+const asking = { endpoint: null, bodies: {}, photos: {} };
+
+/**
+ * One field of the form. `start` is the value the body holds now; `write` puts a new one
+ * into the body.
+ */
+function askField(field, start, write, { samples, photoBase, endpoint }) {
+  const { kind, label, path } = field;
+  const set = (value) => write(path, value);
+  if (kind === 'part') return h('p', { class: 'part' }, field.title);
+  if (kind === 'note') return h('p', { class: 'muted' }, field.words);
+  if (kind === 'text') {
+    const input = h(field.rows ? 'textarea' : 'input', { dir: 'auto', rows: field.rows || null });
+    input.value = field.as.read(start);
+    input.addEventListener('input', () => set(field.as.write(input.value)));
+    return h('label', {}, label, input);
+  }
+  if (kind === 'pick') {
+    const input = h(
+      'select',
+      {},
+      field.options.map((value) => h('option', { value }, value)),
+    );
+    input.value = start ?? '';
+    input.addEventListener('change', () => set(input.value));
+    return h('label', {}, label, input);
+  }
+  if (kind === 'many') {
+    const boxes = field.options.map((value) =>
+      h('input', { type: 'checkbox', value, checked: (start ?? []).includes(value) }),
+    );
+    const chosen = () => set(boxes.filter((box) => box.checked).map((box) => box.value));
+    return h(
+      'div',
+      { class: 'choices' },
+      h('span', { class: 'muted' }, label),
+      h(
+        'div',
+        { class: 'row' },
+        boxes.map((box) => {
+          box.addEventListener('change', chosen);
+          return h('label', {}, box, ` ${box.value}`);
+        }),
+      ),
+    );
+  }
+  if (kind === 'number') {
+    const input = h('input', { inputmode: 'decimal' });
+    input.value = start ?? '';
+    input.addEventListener('input', () => {
+      const typed = input.value.trim();
+      if (typed === '') return field.nullable ? set(null) : undefined;
+      if (Number.isFinite(Number(typed))) set(Number(typed));
+    });
+    return h('label', {}, label, input);
+  }
+  if (kind === 'date') {
+    const input = h('input', { type: 'date' });
+    input.value = start ?? '';
+    input.addEventListener('input', () => input.value && set(input.value));
+    return h('label', {}, label, input);
+  }
+  // Photos. The AI service takes links: a sample is served by this console, and a file of
+  // your own is handed to the console first, which answers with its link.
+  const state = (asking.photos[`${endpoint} ${path}`] ??= { photos: [], uploads: {}, links: {} });
+  const changed = async () => {
+    try {
+      const links = [];
+      for (const name of state.photos) {
+        if (name in state.uploads) {
+          state.links[name] ??= (await post('/api/ask-photo', { photo: state.uploads[name] })).url;
+          links.push(state.links[name]);
+        } else links.push(`${photoBase}/photo?sample=${encodeURIComponent(name)}`);
+      }
+      set(links.length > 0 ? links : ['{photo}']);
+      notice(null);
+    } catch (error) {
+      notice(error.message);
+    }
+  };
+  return h(
+    'div',
+    {},
+    h('p', { class: 'part' }, label),
+    photoPicker(samples, state, changed),
+    h(
+      'p',
+      { class: 'muted' },
+      'With nothing chosen the body keeps {photo}: the last photo a report brought in. Only tuning pictures are offered.',
+    ),
+  );
+}
+
 async function askView() {
-  const examples = await get('/api/examples');
+  const [{ examples, categories, photoBase }, samples] = await Promise.all([
+    get('/api/examples'),
+    get('/api/samples'),
+  ]);
+  const forms = askForms(categories);
   const endpoint = h(
     'select',
     {},
     Object.keys(examples).map((path) => h('option', { value: path }, path)),
   );
+  if (asking.endpoint in examples) endpoint.value = asking.endpoint;
   const body = h('textarea', { class: 'code', spellcheck: 'false' });
+  const form = h('div', {});
   const answer = h('div', {});
-  const fill = () => {
-    body.value = pretty(examples[endpoint.value]);
+  const keep = () => {
+    asking.bodies[endpoint.value] = body.value;
   };
-  endpoint.addEventListener('change', fill);
-  fill();
+  body.addEventListener('input', keep);
+  const write = (path, value) => {
+    let json;
+    try {
+      json = JSON.parse(body.value);
+      setAt(json, path, value);
+    } catch {
+      return notice(
+        'The form cannot fill this body: it is not the JSON it expects. Use "Start again".',
+      );
+    }
+    notice(null);
+    body.value = pretty(json);
+    keep();
+  };
+  const draw = () => {
+    asking.endpoint = endpoint.value;
+    body.value = asking.bodies[endpoint.value] ?? pretty(examples[endpoint.value]);
+    let now = examples[endpoint.value];
+    try {
+      now = JSON.parse(body.value);
+    } catch {
+      // A body left broken: the form shows the example's values until it writes.
+    }
+    const about = { samples, photoBase, endpoint: endpoint.value };
+    const fieldOf = (field) => askField(field, getAt(now, field.path ?? ''), write, about);
+    form.replaceChildren(
+      ...(forms[endpoint.value] ?? []).map((entry) =>
+        Array.isArray(entry) ? h('div', { class: 'side' }, entry.map(fieldOf)) : fieldOf(entry),
+      ),
+    );
+    answer.replaceChildren();
+  };
+  endpoint.addEventListener('change', draw);
+  draw();
   return [
     heading(
       'Ask the AI service',
-      'One question straight to the AI service, without the backend. {photo} becomes a link to the last photo a report brought in.',
+      'One question straight to the AI service, without the backend. The form fills the body; the body is what is sent, so anything can still be changed there by hand.',
     ),
     h(
       'div',
       { class: 'panel' },
       h('label', {}, 'Endpoint', endpoint),
+      form,
       h('label', {}, 'Body', body),
       h(
         'p',
-        {},
+        { class: 'row' },
         h(
           'button',
           {
@@ -863,6 +1107,21 @@ async function askView() {
             }),
           },
           'Ask',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              delete asking.bodies[endpoint.value];
+              for (const key of Object.keys(asking.photos)) {
+                if (key.startsWith(`${endpoint.value} `)) delete asking.photos[key];
+              }
+              notice(null);
+              draw();
+            },
+          },
+          'Start again',
         ),
       ),
       answer,

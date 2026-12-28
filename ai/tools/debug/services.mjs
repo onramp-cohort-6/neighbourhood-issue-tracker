@@ -55,9 +55,13 @@ export const spent = { usd: 0 };
  */
 const budgetLeft = () => Math.max(mode.budgetUsd - spent.usd, 0) / 1.25;
 
-/** Every address a photo link can carry: the worker's, the API's public one, the console's. */
-const photoOrigins = () =>
-  [backendEnv.CIVIC_AI_PHOTO_BASE_URL, backendEnv.PUBLIC_API_URL, API_URL]
+/**
+ * Every address a photo link can carry: the worker's, the API's public one, the one this
+ * console asks the API at, and the console itself, which serves the pictures chosen in
+ * "Ask the AI".
+ */
+const photoOrigins = (consoleUrl) =>
+  [backendEnv.CIVIC_AI_PHOTO_BASE_URL, backendEnv.PUBLIC_API_URL, API_URL, consoleUrl]
     .filter(Boolean)
     .map((url) => new URL(url).origin)
     .filter((origin, at, all) => all.indexOf(origin) === at)
@@ -67,13 +71,13 @@ const DEFINITIONS = {
   ai: {
     cwd: AI,
     args: ['--env-file-if-exists=.env', 'dist/main.js'],
-    env: () => ({
+    env: (consoleUrl) => ({
       AI_HOST: '127.0.0.1',
       CIVIC_AI_TOKEN: AI_TOKEN,
       AI_PROVIDER: mode.provider,
       AI_STUB_CHECK_PHOTOS: 'true',
       AI_DAILY_BUDGET_USD: String(budgetLeft()),
-      PHOTO_ALLOWED_ORIGINS: photoOrigins(),
+      PHOTO_ALLOWED_ORIGINS: photoOrigins(consoleUrl),
       ...Object.fromEntries(FEATURES.map((name) => [name, String(mode.features[name])])),
     }),
   },
@@ -135,7 +139,7 @@ export function start(name, consoleUrl) {
         NIT_DEBUG_URL: consoleUrl,
         NIT_DEBUG_KEY: INGEST_KEY,
         NIT_DEBUG_SERVICE: name,
-        ...env(),
+        ...env(consoleUrl),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     },

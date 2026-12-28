@@ -11,6 +11,7 @@
  * key (each report then costs money, up to DEBUG_BUDGET_USD per start), fixed rules otherwise.
  */
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, readFile } from 'node:fs/promises';
 import http from 'node:http';
@@ -169,6 +170,25 @@ async function askAi({ endpoint, body }) {
   return { sent: JSON.parse(text), ...(await backend.askAi(endpoint, JSON.parse(text))) };
 }
 
+const UPLOADS_KEPT = 8;
+const UPLOAD_MAX = 8 * 1024 * 1024;
+const uploads = new Map();
+
+/**
+ * A picture chosen in "Ask the AI". The AI service takes links, not files, so the picture
+ * stays here, in memory only, and the answer is the link the AI service downloads it from.
+ */
+function keepUpload({ photo }) {
+  const found = /^data:(image\/(?:jpeg|png|webp));base64,(.*)$/s.exec(photo ?? '');
+  if (!found) throw new Error('A photo must be a JPEG, PNG or WebP file.');
+  const bytes = Buffer.from(found[2], 'base64');
+  if (bytes.length > UPLOAD_MAX) throw new Error('A photo may be 8 MB at most.');
+  const id = randomUUID();
+  uploads.set(id, { bytes, type: found[1] });
+  if (uploads.size > UPLOADS_KEPT) uploads.delete(uploads.keys().next().value);
+  return { url: `${CONSOLE_URL}/photo?upload=${id}` };
+}
+
 const reads = {
   '/api/state': state,
   '/api/gaps': findGaps,
@@ -188,7 +208,11 @@ const reads = {
       return { ...route, last: last?.status ?? null };
     });
   },
-  '/api/examples': () => EXAMPLES,
+  '/api/examples': () => ({
+    examples: EXAMPLES,
+    categories: store.shared.ISSUE_CATEGORIES,
+    photoBase: CONSOLE_URL,
+  }),
   '/api/scenarios': () =>
     Object.entries(SCENARIOS).map(([id, { title, about, paid, needsModel }]) => ({
       id,
@@ -220,6 +244,7 @@ const writes = {
   '/api/report': (body) => backend.sendReport(body),
   '/api/move': ({ issueId, action, photos }) => backend.moveIssue(issueId, action, { photos }),
   '/api/ask': askAi,
+  '/api/ask-photo': keepUpload,
   '/api/run': ({ ids }) => {
     const known = ids.filter((id) => id in SCENARIOS);
     runScenarios(known);
@@ -293,9 +318,14 @@ function thumbnail(key, load) {
 /** `size=small` asks for the thumbnail; without it the photo is sent as it is stored. */
 async function sendPhoto(response, query) {
   const sample = query.get('sample');
+  const upload = query.get('upload');
   const path = query.get('path');
   const load = async () => {
     if (sample) return { bytes: await backend.sampleBytes(sample), type: 'image/jpeg' };
+    if (upload) {
+      if (!uploads.has(upload)) throw new Error('not kept');
+      return uploads.get(upload);
+    }
     const photo = await fetch(services.API_URL + store.photoPath(path));
     if (!photo.ok) throw new Error('not stored');
     return {
@@ -308,7 +338,7 @@ async function sendPhoto(response, query) {
       const { bytes, type } = await load();
       return send(response, 200, bytes, type, KEEP_PHOTO);
     }
-    const key = sample ? `sample:${sample}` : `stored:${path}`;
+    const key = sample ? `sample:${sample}` : upload ? `upload:${upload}` : `stored:${path}`;
     const small = await thumbnail(key, async () => (await load()).bytes);
     return send(response, 200, small, 'image/jpeg', KEEP_PHOTO);
   } catch {

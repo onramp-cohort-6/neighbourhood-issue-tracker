@@ -344,3 +344,19 @@ ol.flow {
 .fields pre {
   margin: 0;
 }
+.side {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0 14px;
+}
+.part {
+  margin: 16px 0 4px;
+  font-weight: 600;
+}
+.choices {
+  margin-top: 10px;
+}
+.choices label {
+  margin-top: 3px;
+  color: var(--text);
+}
