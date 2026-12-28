@@ -18,6 +18,12 @@ import { municipalities, shared, tenant } from './store.mjs';
 import { calls, kindOf } from './trace.mjs';
 
 const PIPELINE = 'apps/worker/src/reports/report-pipeline.ts';
+/**
+ * Who a gap waits for is written by hand, from the backend's own plan as read on 2026-12-28.
+ * The evidence of a line is live; its owner is not, so check the plan when in doubt.
+ */
+const BACKEND_PLAN = 'backend/docs/backend-plan.md';
+const DIGEST_PLAN = 'Team: choose an email provider. Then backend (its next step 1)';
 /** The confidence the AI side proposes to review below (measured, not agreed yet). */
 const REVIEW_BELOW = 0.9;
 
@@ -74,9 +80,7 @@ async function endpointLines(backendSource) {
           title,
           'gap',
           'Offered by the AI service; no code in the backend calls it.',
-          {
-            owner: 'Backend',
-          },
+          { owner: path === '/summarize-digest' ? DIGEST_PLAN : 'Backend' },
         );
       }
       if (offered === null)
@@ -96,7 +100,7 @@ function queueLines() {
     .filter((name) => !shared.PROCESSED_QUEUES.includes(name))
     .map((name) =>
       line('Queues', `Jobs in "${name}"`, 'gap', 'The queue has a name but no processor.', {
-        owner: 'Backend',
+        owner: ['digest', 'notifications'].includes(name) ? DIGEST_PLAN : 'Backend',
       }),
     );
 }
@@ -136,7 +140,10 @@ async function embeddingLines() {
           'Vectors are stored',
           'gap',
           `No table has a vector column, so the worker drops them (${sent} received this session) and always sends similarity: null.`,
-          { owner: 'Backend', next: 'Needs the size: 1 024 values.' },
+          {
+            owner: 'AI side first: confirm the vector size. Then backend',
+            where: `${BACKEND_PLAN}: next step 2 and open decision 6`,
+          },
         ),
   ];
 }
@@ -178,8 +185,8 @@ async function dataLines(pipeline) {
         'Decisions',
         'A report the AI missed is analysed again',
         'gap',
-        `No recurring job does it. Issues waiting for a person because the AI failed: ${totals.failed}.`,
-        { owner: 'Backend' },
+        `No recurring job does it: the contract says such an issue waits for a person. Issues waiting because the AI failed: ${totals.failed}.`,
+        { owner: 'Team: is a retry wanted?', where: 'backend/docs/ai-contract.md' },
       ),
     );
   }
@@ -208,7 +215,10 @@ function requestIdLine() {
         title,
         'gap',
         `None of ${asked.length} recorded calls carried X-Request-Id, so the two logs cannot be joined.`,
-        { owner: 'Backend', where: 'apps/worker/src/ai/http-civic-ai.ts' },
+        {
+          owner: 'A proposal: the contract does not ask for it. Then backend',
+          where: 'apps/worker/src/ai/http-civic-ai.ts',
+        },
       );
 }
 
