@@ -1,4 +1,5 @@
 export * from './auth.js';
+export * from './category-keywords.js';
 export * from './civic-ai.js';
 export * from './device.js';
 export * from './errors.js';

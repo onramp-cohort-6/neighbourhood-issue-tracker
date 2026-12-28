@@ -1,5 +1,6 @@
 import { CachingLlm } from './adapters/caching-llm.js';
 import { CircuitBreakerLlm } from './adapters/circuit-breaker-llm.js';
+import { CappedLlm } from './adapters/capped-llm.js';
 import { ConcurrencyLimit } from './adapters/concurrency-limit.js';
 import { DailyBudget } from './adapters/daily-budget.js';
 import {
@@ -44,6 +45,8 @@ try {
 
 /** One spending limit for the day, whatever kind of model the money goes to. */
 const budget = new DailyBudget(env.AI_DAILY_BUDGET_USD);
+/** The most of it that suggestions may spend: the rest is kept for analysing reports. */
+const SUGGESTIONS_SHARE_OF_BUDGET = 0.25;
 
 /**
  * The model, wrapped from the inside out: the provider itself; a circuit breaker that
@@ -132,7 +135,15 @@ const features: Features = {
       : new NoModelResolutionVerifier(),
   }),
   ...(env.FEATURE_SUGGEST_CATEGORY && {
-    suggestions: model ? new ModelCategorySuggester(model) : new KeywordCategorySuggester(),
+    suggestions: model
+      ? new ModelCategorySuggester({
+          ...model,
+          llm: new CappedLlm(
+            model.llm,
+            new DailyBudget(env.AI_DAILY_BUDGET_USD * SUGGESTIONS_SHARE_OF_BUDGET),
+          ),
+        })
+      : new KeywordCategorySuggester(),
   }),
 };
 
