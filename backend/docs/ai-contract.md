@@ -88,7 +88,8 @@ What the backend does with them:
 - `hazards` are stored on the issue and raise its priority; one that can kill (`traffic_hazard`,
   `electrical`, `fire_risk`, `structural`) lifts the issue to at least 90 out of 100.
 - `instructionsInInput: true` marks the issue `needsReview`, with the reason
-  `INSTRUCTIONS_IN_INPUT` in its history.
+  `INSTRUCTIONS_IN_INPUT` in its history. Such a report always becomes an issue of its own,
+  never a +1 on another one, so a person sees it.
 - `detectedLocale` tells which language of the description the resident wrote, so the
   others are marked as machine translations.
 - `meta` and `hazards` are kept in the issue's `classified` history entry.
