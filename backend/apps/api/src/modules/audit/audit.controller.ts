@@ -21,7 +21,7 @@ export class AuditController {
   @ApiDoc({
     summary: 'Who changed what, and when',
     description:
-      'Every change staff made in the municipality, newest first: status changes, assignments, corrected categories, merged and transferred issues, invited and updated staff, new setup links, and changes to field roles. Entries are never edited or removed. An issue that was transferred away keeps its entry here, although the issue itself is gone.',
+      'Every change staff made in the municipality, newest first: status changes, assignments, corrected categories, merged and transferred issues, invited and updated staff, new setup links, changes to field roles, and each staff member’s own sign-ins and password changes. Entries are never edited or removed. An issue that was transferred away keeps its entry here, although the issue itself is gone.',
     whenToUse:
       'On the audit screen. With `targetId`, to show everything staff did to one issue or one staff member; with `actorId`, everything one person did.',
     usedBy: ['staff-dashboard'],
@@ -53,6 +53,7 @@ export class AuditController {
       },
     },
     notes: [
+      '`staff.signed_in`: signed in with email and password. `staff.password_set`: chose a password through a setup link, which also signs them in. `staff.password_changed`: changed it while signed in. Failed sign-ins and sign-outs are not recorded.',
       'What residents and the system did (new reports, supports, automatic classification) is in each issue’s own `history`, not here.',
       'Notes staff typed stay in the issue’s `history`; the log carries codes and IDs only.',
     ],

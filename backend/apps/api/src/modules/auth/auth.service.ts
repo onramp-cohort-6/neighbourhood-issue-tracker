@@ -32,6 +32,7 @@ import {
   newRefreshSecret,
   parseRefreshToken,
 } from './refresh-token.js';
+import { SignInAudit } from './sign-in-audit.service.js';
 
 const invalidCredentials = () =>
   new AppError('INVALID_CREDENTIALS', 'Wrong email or password, or the account is disabled');
@@ -55,6 +56,7 @@ export class AuthService {
     @Inject(AccessTokenService) private readonly tokens: AccessTokenService,
     @Inject(FixedWindowCounter) private readonly counter: FixedWindowCounter,
     @Inject(AccountsRepository) private readonly accounts: AccountsRepository,
+    @Inject(SignInAudit) private readonly audit: SignInAudit,
   ) {}
 
   async signIn({ email, password }: LoginBody): Promise<SignInResponse> {
@@ -84,6 +86,7 @@ export class AuthService {
       needsRehash(found.passwordHash) ? await hashPassword(password) : undefined,
     );
     const pair = await this.startSession(found);
+    await this.audit.record(found, 'staff.signed_in');
     return { ...pair, staff: toProfile(found) };
   }
 
@@ -151,7 +154,9 @@ export class AuthService {
     }
     await this.counter.reset(this.failuresKey(owner.email));
     const active = { ...owner, status: 'active' as const, passwordHash };
-    return { ...(await this.startSession(active)), staff: toProfile(active) };
+    const pair = await this.startSession(active);
+    await this.audit.record(active, 'staff.password_set');
+    return { ...pair, staff: toProfile(active) };
   }
 
   /** Changes the caller's password. Their other sessions end; this one continues. */
@@ -180,6 +185,7 @@ export class AuthService {
     await this.counter.reset(failuresKey);
     await this.accounts.update(owner.id, { passwordHash: await hashPassword(body.newPassword) });
     await this.accounts.revokeSessions(owner.id, staff.sessionId);
+    await this.audit.record(owner, 'staff.password_changed');
   }
 
   async signOut(staff: StaffPrincipal): Promise<void> {

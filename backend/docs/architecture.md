@@ -475,7 +475,11 @@ between municipalities, and managers read it at `GET /v1/staff/audit-log`.
 - **The platform admin is recorded too** when they add a manager or send a setup link; they
   are not staff of the municipality, so the entry has their ID and no name.
 
-Not recorded yet: sign-ins, and a staff member setting their own password.
+- **Sign-ins and passwords.** A staff member signing in, choosing a password through a setup
+  link or changing it is recorded in their municipality's log. Accounts are in the main
+  database, so these entries are written just after, not in one transaction: when the
+  municipality database is down or hangs, the sign-in still works (after 2 seconds at most)
+  and only the entry is lost. Failed sign-ins and sign-outs are not recorded.
 
 ## Logs and metrics
 
