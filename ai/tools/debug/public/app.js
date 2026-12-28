@@ -140,15 +140,17 @@ function drawHeader() {
   );
   const { provider, model, hasKey, budgetUsd } = status.mode;
   const live = provider === 'openrouter';
+  const missing = !hasKey ? 'OPENROUTER_API_KEY' : !model ? 'OPENROUTER_MODEL' : null;
+  const whyNoModel = missing ? `ai/.env has no ${missing}` : 'switched off here';
   $('mode').replaceChildren(
-    h('span', {}, live ? `Real model: ${model}` : 'No model (free)'),
+    h('span', {}, live ? `Real model: ${model}` : `No model (free): ${whyNoModel}`),
     h('span', { class: 'muted' }, `spent $${status.costUsd.toFixed(4)}`),
     h(
       'button',
       {
         class: 'small',
-        disabled: !live && !hasKey,
-        title: hasKey ? '' : 'ai/.env has no OPENROUTER_API_KEY',
+        disabled: !live && Boolean(missing),
+        title: missing ? whyNoModel : '',
         onclick: act(async () => {
           const question = `Use ${model}? Each report then costs about $0.003 to $0.007. The AI service stops at $${budgetUsd} and counts again after a restart.`;
           if (!live && !confirm(question)) return;

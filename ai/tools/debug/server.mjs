@@ -7,7 +7,8 @@
  *
  * Starts the AI service, the API and the worker itself, records what they say to each
  * other, and reads what they stored. Local development only: it listens on this machine
- * alone and shows residents' reports. Costs nothing until a real model is switched on.
+ * alone and shows residents' reports. Uses the real model when ai/.env holds an OpenRouter
+ * key (each report then costs money, up to DEBUG_BUDGET_USD per start), fixed rules otherwise.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -130,8 +131,8 @@ function runScenarios(ids) {
 }
 
 async function setMode({ provider, features }) {
-  if (provider === 'openrouter' && !services.mode.hasKey) {
-    throw new Error('ai/.env has no OPENROUTER_API_KEY');
+  if (provider === 'openrouter' && !(services.mode.hasKey && services.mode.model)) {
+    throw new Error('ai/.env needs OPENROUTER_API_KEY and OPENROUTER_MODEL');
   }
   if (['stub', 'openrouter'].includes(provider)) services.mode.provider = provider;
   for (const name of services.FEATURES) {
@@ -345,5 +346,10 @@ process.on('SIGTERM', close);
 
 server.listen(PORT, '127.0.0.1', () => {
   for (const name of services.SERVICES) services.start(name, CONSOLE_URL);
-  console.log(`Debug console on http://localhost:${PORT} (no model; stop it with Ctrl+C)`);
+  const { provider, model, budgetUsd } = services.mode;
+  const how =
+    provider === 'stub'
+      ? 'ai/.env has no key or names no model, so no model and no cost'
+      : `real model ${model}, at most $${budgetUsd} until the next start`;
+  console.log(`Debug console on http://localhost:${PORT} (${how}; stop it with Ctrl+C)`);
 });

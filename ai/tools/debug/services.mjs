@@ -29,9 +29,13 @@ export const FEATURES = [
   'FEATURE_SUMMARIZE_DIGEST',
 ];
 
-/** How the AI service runs. Always starts without a model, whatever ai/.env says. */
+/**
+ * How the AI service runs: with the real model when ai/.env holds a key and names a model
+ * (Maroun's choice, 2026-12-28), with fixed rules otherwise. AI_PROVIDER in ai/.env is not
+ * read here: the key decides, and the page can switch the model off.
+ */
 export const mode = {
-  provider: 'stub',
+  provider: aiEnv.OPENROUTER_API_KEY && aiEnv.OPENROUTER_MODEL ? 'openrouter' : 'stub',
   model: aiEnv.OPENROUTER_MODEL || null,
   embeddingModel: aiEnv.OPENROUTER_EMBEDDING_MODEL || null,
   hasKey: Boolean(aiEnv.OPENROUTER_API_KEY),
