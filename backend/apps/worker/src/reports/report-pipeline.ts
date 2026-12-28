@@ -144,11 +144,14 @@ export class ReportPipeline {
     const analysis = await this.analyze(row);
     const location = { lat: row.lat, lng: row.lng };
     const valid = analysis.ok && analysis.valid;
+    // A report that tries to give the model orders may have steered its answer. It always
+    // becomes an issue of its own: as a +1 on another issue, nobody would look at it.
+    const suspicious = analysis.ok && analysis.instructionsInInput === true;
 
     // Checked outside the transaction first, so the AI is not asked to route an issue
     // that is about to become an upvote. Checked again under the lock below.
     const likelyDuplicate =
-      valid && analysis.ok
+      valid && analysis.ok && !suspicious
         ? await findDuplicateCandidate(tenantDb, { category: analysis.category, location })
         : null;
     const fieldRoleId =
@@ -167,7 +170,7 @@ export class ReportPipeline {
           municipalityId,
         };
       }
-      if (valid && analysis.ok) {
+      if (valid && analysis.ok && !suspicious) {
         await lockCategory(tx, analysis.category);
         const duplicateOf = await findDuplicateCandidate(tx, {
           category: analysis.category,
@@ -179,6 +182,7 @@ export class ReportPipeline {
         }
       }
 
+      const writtenIn = (analysis.ok && analysis.detectedLocale) || row.locale;
       const fallbackTitle = Object.fromEntries(
         CORE_LOCALES.map((locale) => [locale, UNCLASSIFIED_TITLE[locale](row.refCode)]),
       );
@@ -196,11 +200,12 @@ export class ReportPipeline {
             ? { [row.locale]: row.description }
             : null,
         descriptionMachineTranslated: analysis.ok
-          ? Object.keys(analysis.description ?? {}).filter((locale) => locale !== row.locale)
+          ? Object.keys(analysis.description ?? {}).filter((locale) => locale !== writtenIn)
           : [],
         location,
         fieldRoleId,
-        needsReview: !analysis.ok,
+        needsReview: !analysis.ok || suspicious,
+        hazards: analysis.ok && analysis.valid ? (analysis.hazards ?? []) : [],
         reportedAt: row.createdAt,
         photos: row.photos,
         events:
@@ -219,7 +224,13 @@ export class ReportPipeline {
                   {
                     type: 'classified',
                     actorType: 'system',
-                    data: { category: analysis.category, confidence: analysis.confidence },
+                    data: {
+                      category: analysis.category,
+                      confidence: analysis.confidence,
+                      ...(analysis.hazards?.length ? { hazards: analysis.hazards } : {}),
+                      ...(analysis.meta ? { ai: analysis.meta } : {}),
+                      ...(suspicious ? { reason: 'INSTRUCTIONS_IN_INPUT' } : {}),
+                    },
                   },
                 ]
               : [{ type: 'note', actorType: 'system', data: { reason: 'CLASSIFICATION_FAILED' } }],
