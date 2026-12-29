@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { canOpen, homeViewFor, isStaffView, navigationFor } from "./views";
+
+describe("what each role can open", () => {
+  it("gives residents only the resident pages", () => {
+    expect(homeViewFor("resident")).toBe("overview");
+    expect(canOpen("resident", "mine")).toBe(true);
+    expect(canOpen("resident", "municipal")).toBe(false);
+    expect(canOpen("resident", "account")).toBe(false);
+  });
+
+  it("keeps staff management for managers", () => {
+    expect(canOpen("municipality_manager", "team")).toBe(true);
+    expect(canOpen("municipality_manager", "activity")).toBe(true);
+    for (const role of ["field_officer", "viewer"] as const) {
+      expect(canOpen(role, "municipal")).toBe(true);
+      expect(canOpen(role, "team")).toBe(false);
+      expect(canOpen(role, "activity")).toBe(false);
+      expect(canOpen(role, "account")).toBe(true);
+    }
+  });
+
+  it("lets the platform administrator manage municipalities and inspect one", () => {
+    expect(navigationFor("master_admin").map(item => item.view)).toEqual(["master", "municipalities", "account"]);
+    expect(canOpen("master_admin", "municipal")).toBe(true);
+    expect(canOpen("master_admin", "team")).toBe(false);
+  });
+
+  it("knows which pages use the staff layout", () => {
+    expect(isStaffView("explore")).toBe(false);
+    expect(isStaffView("account")).toBe(true);
+  });
+});
