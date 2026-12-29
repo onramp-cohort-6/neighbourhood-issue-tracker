@@ -57,6 +57,13 @@
       "when": 1798503373599,
       "tag": "0007_issue_follower",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798556522049,
+      "tag": "0008_charming_toxin",
+      "breakpoints": true
     }
   ]
 }

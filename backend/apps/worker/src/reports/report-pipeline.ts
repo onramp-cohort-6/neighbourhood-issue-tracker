@@ -65,7 +65,15 @@ export type PipelineOutcome =
 
 type ReportRow = Pick<
   Report,
-  'id' | 'refCode' | 'municipalityId' | 'description' | 'locale' | 'photos' | 'status' | 'createdAt'
+  | 'id'
+  | 'refCode'
+  | 'municipalityId'
+  | 'description'
+  | 'locale'
+  | 'photos'
+  | 'separate'
+  | 'status'
+  | 'createdAt'
 > & { lat: number; lng: number };
 
 /** The AI's opinion on whether a report is an issue that is already open. */
@@ -187,8 +195,12 @@ export class ReportPipeline {
         ? (sameAs ??
           (await this.byFixedRule(tenantDb, { category: analysis.category, location, judged })))
         : null;
+    // The resident was shown the issues nearby and said this is another one: it is never
+    // merged here. Staff get the nearby issue as a suggestion and can merge the two.
+    const apart = row.separate && !suspicious;
+    const suggested = apart ? (likelyDuplicate ?? maybeSameAs) : maybeSameAs;
     const fieldRoleId =
-      valid && analysis.ok && !likelyDuplicate
+      valid && analysis.ok && (!likelyDuplicate || apart)
         ? await this.matchFieldRole(tenantDb, analysis)
         : null;
 
@@ -203,7 +215,7 @@ export class ReportPipeline {
           municipalityId,
         };
       }
-      if (valid && analysis.ok && !suspicious) {
+      if (valid && analysis.ok && !suspicious && !apart) {
         await lockCategory(tx, analysis.category);
         const duplicate = await this.duplicateUnderLock(tx, {
           category: analysis.category,
@@ -212,7 +224,7 @@ export class ReportPipeline {
           sameAs,
         });
         if (duplicate) {
-          await addReportToIssue(tx, { ...duplicate, reportId: row.id });
+          await addReportToIssue(tx, { ...duplicate, reportId: row.id, photos: row.photos });
           return { result: 'upvoted' as const, issueId: duplicate.issueId, municipalityId };
         }
       }
@@ -239,7 +251,7 @@ export class ReportPipeline {
           : [],
         location,
         fieldRoleId,
-        needsReview: !analysis.ok || suspicious || unsure,
+        needsReview: !analysis.ok || suspicious || unsure || (apart && suggested !== null),
         embedding: analysis.ok && analysis.valid ? analysis.embedding : null,
         hazards: analysis.ok && analysis.valid ? (analysis.hazards ?? []) : [],
         reportedAt: row.createdAt,
@@ -268,14 +280,15 @@ export class ReportPipeline {
                       ...(suspicious ? { reason: 'INSTRUCTIONS_IN_INPUT' } : {}),
                     },
                   },
-                  ...(maybeSameAs
+                  ...(suggested
                     ? [
                         {
                           type: 'note' as const,
                           actorType: 'system' as const,
                           data: {
                             reason: 'POSSIBLE_DUPLICATE',
-                            possibleDuplicateOf: maybeSameAs,
+                            possibleDuplicateOf: suggested,
+                            ...(apart ? { residentSaysDifferent: true } : {}),
                             confidence: judged?.match.confidence,
                           },
                         },
@@ -462,6 +475,7 @@ export class ReportPipeline {
         description: report.description,
         locale: report.locale,
         photos: report.photos,
+        separate: report.separate,
         status: report.status,
         createdAt: report.createdAt,
         ...latLngOf(report.location),

@@ -318,6 +318,9 @@ sequenceDiagram
   still reaches staff.
 - **Duplicates.** PostGIS finds open issues within ~150 m from the last 30 days, then similarity
   decides. A duplicate adds an upvote to the existing ticket instead of creating a new one.
+  Its photos are kept with that ticket (12 report photos at most). A report sent with
+  `separate=true` (the resident saw the issues nearby and said this is another one) is never
+  merged: it becomes its own ticket, flagged for review with the nearby one as a suggestion.
 - **Routing to a field officer.** The AI matches the classified issue against the municipality's
   role descriptions; staff can reassign.
 

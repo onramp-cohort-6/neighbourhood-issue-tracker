@@ -1,0 +1,1 @@
+ALTER TABLE "report" ADD COLUMN "separate" boolean DEFAULT false NOT NULL;
