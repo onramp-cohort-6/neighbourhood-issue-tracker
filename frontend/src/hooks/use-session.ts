@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/i18n/provider";
@@ -22,11 +22,17 @@ export function useWorkspaceSession(workspace: Workspace) {
   const { href } = useI18n();
   const session = useSession();
   const allowed = session && workspaceFor(roleOf(session)) === workspace ? session : null;
+  // The link in the address has done its work once the page was open: signing out must not follow it again.
+  const opened = useRef(false);
 
   useEffect(() => {
-    if (session === undefined || allowed) return;
+    if (session === undefined) return;
+    if (allowed) {
+      opened.current = true;
+      return;
+    }
     // A link to one issue (from an email) opens it for a visitor who has not chosen a municipality yet.
-    const linked = !session && workspace === "resident" ? new URLSearchParams(window.location.search).get("issue") : null;
+    const linked = !opened.current && !session && workspace === "resident" ? new URLSearchParams(window.location.search).get("issue") : null;
     if (linked) {
       void publicApi.GET("/v1/issues/{issueId}", { params: { path: { issueId: linked } } })
         .then(({ data }) => (data ? writeSession({ kind: "resident", municipalityId: data.municipalityId }) : router.replace(href("/login"))))
