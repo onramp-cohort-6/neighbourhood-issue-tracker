@@ -1,11 +1,12 @@
 import ar from "./dictionaries/ar.json";
 import en from "./dictionaries/en.json";
+import fr from "./dictionaries/fr.json";
 import type { Locale } from "./config";
 
-/** English is the source of truth: Arabic must provide exactly the same keys. */
+/** English is the source of truth: the other languages must provide exactly the same keys. */
 export type Dictionary = typeof en;
 
-const dictionaries: Record<Locale, Dictionary> = { en, ar };
+const dictionaries: Record<Locale, Dictionary> = { en, ar, fr };
 
 export function getDictionary(locale: Locale): Dictionary {
   return dictionaries[locale];

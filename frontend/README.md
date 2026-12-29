@@ -1,6 +1,6 @@
 # Baladi: the web app
 
-The web app of the Neighbourhood Issue Tracker, for residents, municipal staff and the platform administrator. Next.js (App Router), React and TypeScript, in English and Arabic. All data comes from the backend API in `../backend`.
+The web app of the Neighbourhood Issue Tracker, for residents, municipal staff and the platform administrator. Next.js (App Router), React and TypeScript, in English, Arabic and French. All data comes from the backend API in `../backend`.
 
 ## Run it
 

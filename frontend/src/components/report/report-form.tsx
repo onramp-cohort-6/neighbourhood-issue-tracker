@@ -124,7 +124,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
               <textarea rows={5} maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} placeholder={t("report.details.morePlaceholder")}/>
             </label>
             <p className="small muted">{t("report.details.hint")}</p>
-            {guessed && <p className="category-guess" role="status"><Icon name="spark" size={16}/>{tr("report.details.guess", { category: <strong>{t(`category.${guessed}`)}</strong> })}</p>}
+            {guessed && <p className="category-guess" role="status"><Icon name="spark" size={16}/><span>{tr("report.details.guess", { category: <strong>{t(`category.${guessed}`)}</strong> })}</span></p>}
           </div>
         )}
         {step === "review" && confirmed && (

@@ -608,7 +608,8 @@
   },
   "language": {
     "en": "English",
-    "ar": "Arabic"
+    "ar": "Arabic",
+    "fr": "French"
   },
   "priority": {
     "score": "Priority score: {score} of 100",
@@ -710,7 +711,8 @@
     "passwordTitle": "Change your password",
     "current": "Current password",
     "save": "Change password",
-    "changed": "Your password was changed."
+    "changed": "Your password was changed.",
+    "passwordHint": "Use at least {count} characters. You stay signed in here."
   },
   "municipalities": {
     "title": "Every municipality, one place.",

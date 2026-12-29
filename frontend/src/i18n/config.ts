@@ -1,14 +1,14 @@
-export const locales = ["en", "ar"] as const;
+export const locales = ["en", "ar", "fr"] as const;
 export type Locale = (typeof locales)[number];
 
 export const defaultLocale: Locale = "en";
 export const localeCookie = "NEXT_LOCALE";
 
-export const localeNames: Record<Locale, string> = { en: "English", ar: "العربية" };
-export const directions: Record<Locale, "ltr" | "rtl"> = { en: "ltr", ar: "rtl" };
+export const localeNames: Record<Locale, string> = { en: "English", ar: "العربية", fr: "Français" };
+export const directions: Record<Locale, "ltr" | "rtl"> = { en: "ltr", ar: "rtl", fr: "ltr" };
 
 /** BCP 47 tags for `Intl`. Arabic keeps Western digits, which is what Lebanese users expect. */
-export const intlLocales: Record<Locale, string> = { en: "en-US", ar: "ar-LB-u-nu-latn" };
+export const intlLocales: Record<Locale, string> = { en: "en-US", ar: "ar-LB-u-nu-latn", fr: "fr-FR" };
 
 export function hasLocale(value: string): value is Locale {
   return (locales as readonly string[]).includes(value);
