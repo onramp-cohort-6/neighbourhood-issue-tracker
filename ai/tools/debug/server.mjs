@@ -40,6 +40,7 @@ if (
   process.exit(1);
 }
 
+const { Refused } = await import('./api-forms.mjs');
 const services = await import('./services.mjs');
 const store = await import('./store.mjs');
 const backend = await import('./backend.mjs');
@@ -136,7 +137,7 @@ async function state() {
 let scenarioRun = null;
 /** One at a time: they share the services, and one of them stops the AI service. */
 function runScenarios(ids) {
-  if (scenarioRun?.running) throw new Error('scenarios are already running');
+  if (scenarioRun?.running) throw new Refused('scenarios are already running');
   scenarioRun = { running: true, results: ids.map((id) => ({ id, state: 'waiting' })) };
   const { results } = scenarioRun;
   void (async () => {
@@ -163,7 +164,7 @@ function runScenarios(ids) {
 
 async function setMode({ provider, features }) {
   if (provider === 'openrouter' && !(services.mode.hasKey && services.mode.model)) {
-    throw new Error('ai/.env needs OPENROUTER_API_KEY and OPENROUTER_MODEL');
+    throw new Refused('ai/.env needs OPENROUTER_API_KEY and OPENROUTER_MODEL');
   }
   if (['stub', 'openrouter'].includes(provider)) services.mode.provider = provider;
   for (const name of services.FEATURES) {
@@ -175,13 +176,13 @@ async function setMode({ provider, features }) {
 
 /** `{photo}` in an example body becomes a link to the newest photo in storage. */
 async function askAi({ endpoint, body }) {
-  if (!(endpoint in EXAMPLES)) throw new Error(`no endpoint ${endpoint}`);
+  if (!(endpoint in EXAMPLES)) throw new Refused(`no endpoint ${endpoint}`);
   let text = JSON.stringify(body);
   if (text.includes('{photo}')) {
     const [report] = await store.main(
       `select photos from report where device_key <> 'seed-device' order by created_at desc limit 1`,
     );
-    if (!report) throw new Error('No stored photo yet: send a report first.');
+    if (!report) throw new Refused('No stored photo yet: send a report first.');
     text = text.replaceAll('{photo}', services.API_URL + store.photoPath(report.photos[0].path));
   }
   return { sent: JSON.parse(text), ...(await backend.askAi(endpoint, JSON.parse(text))) };
@@ -197,9 +198,9 @@ const uploads = new Map();
  */
 function keepUpload({ photo }) {
   const found = /^data:(image\/(?:jpeg|png|webp));base64,(.*)$/s.exec(photo ?? '');
-  if (!found) throw new Error('A photo must be a JPEG, PNG or WebP file.');
+  if (!found) throw new Refused('A photo must be a JPEG, PNG or WebP file.');
   const bytes = Buffer.from(found[2], 'base64');
-  if (bytes.length > UPLOAD_MAX) throw new Error('A photo may be 8 MB at most.');
+  if (bytes.length > UPLOAD_MAX) throw new Refused('A photo may be 8 MB at most.');
   const id = randomUUID();
   uploads.set(id, { bytes, type: found[1] });
   if (uploads.size > UPLOADS_KEPT) uploads.delete(uploads.keys().next().value);
@@ -254,7 +255,7 @@ const reads = {
 
 const writes = {
   '/api/service': async ({ name, action }) => {
-    if (!services.SERVICES.includes(name)) throw new Error(`no service ${name}`);
+    if (!services.SERVICES.includes(name)) throw new Refused(`no service ${name}`);
     if (action !== 'start') await services.stop(name);
     if (action !== 'stop') services.start(name, CONSOLE_URL);
   },
@@ -281,7 +282,7 @@ async function readBody(request) {
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new Error('body too large');
+    if (size > MAX_BODY) throw new Refused('body too large');
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');

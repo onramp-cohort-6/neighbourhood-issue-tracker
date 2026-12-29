@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { Refused } from './api-forms.mjs';
 import { AI_TOKEN, AI_URL, API_URL, BACKEND, MAIL_URL, ROOT, backendEnv } from './services.mjs';
 import { demoMunicipality, main, shared, tenant } from './store.mjs';
 
@@ -25,7 +26,7 @@ export const samples = readFileSync(DATASET, 'utf8')
   }));
 
 export async function sampleBytes(image) {
-  if (!samples.some((sample) => sample.image === image)) throw new Error(`no sample ${image}`);
+  if (!samples.some((sample) => sample.image === image)) throw new Refused(`no sample ${image}`);
   return readFile(join(IMAGES, image));
 }
 export const sampleOf = (label) => samples.find((sample) => sample.label === label)?.image;
