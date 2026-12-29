@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NOTIFIED_STATUSES } from './follow.js';
 import { idSchema } from './ids.js';
 import { QUEUES, type QueueName } from './queues.js';
 
@@ -33,7 +34,13 @@ export const JOB_PAYLOADS = {
     /** Finds stored photos that have no thumbnail yet. */
     z.object({ sweep: z.literal(true) }),
   ]),
-  [QUEUES.notifications]: z.object({ issueId: idSchema('issue'), municipalityId: z.string() }),
+  /** Emails the followers of an issue about one status change; `changeId` is its outbox row. */
+  [QUEUES.notifications]: z.object({
+    municipalityId: z.string().min(1),
+    issueId: idSchema('issue'),
+    status: z.enum(NOTIFIED_STATUSES),
+    changeId: z.number().int().positive(),
+  }),
   [QUEUES.sla]: z.object({}),
   [QUEUES.digest]: z.object({ municipalityId: z.string().optional() }),
   /** Asks the AI whether the photos of a fix show the problem fixed. */
@@ -53,6 +60,11 @@ export const JOB_PAYLOADS = {
     z.object({ sweep: z.literal(true) }),
   ]),
 } as const satisfies Record<QueueName, z.ZodType>;
+
+/** One job per change, however often its outbox row is read. A job ID may hold no colon. */
+export function statusNoticeJobId(municipalityId: string, changeId: number): string {
+  return `notice_${municipalityId}_${changeId}`;
+}
 
 /** Same job ID for the same record: a burst of edits is one translation. */
 export function translationJobId(municipalityId: string, id: string): string {
@@ -107,5 +119,5 @@ export const JOB_SCHEDULES = {
 /** A report still `received` this long after intake is re-enqueued by the sweep. */
 export const REPORT_STUCK_AFTER_SECONDS = 120;
 
-/** Published outbox rows and expired sessions are deleted after this many days. */
-export const RETENTION_DAYS = { outbox: 7, sessions: 7 } as const;
+/** Published outbox rows, expired sessions and followers of closed issues go after this long. */
+export const RETENTION_DAYS = { outbox: 7, sessions: 7, followers: 30 } as const;

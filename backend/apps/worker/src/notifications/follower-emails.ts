@@ -1,0 +1,95 @@
+import type { MailMessage } from '@nit/mail';
+import {
+  PUBLIC_STATUSES,
+  pickLocalized,
+  type CoreLocale,
+  type LocalizedText,
+  type NotifiedStatus,
+} from '@nit/shared';
+
+/**
+ * The emails sent to the followers of an issue, in the follower's language: text the
+ * backend sends itself. An email names the issue by its reference code and title and
+ * nothing else of it: never a staff note. The HTML copy reads right to left for Arabic.
+ */
+export type FollowedIssue = { issueId: string; refCode: string; title: LocalizedText };
+
+/** PUBLIC_ISSUE_URL (with `{issueId}`) and UNSUBSCRIBE_URL (with `{token}`). */
+export type FollowerLinks = Record<'issueUrl' | 'unsubscribeUrl', string>;
+export type FollowerAddress = { email: string; locale: CoreLocale; token: string };
+
+const EN = {
+  hello: 'Hello,',
+  subject: (refCode: string) => `News about report ${refCode}`,
+  intro: 'There is news about a report you follow.',
+  report: (refCode: string, title: string) => `Report ${refCode}: ${title}`,
+  status: {
+    acknowledged: 'The municipality has seen it and will deal with it.',
+    in_progress: 'Work on it has started.',
+    resolved: 'The municipality says the problem is fixed.',
+    rejected: 'The municipality closed it: it is not something it can act on.',
+    duplicate: 'It was merged with another report of the same problem, which stays open.',
+    cant_fix: 'The municipality closed it: it cannot fix this problem.',
+  } satisfies Record<NotifiedStatus, string>,
+  open: 'See the report:',
+  why: 'You get this email because this address follows the report. To stop these emails, open:',
+};
+
+const WORDING: Record<CoreLocale, typeof EN> = {
+  en: EN,
+  ar: {
+    hello: 'مرحباً،',
+    subject: (refCode) => `جديد البلاغ ${refCode}`,
+    intro: 'هناك جديد بخصوص بلاغ تتابعه.',
+    report: (refCode, title) => `البلاغ ${refCode}: ${title}`,
+    status: {
+      acknowledged: 'اطّلعت البلدية على البلاغ وستعالجه.',
+      in_progress: 'بدأ العمل على معالجته.',
+      resolved: 'أفادت البلدية بأنّ المشكلة قد حُلّت.',
+      rejected: 'أغلقت البلدية البلاغ: لا يمكنها اتخاذ إجراء بشأنه.',
+      duplicate: 'دُمج البلاغ مع بلاغ آخر عن المشكلة نفسها، وهو ما زال مفتوحاً.',
+      cant_fix: 'أغلقت البلدية البلاغ: لا يمكنها حلّ هذه المشكلة.',
+    },
+    open: 'لمشاهدة البلاغ:',
+    why: 'تصلك هذه الرسالة لأن هذا العنوان يتابع البلاغ. لإيقاف هذه الرسائل، افتح:',
+  },
+  fr: {
+    hello: 'Bonjour,',
+    subject: (refCode) => `Du nouveau pour le signalement ${refCode}`,
+    intro: 'Il y a du nouveau pour un signalement que vous suivez.',
+    report: (refCode, title) => `Signalement ${refCode} : ${title}`,
+    status: {
+      acknowledged: "La municipalité en a pris connaissance et va s'en occuper.",
+      in_progress: 'Les travaux ont commencé.',
+      resolved: 'La municipalité indique que le problème est résolu.',
+      rejected: "La municipalité l'a clôturé : elle ne peut pas y donner suite.",
+      duplicate: 'Il a été fusionné avec un autre signalement du même problème, qui reste ouvert.',
+      cant_fix: "La municipalité l'a clôturé : elle ne peut pas résoudre ce problème.",
+    },
+    open: 'Voir le signalement :',
+    why: 'Vous recevez ce message parce que cette adresse suit le signalement. Pour ne plus le recevoir, ouvrez :',
+  },
+};
+
+/** "The status of the report you follow changed." */
+export function statusEmail(
+  to: FollowerAddress,
+  issue: FollowedIssue,
+  status: NotifiedStatus,
+  links: FollowerLinks,
+): MailMessage {
+  const words = WORDING[to.locale];
+  // In the reader's language (else another one), on one line: a title adds no lines.
+  const title = (pickLocalized(issue.title, to.locale)?.value ?? '').replace(/\s+/g, ' ').trim();
+  // Only a public issue has a page to link to: a rejected or merged one has none.
+  const hasPage = (PUBLIC_STATUSES as readonly string[]).includes(status);
+  const blocks = [
+    words.hello,
+    words.intro,
+    `${words.report(issue.refCode, title)}\n${words.status[status]}`,
+    ...(hasPage ? [`${words.open}\n${links.issueUrl.replace('{issueId}', issue.issueId)}`] : []),
+    '———',
+    `${words.why}\n${links.unsubscribeUrl.replace('{token}', encodeURIComponent(to.token))}`,
+  ];
+  return { to: to.email, subject: words.subject(issue.refCode), text: blocks.join('\n\n') };
+}

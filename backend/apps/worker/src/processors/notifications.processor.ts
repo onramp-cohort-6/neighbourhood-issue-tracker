@@ -1,0 +1,73 @@
+import { Processor } from '@nestjs/bullmq';
+import { Inject } from '@nestjs/common';
+import {
+  TenantDbProvider,
+  eq,
+  followerToken,
+  followersToNotify,
+  localizedFrom,
+  markNotified,
+  municipalitySchema,
+  removeFollowersOf,
+  type MainDb,
+} from '@nit/db';
+import { Mailer } from '@nit/mail';
+import { QUEUES, endsFollowing, type JobPayload } from '@nit/shared';
+import { ENV, type Env } from '../config/env.js';
+import { MAIN_DB } from '../infra/infra.module.js';
+import { JobProcessor } from '../jobs/job-processor.js';
+import { statusEmail } from '../notifications/follower-emails.js';
+
+const { issue } = municipalitySchema;
+
+/**
+ * Emails the followers of an issue about one status change (a job from the outbox).
+ * Safe to run twice: a follower who was emailed about this change (or a later one) is
+ * skipped, so a retry after a failed send reaches only those still waiting. An address is
+ * never written to the log.
+ */
+@Processor(QUEUES.notifications)
+export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notifications> {
+  constructor(
+    @Inject(MAIN_DB) private readonly mainDb: MainDb,
+    @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
+    @Inject(Mailer) private readonly mailer: Mailer,
+    @Inject(ENV)
+    private readonly env: Pick<Env, 'PUBLIC_ISSUE_URL' | 'UNSUBSCRIBE_URL' | 'MEDIA_URL_SECRET'>,
+  ) {
+    super(QUEUES.notifications);
+  }
+
+  /** `removed`: followers deleted because the issue is closed for good. */
+  async handle(
+    notice: JobPayload<typeof QUEUES.notifications>,
+  ): Promise<{ sent: number; removed: number }> {
+    const followers = await followersToNotify(this.mainDb, notice.issueId, notice.changeId);
+    if (followers.length === 0) return { sent: 0, removed: 0 };
+    const db = await this.tenants.forMunicipality(notice.municipalityId);
+    const [row] = await db.select().from(issue).where(eq(issue.id, notice.issueId)).limit(1);
+    // The issue left this municipality (a transfer): its next change comes from the other.
+    if (!row) return { sent: 0, removed: 0 };
+    const followed = { issueId: row.id, refCode: row.refCode, title: localizedFrom(row, 'title') };
+    const links = { issueUrl: this.env.PUBLIC_ISSUE_URL, unsubscribeUrl: this.env.UNSUBSCRIBE_URL };
+
+    let failed = 0;
+    for (const follower of followers) {
+      const token = followerToken(this.env.MEDIA_URL_SECRET, follower.id);
+      const to = { email: follower.email, locale: follower.locale, token };
+      try {
+        await this.mailer.send(statusEmail(to, followed, notice.status, links));
+        await markNotified(this.mainDb, follower.id, token, notice.changeId);
+      } catch (error) {
+        failed += 1;
+        this.logger.warn(`Follower ${follower.id} not emailed: ${String(error)}`);
+      }
+    }
+    // The job is tried again for those who got nothing; nobody is deleted before that.
+    if (failed > 0) throw new Error(`${failed} of ${followers.length} emails not sent`);
+    const removed = endsFollowing(notice.status)
+      ? await removeFollowersOf(this.mainDb, notice.issueId)
+      : 0;
+    return { sent: followers.length, removed };
+  }
+}

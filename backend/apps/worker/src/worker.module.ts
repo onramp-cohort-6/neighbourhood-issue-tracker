@@ -1,5 +1,6 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
+import { Mailer, createMailer } from '@nit/mail';
 import { DEFAULT_JOB_OPTIONS, QUEUES, redisConnection } from '@nit/shared';
 import { AiModule } from './ai/ai.module.js';
 import { ENV, type Env } from './config/env.js';
@@ -11,6 +12,7 @@ import { PhotoProcessingService } from './media/photo-processing.service.js';
 import { CleanupProcessor } from './processors/cleanup.processor.js';
 import { IndexSyncProcessor } from './processors/index-sync.processor.js';
 import { MediaProcessor } from './processors/media.processor.js';
+import { NotificationsProcessor } from './processors/notifications.processor.js';
 import { PriorityProcessor } from './processors/priority.processor.js';
 import { ResolutionCheckProcessor } from './processors/resolution-check.processor.js';
 import { ResolutionCheckService } from './resolution/resolution-check.service.js';
@@ -44,6 +46,7 @@ import { TranslationService } from './translation/translation.service.js';
       { name: QUEUES.sla },
       { name: QUEUES.verification },
       { name: QUEUES.media },
+      { name: QUEUES.notifications },
     ),
   ],
   providers: [
@@ -62,6 +65,9 @@ import { TranslationService } from './translation/translation.service.js';
     ResolutionCheckService,
     SchedulesService,
     MunicipalitiesRepository,
+    // SMTP when SMTP_HOST is set, otherwise the log (packages/mail).
+    { provide: Mailer, inject: [ENV], useFactory: (env: Env): Mailer => createMailer(env) },
+    NotificationsProcessor,
   ],
 })
 export class WorkerModule {}

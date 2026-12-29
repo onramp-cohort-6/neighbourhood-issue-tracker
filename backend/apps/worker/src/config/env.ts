@@ -1,4 +1,8 @@
+import { checkMailEnv, mailEnvShape } from '@nit/mail';
 import { z } from 'zod';
+
+/** A link template: it must hold its placeholder. */
+const link = (part: string, fallback: string) => z.string().includes(part).default(fallback);
 
 const envSchema = z
   .object({
@@ -26,8 +30,12 @@ const envSchema = z
       (v) => (v === '' ? undefined : v),
       z.coerce.number().min(0).max(1).default(0.5),
     ),
-    /** Same secret as the API's: the worker signs photo links for the AI service. */
-    MEDIA_URL_SECRET: z.string().min(32).optional(),
+    /** Same secret as the API's: signs photo links for the AI and makes unsubscribe tokens. */
+    MEDIA_URL_SECRET: z.string().min(32),
+    /** Links in emails to followers: the page of one issue, and the page that ends a follow. */
+    PUBLIC_ISSUE_URL: link('{issueId}', 'http://localhost:3001/resident?issue={issueId}'),
+    UNSUBSCRIBE_URL: link('{token}', 'http://localhost:3001/unsubscribe?token={token}'),
+    ...mailEnvShape,
     /** The photo bucket, same settings as the API's: the worker removes orphaned photos. */
     S3_ENDPOINT: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
     S3_REGION: z.string().min(1).default('us-east-1'),
@@ -35,9 +43,10 @@ const envSchema = z
     S3_SECRET_ACCESS_KEY: z.string().min(1),
     S3_BUCKET: z.string().min(1),
   })
-  .refine((env) => !env.CIVIC_AI_URL || (env.CIVIC_AI_TOKEN && env.MEDIA_URL_SECRET), {
-    message: 'CIVIC_AI_URL needs CIVIC_AI_TOKEN and MEDIA_URL_SECRET',
-  });
+  .refine((env) => !env.CIVIC_AI_URL || env.CIVIC_AI_TOKEN, {
+    message: 'CIVIC_AI_URL needs CIVIC_AI_TOKEN',
+  })
+  .superRefine(checkMailEnv);
 
 export type Env = z.infer<typeof envSchema>;
 

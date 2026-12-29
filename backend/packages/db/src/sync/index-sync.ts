@@ -1,6 +1,11 @@
 import { and, asc, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { MainDb, MunicipalityDb } from '../client.js';
-import { ISSUE_CHANGED_TOPIC, type IssueSnapshot } from '../issues/issue-writes.js';
+import {
+  ISSUE_CHANGED_TOPIC,
+  STATUS_NOTICE_TOPIC,
+  type IssueSnapshot,
+  type StatusNotice,
+} from '../issues/issue-writes.js';
 import { geoPoint } from '../keyset.js';
 import { issueIndex } from '../main/schema.js';
 import { issue, outbox } from '../municipality/schema.js';
@@ -28,6 +33,11 @@ export interface SyncOptions {
   batchSize?: number;
   /** Stop after this many batches, so one busy municipality cannot hog a worker. */
   maxBatches?: number;
+  /**
+   * Given the status changes followers are emailed about, before their rows are marked
+   * published: if it throws, they stay pending. So a change may come twice, never not at all.
+   */
+  onStatusNotices?: (notices: readonly (StatusNotice & { changeId: number })[]) => Promise<void>;
 }
 
 export interface SyncResult {
@@ -77,6 +87,12 @@ export async function syncIssueIndex(options: SyncOptions): Promise<SyncResult> 
           row.topic !== ISSUE_CHANGED_TOPIC ||
           !refused.includes((row.payload as unknown as IssueSnapshot).id),
       );
+      const notices = done.flatMap((row) =>
+        row.topic === STATUS_NOTICE_TOPIC
+          ? [{ ...(row.payload as unknown as StatusNotice), changeId: row.id }]
+          : [],
+      );
+      if (notices.length > 0) await options.onStatusNotices?.(notices);
       if (done.length > 0) {
         await tx
           .update(outbox)

@@ -2,7 +2,7 @@ import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import { TenantDbProvider, syncIssueIndex, type MainDb, type SyncResult } from '@nit/db';
 import { withRequestId } from '@nit/logging';
-import { QUEUES, indexSyncDeduplication, type JobPayload } from '@nit/shared';
+import { QUEUES, indexSyncDeduplication, statusNoticeJobId, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
@@ -24,6 +24,7 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(MunicipalitiesRepository) private readonly municipalities: MunicipalitiesRepository,
     @InjectQueue(QUEUES.indexSync) private readonly queue: Queue,
+    @InjectQueue(QUEUES.notifications) private readonly notifications: Queue,
   ) {
     super(QUEUES.indexSync);
   }
@@ -47,6 +48,17 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
       mainDb: this.mainDb,
       tenantDb: await this.tenants.forMunicipality(payload.municipalityId),
       municipalityId: payload.municipalityId,
+      // Queued before the outbox rows are marked published; the job ID makes a change
+      // that is read twice one job.
+      onStatusNotices: async (notices) => {
+        await this.notifications.addBulk(
+          notices.map((notice) => ({
+            name: QUEUES.notifications,
+            data: withRequestId({ municipalityId: payload.municipalityId, ...notice }),
+            opts: { jobId: statusNoticeJobId(payload.municipalityId, notice.changeId) },
+          })),
+        );
+      },
     });
     if (result.more) {
       // Busy municipality: give other queued work a turn, then continue.

@@ -132,6 +132,9 @@ importers:
       '@nit/logging':
         specifier: workspace:*
         version: link:../../packages/logging
+      '@nit/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@nit/shared':
         specifier: workspace:*
         version: link:../../packages/shared

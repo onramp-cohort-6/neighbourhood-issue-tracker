@@ -4,7 +4,7 @@ import { Mailer, type MailMessage } from './mailer.js';
 /**
  * Used when no SMTP server is set: writes each email to the log instead of sending it.
  * Outside production the body is logged too, so a developer can open a setup link; in
- * production only the recipient and subject are, because bodies carry secrets.
+ * production only the subject is: bodies carry secrets, and an address is personal data.
  */
 export class LogMailer extends Mailer {
   private readonly logger = new Logger('Mail');
@@ -14,7 +14,7 @@ export class LogMailer extends Mailer {
   }
 
   async send(message: MailMessage): Promise<void> {
-    this.logger.log(`To ${message.to}: ${message.subject}`);
+    this.logger.log(this.includeBody ? `To ${message.to}: ${message.subject}` : message.subject);
     if (this.includeBody) this.logger.log(message.text);
   }
 }

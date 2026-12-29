@@ -1,6 +1,7 @@
 import { Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import { and, deletePublishedOutbox, isNotNull, lt, mainSchema, or, type MainDb } from '@nit/db';
+import { deleteStaleFollowers } from '@nit/db';
 import { QUEUES, RETENTION_DAYS, daysFromNow } from '@nit/shared';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
@@ -11,7 +12,7 @@ const { authSession } = mainSchema;
 
 const daysAgo = (days: number) => daysFromNow(-days);
 
-/** Daily: deletes published outbox rows, dead sign-in sessions and orphaned photos. */
+/** Daily: deletes published outbox rows, dead sessions, orphaned photos, old followers. */
 @Processor(QUEUES.cleanup)
 export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
   constructor(
@@ -26,6 +27,7 @@ export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
     outboxRows: number;
     sessions: number;
     photos: number;
+    followers: number;
     failedMunicipalities: string[];
   }> {
     const outbox = await this.municipalities.forEachActive((db) =>
@@ -47,6 +49,7 @@ export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
       outboxRows,
       sessions: sessions.rowCount ?? 0,
       photos,
+      followers: await deleteStaleFollowers(this.mainDb, daysAgo(RETENTION_DAYS.followers)),
       failedMunicipalities: outbox.failed,
     };
   }
