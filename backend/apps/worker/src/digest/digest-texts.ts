@@ -10,8 +10,9 @@ type Words = (figures: DigestFigures) => string[];
 
 const SUMMARY: Record<'ar' | 'en' | 'fr', Words> = {
   en: ({ totals, urgentOpen, oldestOpen }) => [
-    `${totals.reported} new issues were reported and ${totals.resolved} were resolved.`,
-    `${totals.open} are still open, ${urgentOpen} of them urgent.`,
+    // Counts after a colon read right for 0, 1 and many.
+    `New issues reported: ${totals.reported}. Resolved: ${totals.resolved}.`,
+    `Still open: ${totals.open}, of which urgent: ${urgentOpen}.`,
     oldestOpen
       ? `The oldest, ${oldestOpen.refCode}, has been open for ${oldestOpen.daysOpen} days.`
       : '',

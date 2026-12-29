@@ -1,29 +1,29 @@
 # Connecting the frontend
 
-Which endpoint each screen of `frontend/` needs, where the prototype and the API differ, and how
-to get a typed client. Swagger (<http://localhost:3000/v1/docs>) stays the contract: it has every
+Which endpoint each screen of `frontend/` uses, where the first prototype and the API differed,
+and how to get a typed client. The frontend is connected and follows the API; its own README says
+how it works. Swagger (<http://localhost:3000/v1/docs>) stays the contract: it has every
 field, rule and error.
 
 ## Run both together
 
 1. Start the backend: [getting-started.md](getting-started.md). It uses port 3000.
-2. Start the frontend on another port, because Next.js also defaults to 3000:
+2. Start the frontend, which uses port 3001:
 
    ```bash
-   npm run dev -- -p 3001
+   npm run dev
    ```
 
 The backend already accepts browser calls from ports 3001 and 5173 (`CORS_ORIGINS` in `.env`).
 
 ## A typed client
 
-Generate the types from the running API. Run it again whenever the API changes: a field that
+Generate the types from the running API with `npm run api:types`. Run it again whenever the API
+changes: a field that
 moved is then a type error, not a surprise in the browser.
 
 ```bash
-npm install openapi-fetch
-npm install --save-dev openapi-typescript
-npx openapi-typescript http://localhost:3000/v1/docs-json -o src/lib/api/schema.d.ts
+npm run api:types
 ```
 
 ```ts
@@ -114,7 +114,8 @@ the API and not from the dictionaries.
 
 ## To decide together
 
-The prototype and the API disagree here. Nothing is changed until the team chooses.
+The prototype and the API disagreed here. The frontend now does what the API does; these stay open
+until the team chooses.
 
 | Question                              | Prototype                          | API today                                                                          |
 | ------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------- |

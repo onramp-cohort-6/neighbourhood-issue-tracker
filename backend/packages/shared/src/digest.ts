@@ -126,7 +126,14 @@ export function digestFigures(
     previous: before.reported + before.resolved > 0 ? before : null,
     medianHoursToResolve: median === null ? null : Math.max(0, Math.round(median * 10) / 10),
     byCategory,
-    overdueIssues: overdue.slice(0, 20).map(({ status, reportedAt, resolvedAt, ...rest }) => rest),
+    // Named one by one: a caller may pass whole rows, and nothing else belongs in a digest.
+    overdueIssues: overdue.slice(0, 20).map(({ refCode, category, severity, title, daysOpen }) => ({
+      refCode,
+      category,
+      severity,
+      title,
+      daysOpen,
+    })),
     // No area names are stored yet.
     hotspots: [],
     urgentOpen: open.filter((issue) => issue.severity === 'high' || issue.severity === 'critical')

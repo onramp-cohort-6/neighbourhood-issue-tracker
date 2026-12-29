@@ -61,7 +61,7 @@ const envSchema = z
     STAFF_SETUP_URL: z
       .string()
       .refine((value) => value.includes('{token}'), 'must contain {token}')
-      .default('http://localhost:5173/setup-password?token={token}'),
+      .default('http://localhost:3001/setup-password?token={token}'),
     /** Serves the API docs (Swagger) at `/v1/docs`. `false` hides them: the routes answer 404. */
     API_DOCS_ENABLED: z
       .preprocess(

@@ -57,7 +57,7 @@ export class DigestsController {
                 daysOpen: 21,
               },
             },
-            summary: { en: '12 new issues were reported and 9 were resolved.' },
+            summary: { en: 'New issues reported: 4. Resolved: 1.' },
             createdAt: '2026-12-28T06:00:02.000Z',
           },
         ],
