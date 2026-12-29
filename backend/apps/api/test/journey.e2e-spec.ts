@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // The worker's own pipeline, run in-process: this test plays the worker's part.
 import { FakeCivicAI } from '../../worker/src/ai/fake-civic-ai.js';
 import { ReportPipeline } from '../../worker/src/reports/report-pipeline.js';
+import { ENV, type Env } from '../src/config/env.js';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
 import { SEEDED, removePhotos, signIn, startApp } from './support/app.js';
 
@@ -47,6 +48,7 @@ describe('A report from resident to resolution (e2e)', () => {
     db = await tenants.forMunicipality(MUNICIPALITY);
     pipeline = new ReportPipeline(mainDb, tenants, new FakeCivicAI(), {
       AI_REVIEW_BELOW_CONFIDENCE: 0.5,
+      MEDIA_URL_SECRET: app.get<Env>(ENV).MEDIA_URL_SECRET,
     });
   });
 

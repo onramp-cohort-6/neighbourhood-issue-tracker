@@ -1,0 +1,1 @@
+ALTER TABLE "report" ADD COLUMN "follow_email" text;

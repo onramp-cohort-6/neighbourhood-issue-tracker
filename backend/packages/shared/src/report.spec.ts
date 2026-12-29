@@ -16,4 +16,19 @@ describe('submitReportFieldsSchema', () => {
   it('refuses any other value', () => {
     expect(submitReportFieldsSchema.safeParse({ ...place, separate: 'yes' }).success).toBe(false);
   });
+
+  it('takes an address to follow the issue with, cleaned up, and reads an empty field as none', () => {
+    const parsed = submitReportFieldsSchema.parse({ ...place, followEmail: '  Lina@Example.ORG ' });
+    expect(parsed.followEmail).toBe('lina@example.org');
+    expect(
+      submitReportFieldsSchema.parse({ ...place, followEmail: '' }).followEmail,
+    ).toBeUndefined();
+    expect(submitReportFieldsSchema.parse(place).followEmail).toBeUndefined();
+  });
+
+  it('refuses a follow address that is not an email', () => {
+    expect(submitReportFieldsSchema.safeParse({ ...place, followEmail: 'lina' }).success).toBe(
+      false,
+    );
+  });
 });

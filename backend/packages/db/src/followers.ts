@@ -65,6 +65,26 @@ export async function markNotified(db: MainDb, id: string, token: string, change
   await db.update(issueFollower).set(done).where(eq(issueFollower.id, id));
 }
 
+/**
+ * Followers of an issue merged into another keep following: they move to the issue that
+ * stays open, unless their address already follows it. Returns how many moved.
+ */
+export async function moveFollowers(db: MainDb, fromIssueId: string, toIssueId: string) {
+  return db.transaction(async (tx) => {
+    const moved = await tx
+      .update(issueFollower)
+      .set({ issueId: toIssueId })
+      .where(
+        and(
+          eq(issueFollower.issueId, fromIssueId),
+          sql`not exists (select 1 from issue_follower kept where kept.issue_id = ${toIssueId} and kept.email = issue_follower.email)`,
+        ),
+      );
+    await tx.delete(issueFollower).where(eq(issueFollower.issueId, fromIssueId));
+    return moved.rowCount ?? 0;
+  });
+}
+
 export async function removeFollowersOf(db: MainDb, issueId: string): Promise<number> {
   const result = await db.delete(issueFollower).where(eq(issueFollower.issueId, issueId));
   return result.rowCount ?? 0;

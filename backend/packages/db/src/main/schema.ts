@@ -213,6 +213,8 @@ export const report = pgTable(
     photos: jsonb('photos').$type<StoredPhoto[]>().notNull(),
     /** The resident saw the open issues nearby and said this is a different one. */
     separate: boolean('separate').notNull().default(false),
+    /** Asked to follow the resulting issue. Personal data: cleared once the report is processed. */
+    followEmail: text('follow_email'),
     status: text('status').$type<ReportStatus>().notNull().default('received'),
     /** The issue it became, or was added to. Set once routed. */
     issueId: text('issue_id'),
