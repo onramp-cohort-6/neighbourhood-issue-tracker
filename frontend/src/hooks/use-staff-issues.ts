@@ -1,0 +1,94 @@
+"use client";
+
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { staffApi } from "@/lib/api/client";
+import { hasCode, unwrap } from "@/lib/api/errors";
+import type { Severity, StaffIssueDetail } from "@/lib/api/types";
+import { stageStatuses, type Stage } from "@/lib/issues";
+
+export type BoardFilters = { fieldRoleId?: string; severity?: Severity; search?: string };
+
+const firstPage: string | undefined = undefined;
+const detailKey = (issueId: string) => ["staff", "issue", issueId];
+
+/** One column of the board, most urgent first. */
+export function useBoardColumn(stage: Stage | "closed", filters: BoardFilters, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ["staff", "issues", stage, filters],
+    queryFn: ({ pageParam }) => unwrap(staffApi.GET("/v1/staff/issues", {
+      params: {
+        query: {
+          status: stageStatuses[stage],
+          fieldRoleId: filters.fieldRoleId,
+          severity: filters.severity && [filters.severity],
+          search: filters.search || undefined,
+          sort: stage === "reported" || stage === "inProgress" ? "priority" : "newest",
+          limit: 30,
+          cursor: pageParam,
+        },
+      },
+    })),
+    initialPageParam: firstPage,
+    getNextPageParam: page => page.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+    // Reports keep coming in and colleagues move cards while the board is open.
+    refetchInterval: 60_000,
+    enabled,
+  });
+}
+
+export function useDashboardSummary() {
+  return useQuery({ queryKey: ["staff", "summary"], queryFn: () => unwrap(staffApi.GET("/v1/staff/dashboard/summary")) });
+}
+
+export function useFieldRoles() {
+  return useQuery({ queryKey: ["staff", "field-roles"], queryFn: () => unwrap(staffApi.GET("/v1/staff/field-roles")), staleTime: 5 * 60_000 });
+}
+
+/** Only managers may list the staff. */
+export function useMembers() {
+  return useQuery({ queryKey: ["staff", "members"], queryFn: () => unwrap(staffApi.GET("/v1/staff/members")), staleTime: 60_000 });
+}
+
+export function useStaffIssue(issueId: string) {
+  return useQuery({ queryKey: detailKey(issueId), queryFn: () => unwrap(staffApi.GET("/v1/staff/issues/{issueId}", { params: { path: { issueId } } })) });
+}
+
+/** Refreshes the board and, after someone else's change, the issue itself. */
+function useRefresh() {
+  const queryClient = useQueryClient();
+  return (issueId?: string) => {
+    void queryClient.invalidateQueries({ queryKey: ["staff", "issues"] });
+    void queryClient.invalidateQueries({ queryKey: ["staff", "summary"] });
+    if (issueId) void queryClient.invalidateQueries({ queryKey: detailKey(issueId) });
+  };
+}
+
+/**
+ * A change to an issue. `call` sends the `version` it was shown with; if the issue changed since,
+ * the API refuses and the new state is loaded, so the person decides again with the facts.
+ */
+export function useIssueChange<Input>(issueId: string, call: (input: Input) => Promise<StaffIssueDetail>, onDone?: () => void) {
+  const queryClient = useQueryClient();
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: call,
+    onSuccess: issue => {
+      queryClient.setQueryData(detailKey(issueId), issue);
+      refresh();
+      onDone?.();
+    },
+    onError: error => { if (hasCode(error, "VERSION_CONFLICT") || hasCode(error, "INVALID_TRANSITION")) refresh(issueId); },
+  });
+}
+
+/** After a transfer the issue is no longer this municipality's to open. */
+export function useIssueTransfer(issueId: string, version: number, onDone: () => void) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ toMunicipalityId, note }: { toMunicipalityId: string; note?: string }) =>
+      unwrap(staffApi.POST("/v1/staff/issues/{issueId}/transfer", { params: { path: { issueId } }, body: { toMunicipalityId, version, note } })),
+    onSuccess: () => { onDone(); refresh(); },
+    onError: error => { if (hasCode(error, "VERSION_CONFLICT")) refresh(issueId); },
+  });
+}

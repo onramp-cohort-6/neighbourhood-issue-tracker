@@ -1,4 +1,4 @@
-export type PhotoErrorCode = "type" | "size" | "read" | "preview" | "decode";
+export type PhotoErrorCode = "type" | "size" | "read";
 
 export class PhotoError extends Error {
   constructor(public code: PhotoErrorCode) {
@@ -6,40 +6,27 @@ export class PhotoError extends Error {
   }
 }
 
-const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+export const photoTypes = "image/jpeg,image/png,image/webp";
+/** The API takes 1 to 3 photos, up to 8 MB each. */
+export const maxPhotos = 3;
 const maxBytes = 8 * 1024 * 1024;
-const maxDimension = 1000;
+const maxDimension = 2000;
 
-function readAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new PhotoError("read"));
-    reader.readAsDataURL(file);
-  });
-}
-
-function resize(source: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => {
-      const ratio = Math.min(1, maxDimension / Math.max(image.width, image.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width * ratio;
-      canvas.height = image.height * ratio;
-      const context = canvas.getContext("2d");
-      if (!context) return reject(new PhotoError("preview"));
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL("image/jpeg", 0.75));
-    };
-    image.onerror = () => reject(new PhotoError("decode"));
-    image.src = source;
-  });
-}
-
-/** Validates an uploaded photo and returns a resized JPEG data URL. Throws `PhotoError`. */
-export async function readPhoto(file: File): Promise<string> {
-  if (!allowedTypes.includes(file.type)) throw new PhotoError("type");
+/**
+ * Checks a photo and redraws it as a smaller JPEG. Redrawing also drops the hidden data phones
+ * add, such as where the photo was taken. Throws `PhotoError`.
+ */
+export async function preparePhoto(file: File): Promise<Blob> {
+  if (!photoTypes.split(",").includes(file.type)) throw new PhotoError("type");
   if (file.size > maxBytes) throw new PhotoError("size");
-  return resize(await readAsDataUrl(file));
+  const bitmap = await createImageBitmap(file).catch(() => { throw new PhotoError("read"); });
+  const ratio = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * ratio);
+  canvas.height = Math.round(bitmap.height * ratio);
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  if (!blob) throw new PhotoError("read");
+  return blob;
 }

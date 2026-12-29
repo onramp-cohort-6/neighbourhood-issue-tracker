@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import "@fontsource-variable/noto-sans-arabic/index.css";
 import "../globals.css";
+import { Providers } from "@/components/providers";
 import { directions, hasLocale, locales } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
 import { I18nProvider } from "@/i18n/provider";
@@ -23,7 +24,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   return (
     <html lang={lang} dir={directions[lang]}>
       <body>
-        <I18nProvider locale={lang} dictionary={getDictionary(lang)}>{children}</I18nProvider>
+        <I18nProvider locale={lang} dictionary={getDictionary(lang)}>
+          <Providers>{children}</Providers>
+        </I18nProvider>
       </body>
     </html>
   );
