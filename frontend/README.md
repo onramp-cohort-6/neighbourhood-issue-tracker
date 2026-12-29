@@ -22,6 +22,7 @@ Residents need no account. Staff accounts for local work come from the backend's
 
 ```sh
 npm run lint
+npm test           # unit tests (Vitest)
 npm run build      # also checks the types
 npm run typecheck  # needs one build or `npm run dev` first, for the route types
 ```
@@ -31,10 +32,10 @@ npm run typecheck  # needs one build or `npm run dev` first, for the route types
 | Role | Page | Can do |
 | --- | --- | --- |
 | Resident | `/resident` | Browse issues and the map, support an issue, send a report, follow their own reports |
-| Municipality manager | `/municipal` | Board, status, category and priority, team, merging duplicates, transfer |
+| Municipality manager | `/municipal` | Board, status, category and priority, team, merging duplicates, transfer; staff and teams; the activity log |
 | Field officer | `/municipal` | The issues of their team: status, category and priority, resolving with photos |
 | Viewer | `/municipal` | Read only |
-| Master administrator | `/master-admin` | Compare the municipalities, open the public issues of one of them |
+| Master administrator | `/master-admin` | Compare the municipalities, open the public issues of one of them; add a municipality, draw its area, name its manager |
 | Invited staff | `/setup-password?token=` | Choose a password from an invitation or reset link |
 
 The API enforces these rules. Hiding a button here is only for convenience.
@@ -60,7 +61,5 @@ The API enforces these rules. Hiding a button here is only for convenience.
 
 ## Not built yet
 
-- Pages for staff accounts, teams, the audit log and adding a municipality. The API supports them.
-- Changing your own password while signed in.
-- Automated tests.
+- Tests of the pages themselves: the automated tests cover the logic (errors, session, access rules, texts), not the screens.
 - Weekly emails to residents: the API has none.

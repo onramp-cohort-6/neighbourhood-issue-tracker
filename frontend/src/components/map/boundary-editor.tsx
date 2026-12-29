@@ -4,26 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import type * as LeafletTypes from "leaflet";
 import { useT } from "@/i18n/provider";
 import type { Boundary } from "@/lib/api/types";
+import { parseBoundary, toBoundary } from "@/lib/boundary";
 import { defaultCenter, type LatLng } from "@/lib/geo";
 import { useLeafletMap } from "./use-leaflet-map";
-
-/** GeoJSON wants longitude first and a ring that ends where it starts. */
-export function toBoundary(points: LatLng[]): Boundary | undefined {
-  if (points.length < 3) return undefined;
-  const ring = points.map(({ lat, lng }) => [lng, lat]);
-  return { type: "Polygon", coordinates: [[...ring, ring[0]]] };
-}
-
-/** Reads a pasted GeoJSON polygon, alone or inside a Feature or a FeatureCollection. */
-export function parseBoundary(text: string): Boundary | undefined {
-  try {
-    let value = JSON.parse(text);
-    if (value?.type === "FeatureCollection") value = value.features?.[0];
-    if (value?.type === "Feature") value = value.geometry;
-    if ((value?.type === "Polygon" || value?.type === "MultiPolygon") && Array.isArray(value.coordinates)) return { type: value.type, coordinates: value.coordinates };
-  } catch { /* Not JSON. */ }
-  return undefined;
-}
 
 type Props = { onChange: (boundary?: Boundary) => void };
 
