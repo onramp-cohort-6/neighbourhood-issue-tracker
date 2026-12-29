@@ -1,3 +1,7 @@
+import {
+  verifyResolutionRequestSchema as backendRequestSchema,
+  verifyResolutionResponseSchema as backendResponseSchema,
+} from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import {
@@ -278,5 +282,34 @@ describe('the resolution check without a model', () => {
     const ask = appWith({ resolutions: new NoModelResolutionVerifier() });
     expect(await verdictOf(await ask(fixed))).toEqual({ verdict: 'cannot_tell', confidence: 0 });
     expect((await ask({ ...fixed, afterPhotoUrls: [] })).statusCode).toBe(400);
+  });
+});
+
+describe('the resolution check and the largest request the backend may send', () => {
+  // As long as the backend's own schema allows: a title of 2 000 characters a language.
+  const long = 'Deep pothole by the bakery. '.repeat(80).slice(0, 2000);
+  const largest: VerifyResolutionRequest = {
+    ...fixed,
+    title: { en: long, ar: long, fr: long },
+    afterPhotoUrls: [media('after-1'), media('after-2'), media('after-3')],
+  };
+
+  it('is a request the backend would send', () => {
+    expect(backendRequestSchema.safeParse(largest).success).toBe(true);
+  });
+
+  it('is answered without a model, with a verdict the backend accepts', async () => {
+    const answer = await appWith({ resolutions: new NoModelResolutionVerifier() })(largest);
+
+    expect(answer.statusCode).toBe(200);
+    expect(backendResponseSchema.parse(answer.json()).verdict).toBe('cannot_tell');
+  });
+
+  it('is put to the model with the title cut short', async () => {
+    const llm = new FakeLlm([says('resolved')]);
+    const { ask } = modelApp(llm);
+
+    expect((await ask(largest)).statusCode).toBe(200);
+    expect(llm.requests[0]!.userText.length).toBeLessThan(500);
   });
 });

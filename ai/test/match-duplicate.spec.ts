@@ -1,3 +1,7 @@
+import {
+  matchDuplicateRequestSchema as backendRequestSchema,
+  matchDuplicateResponseSchema as backendResponseSchema,
+} from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import { ModelDuplicateMatcher } from '../src/adapters/model-duplicate-matcher.js';
@@ -470,5 +474,37 @@ describe('the duplicate endpoint without a model', () => {
       issueId: 'identical-by-every-rule',
       confidence: 0,
     });
+  });
+});
+
+describe('the duplicate endpoint and the largest request the backend may send', () => {
+  // As long as the backend's own schema allows: a title of 2 000 characters a language.
+  const long = 'Deep pothole by the bakery. '.repeat(80).slice(0, 2000);
+  const title = { en: long, ar: long, fr: long };
+  const largest: MatchDuplicateRequest = {
+    report: { ...report, title, sceneDescription: 'A deep pothole. '.repeat(40).slice(0, 600) },
+    candidates: Array.from({ length: 20 }, (_, index) => candidate(`issue-${index}`, { title })),
+  };
+
+  it('is a request the backend would send', () => {
+    expect(backendRequestSchema.safeParse(largest).success).toBe(true);
+  });
+
+  it('is answered without a model, with a verdict the backend accepts', async () => {
+    const { ask } = appWith({ duplicates: new RuleDuplicateMatcher({ similarityFloor: 0.5 }) });
+    const answer = await ask(largest);
+
+    expect(answer.statusCode).toBe(200);
+    expect(backendResponseSchema.parse(answer.json()).verdict).toBe('unsure');
+  });
+
+  it('is put to the model with each title cut short', async () => {
+    const llm = new FakeLlm([says('different'), says('different')]);
+    const { ask } = modelApp(llm);
+
+    expect((await ask(largest)).statusCode).toBe(200);
+    expect(llm.requests.length).toBeGreaterThan(0);
+    // Two titles of 2 000 characters would be 4 000 alone.
+    for (const { userText } of llm.requests) expect(userText.length).toBeLessThan(1500);
   });
 });

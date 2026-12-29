@@ -24,9 +24,9 @@ import { contractRoute } from './contract-routes.js';
 /**
  * ENDPOINTS BEYOND CONTRACT v1
  *
- * Each is proposed for the contract and not yet agreed with the backend, so each
- * exists only when its own switch is on (FEATURE_... in the environment) and
- * answers 404 otherwise. They take the same token and the same contract-version
+ * Each is optional in the backend's contract (`AI_OPTIONAL_ENDPOINTS` in
+ * `@nit/shared`): it exists only when its own switch is on (FEATURE_... in the
+ * environment) and answers 404 otherwise, which the backend does without. They take the same token and the same contract-version
  * header as the v1 endpoints, and are checked in the same way: the request against
  * its schema, then the answer against its schema before it is sent.
  */
