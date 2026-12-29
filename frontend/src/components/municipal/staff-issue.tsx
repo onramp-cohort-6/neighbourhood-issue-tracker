@@ -38,6 +38,10 @@ export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: 
             </p>
             <p className="detail-description">{pick(issue.description) || t("detail.noDescription")}</p>
             {issue.hazards.length > 0 && <p className="hazards">{issue.hazards.map(hazard => <span key={hazard} className="category-tag">{t(`hazard.${hazard}` as DictionaryKey)}</span>)}</p>}
+            <details className="priority-reasons">
+              <summary>{t("priority.score", { score: formatNumber(issue.priorityScore) })}</summary>
+              <ul>{issue.priorityReasons.map(reason => <li key={reason.code}><span>{t(`priority.reasons.${reason.code}`)}</span><strong>+{formatNumber(reason.points)}</strong></li>)}</ul>
+            </details>
             {issue.needsReview && <div className="notice warning"><Icon name="help"/><p>{t("review.needsReview")}</p></div>}
             {issue.resolutionCheck && issue.resolutionCheck.verdict !== "resolved" && <div className="notice warning"><Icon name="help"/><p>{t(`resolutionCheck.${issue.resolutionCheck.verdict}`)}</p></div>}
 
