@@ -15,7 +15,10 @@
     "loading": "Loading…",
     "loadMore": "Show more",
     "loadFailed": "This could not be loaded",
-    "retry": "Try again"
+    "retry": "Try again",
+    "save": "Save",
+    "edit": "Edit",
+    "done": "Done"
   },
   "brand": {
     "name": "baladi",
@@ -78,7 +81,11 @@
     "mine": "My reports",
     "supported": "Supported issues",
     "municipal": "Municipal workspace",
-    "master": "Master dashboard"
+    "master": "Master dashboard",
+    "team": "Staff & teams",
+    "activity": "Activity log",
+    "municipalities": "Municipalities",
+    "account": "My account"
   },
   "sidebar": {
     "oversightScope": "OVERSIGHT SCOPE",
@@ -279,7 +286,8 @@
     "details": {
       "more": "What should the municipality know?",
       "morePlaceholder": "For example: how long it has been there, or who it puts at risk…",
-      "hint": "Only the municipality can read this. Write in any language."
+      "hint": "Only the municipality can read this. Write in any language.",
+      "guess": "This sounds like: {category}. The municipality confirms it from your photo."
     },
     "review": {
       "yourReport": "YOUR REPORT",
@@ -597,5 +605,165 @@
     "startFirst": "Start the work first. An issue can only be resolved once it is in progress.",
     "cannotMove": "This issue can’t move there.",
     "merged": "Duplicate merged into the selected issue."
+  },
+  "language": {
+    "en": "English",
+    "ar": "Arabic"
+  },
+  "priority": {
+    "score": "Priority score: {score} of 100",
+    "reasons": {
+      "severity": "How serious it is",
+      "safety_hazard": "Danger to people",
+      "upvotes": "Residents who support it",
+      "age": "How long it has waited",
+      "life_safety_floor": "Risk to life: never below this level"
+    }
+  },
+  "setupLink": {
+    "invite": "Invitation ready",
+    "reset": "New link ready",
+    "text": "It was sent by email. You can also pass this link on yourself. It works once, until {date}.",
+    "label": "Link to choose a password",
+    "copy": "Copy link",
+    "copied": "Copied"
+  },
+  "team": {
+    "eyebrow": "{city} / STAFF",
+    "title": "The people behind every fix.",
+    "text": "Invite colleagues, set what they can do, and decide which team gets which kind of issue.",
+    "people": "Staff",
+    "peopleText": "Everyone who can sign in for this municipality.",
+    "invite": "Invite a colleague",
+    "sendInvite": "Send invitation",
+    "editMember": "Change a colleague",
+    "name": "Name",
+    "role": "Role",
+    "team": "Team",
+    "state": "Status",
+    "active": "Active",
+    "inactive": "Inactive",
+    "you": "you",
+    "noTeam": "No team",
+    "newLink": "Send a new password link",
+    "activeHelp": "Active. Untick to stop this person from signing in; they are signed out everywhere at once.",
+    "roleHelp": {
+      "field_officer": "Works on the issues of their team: status, category, priority and repairs.",
+      "municipality_manager": "Sees everything, assigns work, manages staff and teams.",
+      "viewer": "Can read everything and change nothing."
+    },
+    "teams": "Teams",
+    "teamsText": "A new report goes to the team that handles its category.",
+    "addTeam": "Add a team",
+    "editTeam": "Change a team",
+    "noTeams": "No teams yet. Without one, new reports wait for a manager.",
+    "teamName": "Team name",
+    "teamDescription": "What the team handles",
+    "descriptionHelp": "Write it plainly: new reports are matched to a team by this description.",
+    "categories": "Categories sent to this team",
+    "teamActiveHelp": "Active. Untick to stop new reports from going to this team.",
+    "memberCount": "Members: {count}",
+    "incomplete": "Fill in each text in English or Arabic.",
+    "saved": "Saved."
+  },
+  "audit": {
+    "eyebrow": "{city} / ACTIVITY",
+    "title": "Who did what, and when.",
+    "text": "Every change by staff is recorded here. Nothing in this list can be edited or removed.",
+    "about": "About",
+    "everything": "Everything",
+    "action": "Action",
+    "anyAction": "Any action",
+    "when": "When",
+    "who": "Who",
+    "what": "What",
+    "target": "On",
+    "openIssue": "Open issue",
+    "formerColleague": "A former colleague",
+    "empty": "Nothing recorded for this filter.",
+    "targets": {
+      "issue": "Issues",
+      "staff": "Staff",
+      "field_role": "Teams"
+    },
+    "actions": {
+      "issue_status_changed": "Changed an issue's status",
+      "issue_assigned": "Assigned an issue",
+      "issue_classified": "Set category or priority",
+      "issue_merged": "Merged a duplicate",
+      "issue_transferred_out": "Sent an issue to another municipality",
+      "issue_transferred_in": "Received an issue from another municipality",
+      "staff_invited": "Invited a colleague",
+      "staff_updated": "Changed a colleague",
+      "staff_setup_link_sent": "Sent a password link",
+      "staff_signed_in": "Signed in",
+      "staff_password_set": "Chose a password from a link",
+      "staff_password_changed": "Changed their password",
+      "field_role_created": "Created a team",
+      "field_role_updated": "Changed a team"
+    }
+  },
+  "account": {
+    "eyebrow": "YOUR ACCOUNT",
+    "title": "Your account.",
+    "text": "Who you are signed in as, and your password.",
+    "passwordTitle": "Change your password",
+    "current": "Current password",
+    "save": "Change password",
+    "changed": "Your password was changed."
+  },
+  "municipalities": {
+    "title": "Every municipality, one place.",
+    "text": "Add a municipality, draw its area, name its manager, and open or pause it.",
+    "add": "Add a municipality",
+    "edit": "Change a municipality",
+    "name": "Name",
+    "slug": "Short name for addresses",
+    "slugHelp": "Small letters, numbers and dashes, for example jounieh. It cannot be changed later.",
+    "boundary": "Area",
+    "boundarySet": "Drawn",
+    "boundaryMissing": "Missing",
+    "boundaryMap": "Map to draw the area on",
+    "boundaryHint": "Click the map to add each corner of the area. Corners so far: {count}.",
+    "undo": "Undo last corner",
+    "clear": "Start again",
+    "paste": "Or paste a GeoJSON polygon",
+    "pasteOk": "The polygon was read.",
+    "pasteBad": "This is not a GeoJSON Polygon or MultiPolygon.",
+    "boundaryDraw": "Reports are sent here when their pin is inside this area.",
+    "boundaryReplace": "An area is already saved. Draw a new one only to replace it.",
+    "needsBoundary": "Draw the area first: an active municipality needs one.",
+    "staff": "Staff",
+    "since": "Added",
+    "saved": "Municipality saved.",
+    "managerTitle": "Add a manager",
+    "managerText": "The manager invites the rest of the staff.",
+    "addManager": "Invite manager",
+    "status": {
+      "onboarding": "Being set up",
+      "active": "Active",
+      "suspended": "Paused"
+    },
+    "statusHelp": {
+      "onboarding": "Not visible to residents yet.",
+      "active": "Residents can report here.",
+      "suspended": "No new reports. Existing ones stay."
+    }
+  },
+  "errorDetail": {
+    "email_ALREADY_EXISTS": "An account with this email already exists.",
+    "slug_ALREADY_EXISTS": "This short name is already used.",
+    "boundary_REQUIRED": "Draw the area first: an active municipality needs one.",
+    "boundary_INVALID": "This area crosses itself or is not a closed shape. Draw it again.",
+    "fieldRoleId_INVALID_VALUE": "This team no longer exists or is inactive.",
+    "currentPassword_INVALID": "The current password is not right.",
+    "newPassword_TOO_SMALL": "Choose a longer password.",
+    "password_TOO_SMALL": "Choose a longer password.",
+    "SELF": "You cannot remove your own manager role or deactivate yourself.",
+    "LAST_MANAGER": "A municipality must keep at least one active manager.",
+    "PEER_ACCOUNT": "A new link for another manager must come from the platform administrator.",
+    "REOPEN_WINDOW_PASSED": "This issue was resolved more than 7 days ago and can no longer be reopened.",
+    "RESOLVE_NEEDS_PHOTO": "Add at least one photo of the repair.",
+    "ISSUE_CLOSED": "This issue is closed and can no longer be changed."
   }
 }
