@@ -1,148 +1,203 @@
 "use client";
 
 import { useState } from "react";
-import { Icon } from "@/components/ui/icon";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { StatusBadge } from "@/components/resident/status-badge";
+import { LoadMore } from "@/components/ui/load-more";
+import { QueryState } from "@/components/ui/query-state";
+import { useDebounced } from "@/hooks/use-debounced";
+import { useBoardColumn, useDashboardSummary, useFieldRoles, type BoardFilters } from "@/hooks/use-staff-issues";
 import { useI18n } from "@/i18n/provider";
-import { matchesSearch } from "@/lib/filtering";
-import { defaultTeam, isUrgent, localizedText, priorities, priorityRank, statuses, statusClass, teams, type Issue, type Municipality, type Priority, type Status, type Team } from "@/lib/issues";
-import type { Role } from "@/lib/session";
+import { staffApi } from "@/lib/api/client";
+import { errorText, unwrap } from "@/lib/api/errors";
+import type { Severity, StaffIssue, StaffRole, Status } from "@/lib/api/types";
+import { severities, stageClass, stages, stageStatuses, type Stage } from "@/lib/issues";
 import { WorkCard } from "./work-card";
 
-type Props = {
-  issues: Issue[];
-  city: Municipality;
-  role: Role;
-  onSelect: (issue: Issue) => void;
-  onMove: (issue: Issue, status: Status) => void;
+type Props = { cityName: string; role: StaffRole; onSelect: (issueId: string) => void; onToast: (message: string) => void };
+
+/** What a card can do from the board. Closing without a repair needs a reason, so that is done in the issue. */
+const moves: Partial<Record<Status, Status[]>> = {
+  reported: ["acknowledged"],
+  acknowledged: ["in_progress"],
+  in_progress: ["resolved"],
+  resolved: ["in_progress"],
 };
 
-type Mode = "admin" | "officer" | "viewer";
-const modeOf = (role: Role): Mode => (role === "admin" ? "admin" : role === "officer" ? "officer" : "viewer");
-const departmentOf = (issue: Issue): Team => issue.team ?? defaultTeam[issue.category];
+export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props) {
+  const { t, pick, formatNumber } = useI18n();
+  const queryClient = useQueryClient();
+  const mode = role === "municipality_manager" ? "manager" : role === "field_officer" ? "officer" : "viewer";
+  const [fieldRoleId, setFieldRoleId] = useState("");
+  const [severity, setSeverity] = useState<Severity | "">("");
+  const [text, setText] = useState("");
+  const [showClosed, setShowClosed] = useState(false);
+  const [dragged, setDragged] = useState<StaffIssue | null>(null);
+  const [over, setOver] = useState<Stage | null>(null);
 
-export function MunicipalWorkspace({ issues, city, role, onSelect, onMove }: Props) {
-  const { t, locale, formatNumber } = useI18n();
-  const mode = modeOf(role);
-  const [department, setDepartment] = useState<Team | "all">("all");
-  const [query, setQuery] = useState("");
-  const [priority, setPriority] = useState<Priority | "all">("all");
-  const [dragged, setDragged] = useState<string | null>(null);
-  const [over, setOver] = useState<Status | null>(null);
+  const search = useDebounced(text.trim());
+  const filters: BoardFilters = { fieldRoleId: fieldRoleId || undefined, severity: severity || undefined, search };
+  const columns = {
+    reported: useBoardColumn("reported", filters),
+    inProgress: useBoardColumn("inProgress", filters),
+    resolved: useBoardColumn("resolved", filters),
+  };
+  const closed = useBoardColumn("closed", filters, showClosed);
+  const { data: summary } = useDashboardSummary();
+  const fieldRoles = useFieldRoles().data?.items ?? [];
+  const teamName = (id: string | null) => pick(fieldRoles.find(item => item.id === id)?.name) || t("work.awaitingTeam");
 
-  const scoped = issues.filter(issue => department === "all" || departmentOf(issue) === department);
-  const visible = scoped
-    .filter(issue => matchesSearch(issue, query, locale) && (priority === "all" || issue.priority === priority))
-    .sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority));
-  const inStage = (stage: Status) => visible.filter(issue => issue.status === stage);
+  const issuesOf = (query: (typeof columns)[Stage]) => query.data?.pages.flatMap(page => page.items) ?? [];
+  const failed = stages.map(stage => columns[stage]).find(query => query.error && !query.data);
+  const loading = stages.some(stage => columns[stage].isPending);
 
-  const card = (issue: Issue) => (
-    <WorkCard key={issue.id} issue={issue} mode={mode} dragging={dragged === issue.id}
-      onSelect={() => onSelect(issue)} onMove={status => onMove(issue, status)}
-      onDragStart={event => { event.dataTransfer.setData("text/plain", issue.id); event.dataTransfer.effectAllowed = "move"; setDragged(issue.id); }}
-      onDragEnd={() => { setDragged(null); setOver(null); }}/>
-  );
+  const move = useMutation({
+    mutationFn: ({ issue, to }: { issue: StaffIssue; to: Status }) =>
+      unwrap(staffApi.POST("/v1/staff/issues/{issueId}/status", { params: { path: { issueId: issue.id } }, body: { to, version: issue.version } })),
+    onSuccess: issue => onToast(t("toast.moved", { id: issue.refCode, status: t(`status.${issue.status}`) })),
+    onError: error => onToast(errorText(error, t)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["staff"] }),
+  });
 
-  function drop(event: React.DragEvent, stage: Status) {
-    event.preventDefault();
-    const issue = visible.find(item => item.id === event.dataTransfer.getData("text/plain"));
-    if (issue && dragged === issue.id) onMove(issue, stage);
-    setDragged(null);
-    setOver(null);
+  function request(issue: StaffIssue, to: Status) {
+    if (to === issue.status) return;
+    if (to === "resolved") { onSelect(issue.id); onToast(t("toast.needAfterPhoto")); return; }
+    move.mutate({ issue, to });
   }
 
+  function drop(event: React.DragEvent, stage: Stage) {
+    event.preventDefault();
+    const issue = dragged;
+    setDragged(null);
+    setOver(null);
+    if (!issue || stageStatuses[stage].includes(issue.status)) return;
+    const to = moves[issue.status]?.find(status => stageStatuses[stage].includes(status));
+    if (to) request(issue, to);
+    else onToast(t(stage === "resolved" ? "toast.startFirst" : "toast.cannotMove"));
+  }
+
+  const card = (issue: StaffIssue) => (
+    <WorkCard key={issue.id} issue={issue} teamName={teamName(issue.fieldRoleId)} mode={mode} moves={moves[issue.status] ?? []}
+      dragging={dragged?.id === issue.id} busy={move.isPending} onSelect={() => onSelect(issue.id)} onMove={status => request(issue, status)}
+      onDragStart={event => { event.dataTransfer.setData("text/plain", issue.id); event.dataTransfer.effectAllowed = "move"; setDragged(issue); }}
+      onDragEnd={() => { setDragged(null); setOver(null); }}/>
+  );
+  const row = (issue: StaffIssue) => (
+    <button key={issue.id} onClick={() => onSelect(issue.id)}>
+      <span><small dir="ltr">{issue.refCode}</small>{pick(issue.title)}</span>
+      <StatusBadge status={issue.status}/>
+    </button>
+  );
+
+  const metrics: Record<Stage, number> | undefined = summary && {
+    reported: summary.byStatus.reported ?? 0,
+    inProgress: (summary.byStatus.acknowledged ?? 0) + (summary.byStatus.in_progress ?? 0),
+    resolved: summary.byStatus.resolved ?? 0,
+  };
+  const urgent = summary && (summary.openBySeverity.critical ?? 0) + (summary.openBySeverity.high ?? 0);
+  const all = stages.flatMap(stage => issuesOf(columns[stage]));
+
   return (
-    <section className={`operations operations-${mode}`} aria-label={t("work.workspaceLabel", { role: t(`role.${role}`) })}>
+    <section className={`operations operations-${mode === "manager" ? "admin" : mode}`} aria-label={t("work.workspaceLabel", { role: t(`role.${role}`) })}>
       <header className="operations-heading">
         <div>
-          <span className="eyebrow">{t(`work.${mode}.eyebrow`, { city: t(`municipality.${city}`) })}</span>
+          <span className="eyebrow">{t(`work.${mode}.eyebrow`, { city: cityName })}</span>
           <h1>{t(`work.${mode}.title`)}</h1>
           <p>{t(`work.${mode}.text`)}</p>
         </div>
       </header>
 
       <div className="operations-metrics">
-        {statuses.map(stage => (
+        {stages.map(stage => (
           <div key={stage}>
-            <StatusBadge status={stage}/>
-            <strong>{formatNumber(scoped.filter(issue => issue.status === stage).length)}</strong>
+            <span className={`status-badge ${stageClass[stage]}`}><i/>{t(`stage.${stage}`)}</span>
+            <strong>{metrics ? formatNumber(metrics[stage]) : "—"}</strong>
             <small>{t(`work.metrics.${stage}`)}</small>
           </div>
         ))}
-        <div><span>{t("work.metrics.highPriority")}</span><strong>{formatNumber(scoped.filter(isUrgent).length)}</strong><small>{t("work.metrics.highPriorityCaption")}</small></div>
+        <div><span>{t("work.metrics.highPriority")}</span><strong>{urgent === undefined ? "—" : formatNumber(urgent)}</strong><small>{t("work.metrics.highPriorityCaption")}</small></div>
       </div>
 
       <div className="operations-toolbar">
         <label>{t("work.department")}
-          <select value={department} onChange={event => setDepartment(event.target.value as Team | "all")}>
-            <option value="all">{t("work.allDepartments")}</option>
-            {teams.map(team => <option key={team} value={team}>{t(`team.${team}`)}</option>)}
+          <select value={fieldRoleId} onChange={event => setFieldRoleId(event.target.value)}>
+            <option value="">{t("work.allDepartments")}</option>
+            {fieldRoles.map(item => <option key={item.id} value={item.id}>{pick(item.name)}</option>)}
           </select>
         </label>
-        <label className="operations-search">{t("work.find")}<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t("work.findPlaceholder")}/></label>
+        <label className="operations-search">{t("work.find")}<input type="search" maxLength={100} value={text} onChange={event => setText(event.target.value)} placeholder={t("work.findPlaceholder")}/></label>
         <label>{t("work.priority")}
-          <select value={priority} onChange={event => setPriority(event.target.value as Priority | "all")}>
-            <option value="all">{t("work.allPriorities")}</option>
-            {priorities.map(item => <option key={item} value={item}>{t(`priority.${item}`)}</option>)}
+          <select value={severity} onChange={event => setSeverity(event.target.value as Severity | "")}>
+            <option value="">{t("work.allPriorities")}</option>
+            {severities.map(item => <option key={item} value={item}>{t(`severity.${item}`)}</option>)}
           </select>
         </label>
       </div>
 
-      <div className="board-heading">
-        <div><h2>{t(`work.${mode}.boardTitle`)}</h2><p>{t(`work.${mode}.boardText`)}</p></div>
-        <span>{t("work.reportCount", { count: formatNumber(visible.length) })}</span>
-      </div>
+      <div className="board-heading"><div><h2>{t(`work.${mode}.boardTitle`)}</h2><p>{t(`work.${mode}.boardText`)}</p></div></div>
 
-      {mode === "admin" && (
-        <div className="kanban-board">
-          {statuses.map(stage => (
-            <section key={stage} aria-label={t("work.columnLabel", { status: t(`status.${stage}`) })} className={`kanban-column ${statusClass[stage]} ${over === stage ? "drop-active" : ""}`}
-              onDragOver={event => { if (dragged) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOver(stage); } }}
-              onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(null); }}
-              onDrop={event => drop(event, stage)}>
-              <header><h3><i/>{t(`status.${stage}`)}</h3><span>{inStage(stage).length}</span></header>
-              <div className="kanban-cards">
-                {inStage(stage).map(card)}
-                {inStage(stage).length === 0 && <p className="board-empty pre-line">{t("work.emptyColumn", { status: t(`status.${stage}`) })}</p>}
+      {failed || loading ? <QueryState isPending={loading} error={failed?.error} onRetry={() => stages.forEach(stage => void columns[stage].refetch())}/> : (
+        <>
+          {mode === "manager" && (
+            <div className="kanban-board">
+              {stages.map(stage => (
+                <section key={stage} aria-label={t("work.columnLabel", { status: t(`stage.${stage}`) })} className={`kanban-column ${stageClass[stage]} ${over === stage ? "drop-active" : ""}`}
+                  onDragOver={event => { if (dragged) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOver(stage); } }}
+                  onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(null); }}
+                  onDrop={event => drop(event, stage)}>
+                  <header><h3><i/>{t(`stage.${stage}`)}</h3><span>{formatNumber(issuesOf(columns[stage]).length)}{columns[stage].hasNextPage && "+"}</span></header>
+                  <div className="kanban-cards">
+                    {issuesOf(columns[stage]).map(card)}
+                    {issuesOf(columns[stage]).length === 0 && <p className="board-empty pre-line">{t("work.emptyColumn", { status: t(`stage.${stage}`) })}</p>}
+                    <LoadMore query={columns[stage]}/>
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+
+          {mode === "officer" && (
+            <div className="field-task-list">
+              {stages.map(stage => (
+                <section key={stage}>
+                  <h3>{t(`stage.${stage}`)}<span>{formatNumber(issuesOf(columns[stage]).length)}{columns[stage].hasNextPage && "+"}</span></h3>
+                  <div>{issuesOf(columns[stage]).map(card)}</div>
+                  {issuesOf(columns[stage]).length === 0 && <p className="board-empty">{t("work.emptyJobs")}</p>}
+                  <LoadMore query={columns[stage]}/>
+                </section>
+              ))}
+            </div>
+          )}
+
+          {mode === "viewer" && (
+            <>
+              <div className="viewer-departments">
+                {[...fieldRoles.map(item => item.id), null].filter(id => !fieldRoleId || id === fieldRoleId).map(id => {
+                  const reports = all.filter(issue => issue.fieldRoleId === id);
+                  return (
+                    <section key={id ?? "none"}>
+                      <h3>{teamName(id)}<span>{t("work.reportCount", { count: formatNumber(reports.length) })}</span></h3>
+                      {reports.map(row)}
+                      {reports.length === 0 && <p className="board-empty">{t("work.emptyMatching")}</p>}
+                    </section>
+                  );
+                })}
               </div>
+              {stages.map(stage => <LoadMore key={stage} query={columns[stage]}/>)}
+            </>
+          )}
+
+          <div className="viewer-departments closed-issues">
+            <section>
+              <h3>{t("work.closedTitle")}<button className="text-button" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}>{t(showClosed ? "work.closedHide" : "work.closedShow")}</button></h3>
+              {showClosed && <QueryState isPending={closed.isPending} error={closed.error} onRetry={() => void closed.refetch()}/>}
+              {showClosed && issuesOf(closed).map(row)}
+              {showClosed && closed.data && issuesOf(closed).length === 0 && <p className="board-empty">{t("work.emptyMatching")}</p>}
+              {showClosed && <LoadMore query={closed}/>}
             </section>
-          ))}
-        </div>
+          </div>
+        </>
       )}
-
-      {mode === "officer" && (
-        <div className="field-task-list">
-          {statuses.map(stage => (
-            <section key={stage}>
-              <h3>{t(`status.${stage}`)}<span>{inStage(stage).length}</span></h3>
-              <div>{inStage(stage).map(card)}</div>
-              {inStage(stage).length === 0 && <p className="board-empty">{t("work.emptyJobs")}</p>}
-            </section>
-          ))}
-        </div>
-      )}
-
-      {mode === "viewer" && (
-        <div className="viewer-departments">
-          {teams.filter(team => department === "all" || team === department).map(team => {
-            const reports = visible.filter(issue => departmentOf(issue) === team);
-            return (
-              <section key={team}>
-                <h3>{t(`team.${team}`)}<span>{t("work.reportCount", { count: formatNumber(reports.length) })}</span></h3>
-                {reports.map(issue => (
-                  <button key={issue.id} onClick={() => onSelect(issue)}>
-                    <span><small>{issue.id}</small>{localizedText(issue, locale).title}</span>
-                    <StatusBadge status={issue.status}/>
-                  </button>
-                ))}
-                {reports.length === 0 && <p className="board-empty">{t("work.emptyMatching")}</p>}
-              </section>
-            );
-          })}
-        </div>
-      )}
-
-      <p className="operations-note"><Icon name="lock" size={15}/>{t("work.demoNote")}</p>
     </section>
   );
 }
