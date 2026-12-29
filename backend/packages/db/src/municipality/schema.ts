@@ -151,6 +151,16 @@ export const issue = pgTable(
     version: integer('version').notNull().default(1),
     reportedAt: timestampColumn('reported_at').notNull(),
     resolvedAt: timestampColumn('resolved_at'),
+    /**
+     * "Is it still there?": residents' answers since staff last changed the status, when a
+     * resident last said yes (the issue is due for a check again some days later), the last
+     * answer, and when the followers were last asked by email.
+     */
+    stillThereYes: integer('still_there_yes').notNull().default(0),
+    stillThereNo: integer('still_there_no').notNull().default(0),
+    confirmedAt: timestampColumn('confirmed_at'),
+    stillThereAnswerAt: timestampColumn('still_there_answer_at'),
+    stillThereAskedAt: timestampColumn('still_there_asked_at'),
     ...timestamps(),
   },
   (t) => [

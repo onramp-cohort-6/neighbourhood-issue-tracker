@@ -2,8 +2,10 @@ import { Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import {
   TenantDbProvider,
+  claimIssuesToAsk,
   eq,
   followerToken,
+  followersIn,
   followersToNotify,
   localizedFrom,
   markNotified,
@@ -16,7 +18,8 @@ import { QUEUES, endsFollowing, type JobPayload } from '@nit/shared';
 import { ENV, type Env } from '../config/env.js';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
-import { statusEmail } from '../notifications/follower-emails.js';
+import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
+import { statusEmail, stillThereEmail } from '../notifications/follower-emails.js';
 
 const { issue } = municipalitySchema;
 
@@ -25,6 +28,10 @@ const { issue } = municipalitySchema;
  * Safe to run twice: a follower who was emailed about this change (or a later one) is
  * skipped, so a retry after a failed send reaches only those still waiting. An address is
  * never written to the log.
+ *
+ * The weekly sweep asks the followers of old open issues whether the problem is still
+ * there: an issue is marked as asked before its emails go out, so it is asked about at most
+ * once in 14 days, and an email that fails is not sent again.
  */
 @Processor(QUEUES.notifications)
 export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notifications> {
@@ -33,7 +40,11 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(Mailer) private readonly mailer: Mailer,
     @Inject(ENV)
-    private readonly env: Pick<Env, 'PUBLIC_ISSUE_URL' | 'UNSUBSCRIBE_URL' | 'MEDIA_URL_SECRET'>,
+    private readonly env: Pick<
+      Env,
+      'PUBLIC_ISSUE_URL' | 'UNSUBSCRIBE_URL' | 'MEDIA_URL_SECRET' | 'STILL_THERE_AFTER_DAYS'
+    >,
+    @Inject(MunicipalitiesRepository) private readonly municipalities: MunicipalitiesRepository,
   ) {
     super(QUEUES.notifications);
   }
@@ -41,7 +52,8 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
   /** `removed`: followers deleted because the issue is closed for good. */
   async handle(
     notice: JobPayload<typeof QUEUES.notifications>,
-  ): Promise<{ sent: number; removed: number }> {
+  ): Promise<{ sent: number; removed?: number; notSent?: number }> {
+    if ('sweep' in notice) return this.askFollowers();
     const followers = await followersToNotify(this.mainDb, notice.issueId, notice.changeId);
     if (followers.length === 0) return { sent: 0, removed: 0 };
     const db = await this.tenants.forMunicipality(notice.municipalityId);
@@ -69,5 +81,27 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
       ? await removeFollowersOf(this.mainDb, notice.issueId)
       : 0;
     return { sent: followers.length, removed };
+  }
+
+  /** The weekly sweep, in every active municipality. */
+  private async askFollowers(): Promise<{ sent: number; notSent: number }> {
+    const links = { issueUrl: this.env.PUBLIC_ISSUE_URL, unsubscribeUrl: this.env.UNSUBSCRIBE_URL };
+    const total = { sent: 0, notSent: 0 };
+    await this.municipalities.forEachActive(async (db, municipalityId) => {
+      const followers = await followersIn(this.mainDb, municipalityId);
+      const followed = [...new Set(followers.map((follower) => follower.issueId))];
+      const due = await claimIssuesToAsk(db, followed, this.env.STILL_THERE_AFTER_DAYS);
+      for (const follower of followers) {
+        const about = due.find((row) => row.issueId === follower.issueId);
+        if (!about) continue;
+        const token = followerToken(this.env.MEDIA_URL_SECRET, follower.id);
+        const to = { email: follower.email, locale: follower.locale, token };
+        await this.mailer.send(stillThereEmail(to, about, links)).then(
+          () => (total.sent += 1),
+          () => (total.notSent += 1),
+        );
+      }
+    });
+    return total;
   }
 }

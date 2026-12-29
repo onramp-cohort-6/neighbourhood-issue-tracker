@@ -19,6 +19,7 @@ export * from './report.js';
 export * from './resolution.js';
 export * from './roles.js';
 export * from './staff.js';
+export * from './still-there.js';
 export * from './translation.js';
 export * from './validation.js';
 export * from './accounts.js';

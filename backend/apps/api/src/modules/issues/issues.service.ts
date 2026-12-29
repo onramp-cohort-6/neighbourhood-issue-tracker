@@ -9,6 +9,7 @@ import {
   isOpen,
   staffAllowedTransitions,
   toPage,
+  toStillThere,
   type AssignBody,
   type ChangeStatusBody,
   type ClassifyBody,
@@ -29,6 +30,7 @@ import {
 import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import type { TenantStaff } from '../../common/auth/current-staff.decorator.js';
 import { AppError, fieldError } from '../../common/errors/app-error.js';
+import { ENV, type Env } from '../../config/env.js';
 import { cursorValues } from '../../common/pagination/cursor.js';
 import { TenantDb } from '../../common/tenancy/tenant-db.service.js';
 import type { ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
@@ -94,6 +96,7 @@ export class IssuesService {
     @Inject(JobQueue) private readonly jobs: JobQueue,
     @Inject(PhotoStorage) private readonly storage: PhotoStorage,
     @Inject(MediaUrlSigner) private readonly signer: MediaUrlSigner,
+    @Inject(ENV) private readonly env: Pick<Env, 'STILL_THERE_AFTER_DAYS'>,
   ) {}
 
   async list(caller: StaffPrincipal, query: IssueListQuery): Promise<Page<IssueSummary>> {
@@ -449,6 +452,7 @@ export class IssuesService {
       description: Object.keys(description).length > 0 ? description : null,
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      stillThere: toStillThere(row, this.env.STILL_THERE_AFTER_DAYS),
       duplicateOf: row.status === 'duplicate' ? duplicateOf(history) : null,
       resolutionCheck: row.status === 'resolved' ? resolutionCheck(history) : null,
       possibleDuplicateOf:

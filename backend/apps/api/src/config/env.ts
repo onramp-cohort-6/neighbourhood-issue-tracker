@@ -56,6 +56,8 @@ const envSchema = z
      * The staff dashboard page where a setup link is opened; `{token}` is replaced by the
      * setup token. Used in invite and password-reset emails.
      */
+    /** An open issue is due for a "still there?" check this many days after it was reported or last confirmed. */
+    STILL_THERE_AFTER_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     STAFF_SETUP_URL: z
       .string()
       .refine((value) => value.includes('{token}'), 'must contain {token}')

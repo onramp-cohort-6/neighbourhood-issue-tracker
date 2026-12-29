@@ -20,6 +20,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.sla) sla: Queue,
     @InjectQueue(QUEUES.media) media: Queue,
     @InjectQueue(QUEUES.digest) digest: Queue,
+    @InjectQueue(QUEUES.notifications) notifications: Queue,
   ) {
     this.queues = {
       [QUEUES.translation]: translation,
@@ -29,6 +30,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       [QUEUES.sla]: sla,
       [QUEUES.media]: media,
       [QUEUES.digest]: digest,
+      [QUEUES.notifications]: notifications,
     };
   }
 

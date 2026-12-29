@@ -80,11 +80,13 @@ describe('Following an issue by email (e2e)', () => {
     );
     const active = new MunicipalitiesRepository(mainDb, tenants);
     indexSync = new IndexSyncProcessor(mainDb, tenants, active, queues[0]!, queues[1]!) as never;
-    notices = new NotificationsProcessor(mainDb, tenants, mailer, {
+    const links = {
       PUBLIC_ISSUE_URL: 'https://app.test/resident?issue={issueId}',
       UNSUBSCRIBE_URL: 'https://app.test/unsubscribe?token={token}',
       MEDIA_URL_SECRET: secret,
-    });
+      STILL_THERE_AFTER_DAYS: 14,
+    };
+    notices = new NotificationsProcessor(mainDb, tenants, mailer, links, active);
     device = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
     manager = { Authorization: `Bearer ${(await signIn(app, SEEDED.manager)).accessToken}` };
   });

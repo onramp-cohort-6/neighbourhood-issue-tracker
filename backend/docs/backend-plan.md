@@ -216,14 +216,24 @@ there, the backend answers from its fixed rules and nothing fails.
   (no area names yet), the template summary does not name categories, and a digest email
   that fails is counted in the job result, not sent again.
 
+## Done — `backend/still-there`
+
+- Residents answer "is it still there?" on an old open issue
+  (`POST /v1/issues/{issueId}/still-there`, one answer per device and issue in 7 days). The
+  public and the staff issue details carry `stillThere` (due, yes, no, last answer). Three
+  "no" answers mark the issue `needsReview`. Followers of due issues are asked by email on
+  Mondays, at most once in 14 days per issue: [database.md](database.md#is-it-still-there).
+- Left out: the lists and the map do not say which issues are due, and an email of the
+  weekly round that fails is not sent again.
+
 ## Next, in order
 
 Each line is one branch and one pull request.
 
-| #   | Branch                         | Delivers                                                                            | Needs from           |
-| --- | ------------------------------ | ----------------------------------------------------------------------------------- | -------------------- |
-| 1   | `backend/notifications-digest` | Status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
-| 2   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                    | Team: push or email  |
+| #   | Branch                       | Delivers                                                                            | Needs from          |
+| --- | ---------------------------- | ----------------------------------------------------------------------------------- | ------------------- |
+| 1   | `backend/follow-with-report` | `followEmail` on `POST /v1/reports`, and followers of a merged duplicate move along | Nobody              |
+| 2   | `backend/push-notifications` | The same status and "still there?" messages as push notifications                   | Team: push provider |
 
 The endpoints were built ahead of the final frontend, with Swagger as the contract. They now
 fit the first screens; the open differences are in [frontend-guide.md](frontend-guide.md).

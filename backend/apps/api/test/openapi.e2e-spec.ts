@@ -99,6 +99,7 @@ describe('OpenAPI documentation (e2e)', () => {
       'POST /v1/devices',
       'POST /v1/followers/unsubscribe',
       'POST /v1/issues/{issueId}/followers',
+      'POST /v1/issues/{issueId}/still-there',
       'POST /v1/issues/{issueId}/support',
       'POST /v1/reports',
       'POST /v1/reports/category-suggestion',

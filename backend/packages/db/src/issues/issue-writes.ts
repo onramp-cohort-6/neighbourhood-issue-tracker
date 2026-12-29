@@ -168,6 +168,10 @@ export async function recordIssueChange(
       })),
     );
   }
+  // Staff moved the issue: what residents answered before says nothing about it now.
+  if (events.some((event) => event.type === 'status_changed' && event.actorType === 'staff')) {
+    await tx.update(issue).set({ stillThereYes: 0, stillThereNo: 0 }).where(eq(issue.id, issueId));
+  }
   // Whatever changed (an upvote, a severity) may have moved the issue in the queue.
   await refreshIssuePriority(tx, issueId);
   const snapshot = await loadIssueSnapshot(tx, issueId);
