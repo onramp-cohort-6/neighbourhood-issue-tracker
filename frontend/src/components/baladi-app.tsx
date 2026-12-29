@@ -15,6 +15,7 @@ import { Overview } from "@/components/resident/overview";
 import { PageHeading } from "@/components/resident/page-heading";
 import { AccountPage } from "@/components/staff/account-page";
 import { AuditLog } from "@/components/staff/audit-log";
+import { DigestPage } from "@/components/staff/digest-page";
 import { TeamPage } from "@/components/staff/team-page";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
@@ -43,7 +44,8 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
   const [view, setView] = useState<View>(homeViewFor(role));
   const [inspected, setInspected] = useState("");
   const [modal, setModal] = useState<"report" | "help" | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  // An email about an issue links straight to it: /resident?issue=…
+  const [selected, setSelected] = useState<string | null>(() => new URLSearchParams(window.location.search).get("issue"));
   const [toast, setToast] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
   const support = useSupport({ onError: error => setToast(errorText(error, t)) });
@@ -84,6 +86,7 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
           {view === "municipal" && municipalStaff && <MunicipalWorkspace cityName={cityName} role={municipalStaff.role} onSelect={setSelected} onToast={setToast}/>}
           {view === "team" && municipalStaff && <TeamPage cityName={cityName} selfId={municipalStaff.id} onToast={setToast}/>}
           {view === "activity" && municipalStaff && <AuditLog cityName={cityName} onSelect={setSelected}/>}
+          {view === "digest" && municipalStaff && <DigestPage cityName={cityName}/>}
           {view === "account" && session.kind === "staff" && <AccountPage staff={session.staff} cityName={cityName} onToast={setToast}/>}
           {view === "municipalities" && <MunicipalitiesAdmin onToast={setToast}/>}
           {view === "master" && <MasterDashboard onSelect={setSelected} onInspect={id => { setInspected(id); navigate("municipal"); }}/>}

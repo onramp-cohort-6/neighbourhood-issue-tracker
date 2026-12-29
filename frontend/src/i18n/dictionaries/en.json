@@ -85,7 +85,8 @@
     "team": "Staff & teams",
     "activity": "Activity log",
     "municipalities": "Municipalities",
-    "account": "My account"
+    "account": "My account",
+    "digest": "Weekly summary"
   },
   "sidebar": {
     "oversightScope": "OVERSIGHT SCOPE",
@@ -552,7 +553,8 @@
     "INSTRUCTIONS_IN_INPUT": "The report contains unusual text.",
     "POSSIBLE_DUPLICATE": "It may be a duplicate.",
     "RESOLUTION_CHECK": "The repair photo needs a look.",
-    "TRANSFERRED": "It moved between municipalities."
+    "TRANSFERRED": "It moved between municipalities.",
+    "RESIDENTS_SAY_GONE": "Several residents say this is no longer there."
   },
   "resolutionCheck": {
     "partly_resolved": "The repair photo suggests the issue is only partly fixed.",
@@ -767,5 +769,47 @@
     "REOPEN_WINDOW_PASSED": "This issue was resolved more than 7 days ago and can no longer be reopened.",
     "RESOLVE_NEEDS_PHOTO": "Add at least one photo of the repair.",
     "ISSUE_CLOSED": "This issue is closed and can no longer be changed."
+  },
+  "follow": {
+    "title": "Hear when this moves",
+    "text": "Leave an email address and we tell you when the status changes. Nobody else sees it, and every email has a link to stop.",
+    "email": "Email address",
+    "placeholder": "you@example.com",
+    "action": "Follow",
+    "done": "Done. If this address was not following yet, it is now."
+  },
+  "stillThere": {
+    "title": "Is this still there?",
+    "yes": "Yes, still there",
+    "no": "No, it is gone",
+    "thanks": "Thank you. The municipality sees your answer.",
+    "counts": "Neighbours so far: {yes} say yes, {no} say no.",
+    "staff": "Residents asked lately: {yes} say it is still there, {no} say it is gone."
+  },
+  "unsubscribe": {
+    "heading": "Stop these emails",
+    "text": "You will no longer get emails about this issue. You can follow it again from its page.",
+    "action": "Stop the emails",
+    "done": "Done. You will get no more emails about this issue.",
+    "badLink": "This link is not complete. Open it again from the email.",
+    "toApp": "Go to Baladi"
+  },
+  "digest": {
+    "eyebrow": "{city} / WEEKLY SUMMARY",
+    "title": "Each week, in a few lines.",
+    "text": "Every Monday morning the past week is summed up here and emailed to the managers.",
+    "empty": "No summary yet. The first one arrives on Monday morning.",
+    "week": "{from} to {to}",
+    "top": "Most reported:",
+    "oldest": "Waiting longest: {code}, {title} ({days} days).",
+    "hours": "{count} h",
+    "figures": {
+      "reported": "New",
+      "resolved": "Resolved",
+      "open": "Still open",
+      "overdue": "Open over 14 days",
+      "urgent": "Urgent and open",
+      "median": "Typical time to resolve"
+    }
   }
 }

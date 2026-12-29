@@ -85,7 +85,8 @@
     "team": "Personnel et équipes",
     "activity": "Journal d’activité",
     "municipalities": "Municipalités",
-    "account": "Mon compte"
+    "account": "Mon compte",
+    "digest": "Résumé hebdomadaire"
   },
   "sidebar": {
     "oversightScope": "PÉRIMÈTRE DE SUPERVISION",
@@ -552,7 +553,8 @@
     "INSTRUCTIONS_IN_INPUT": "Le signalement contient un texte inhabituel.",
     "POSSIBLE_DUPLICATE": "Il s’agit peut-être d’un doublon.",
     "RESOLUTION_CHECK": "La photo de la réparation doit être vérifiée.",
-    "TRANSFERRED": "Il est passé d’une municipalité à une autre."
+    "TRANSFERRED": "Il est passé d’une municipalité à une autre.",
+    "RESIDENTS_SAY_GONE": "Plusieurs habitants disent que ce n’est plus là."
   },
   "resolutionCheck": {
     "partly_resolved": "La photo de la réparation laisse penser que le problème n’est résolu qu’en partie.",
@@ -767,5 +769,47 @@
     "REOPEN_WINDOW_PASSED": "Ce problème a été résolu il y a plus de 7 jours et ne peut plus être rouvert.",
     "RESOLVE_NEEDS_PHOTO": "Ajoutez au moins une photo de la réparation.",
     "ISSUE_CLOSED": "Ce problème est clos et ne peut plus être modifié."
+  },
+  "follow": {
+    "title": "Être prévenu des avancées",
+    "text": "Laissez une adresse e-mail et nous vous prévenons quand le statut change. Personne d’autre ne la voit, et chaque e-mail contient un lien pour arrêter.",
+    "email": "Adresse e-mail",
+    "placeholder": "vous@exemple.com",
+    "action": "Suivre",
+    "done": "C’est fait. Si cette adresse ne suivait pas encore ce signalement, elle le suit maintenant."
+  },
+  "stillThere": {
+    "title": "Est-ce toujours là ?",
+    "yes": "Oui, toujours là",
+    "no": "Non, c’est réglé",
+    "thanks": "Merci. La municipalité voit votre réponse.",
+    "counts": "Vos voisins jusqu’ici : {yes} disent oui, {no} disent non.",
+    "staff": "Habitants interrogés récemment : {yes} disent que c’est toujours là, {no} que c’est réglé."
+  },
+  "unsubscribe": {
+    "heading": "Arrêter ces e-mails",
+    "text": "Vous ne recevrez plus d’e-mails sur ce signalement. Vous pourrez le suivre de nouveau depuis sa page.",
+    "action": "Arrêter les e-mails",
+    "done": "C’est fait. Vous ne recevrez plus d’e-mails sur ce signalement.",
+    "badLink": "Ce lien est incomplet. Rouvrez-le depuis l’e-mail.",
+    "toApp": "Aller sur Baladi"
+  },
+  "digest": {
+    "eyebrow": "{city} / RÉSUMÉ HEBDOMADAIRE",
+    "title": "Chaque semaine, en quelques lignes.",
+    "text": "Chaque lundi matin, la semaine écoulée est résumée ici et envoyée par e-mail aux responsables.",
+    "empty": "Pas encore de résumé. Le premier arrive lundi matin.",
+    "week": "Du {from} au {to}",
+    "top": "Les plus signalés :",
+    "oldest": "En attente depuis le plus longtemps : {code}, {title} ({days} jours).",
+    "hours": "{count} h",
+    "figures": {
+      "reported": "Nouveaux",
+      "resolved": "Résolus",
+      "open": "Encore ouverts",
+      "overdue": "Ouverts depuis plus de 14 jours",
+      "urgent": "Urgents et ouverts",
+      "median": "Délai habituel de résolution"
+    }
   }
 }

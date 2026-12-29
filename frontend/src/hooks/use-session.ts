@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/i18n/provider";
-import { staffApi } from "@/lib/api/client";
-import { clearSession, destination, readSession, roleOf, subscribeSession, workspaceFor, type Session, type Workspace } from "@/lib/session";
+import { publicApi, staffApi } from "@/lib/api/client";
+import { clearSession, destination, readSession, roleOf, subscribeSession, workspaceFor, writeSession, type Session, type Workspace } from "@/lib/session";
 
 /** The session, null when signed out, undefined while the server renders. */
 export function useSession(): Session | null | undefined {
@@ -22,11 +22,25 @@ export function useWorkspaceSession(workspace: Workspace) {
   const { href } = useI18n();
   const session = useSession();
   const allowed = session && workspaceFor(roleOf(session)) === workspace ? session : null;
+  // The link in the address has done its work once the page was open: signing out must not follow it again.
+  const opened = useRef(false);
 
   useEffect(() => {
-    if (session === undefined || allowed) return;
+    if (session === undefined) return;
+    if (allowed) {
+      opened.current = true;
+      return;
+    }
+    // A link to one issue (from an email) opens it for a visitor who has not chosen a municipality yet.
+    const linked = !opened.current && !session && workspace === "resident" ? new URLSearchParams(window.location.search).get("issue") : null;
+    if (linked) {
+      void publicApi.GET("/v1/issues/{issueId}", { params: { path: { issueId: linked } } })
+        .then(({ data }) => (data ? writeSession({ kind: "resident", municipalityId: data.municipalityId }) : router.replace(href("/login"))))
+        .catch(() => router.replace(href("/login")));
+      return;
+    }
     router.replace(href(session ? destination(roleOf(session)) : "/login"));
-  }, [session, allowed, router, href]);
+  }, [session, allowed, workspace, router, href]);
 
   function signOut() {
     // The screen does not wait for the API: an unreachable server must not keep anyone signed in.

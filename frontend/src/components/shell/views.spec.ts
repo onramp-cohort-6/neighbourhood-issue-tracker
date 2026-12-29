@@ -18,6 +18,8 @@ describe("what each role can open", () => {
       expect(canOpen(role, "activity")).toBe(false);
       expect(canOpen(role, "account")).toBe(true);
     }
+    expect(canOpen("viewer", "digest")).toBe(true);
+    expect(canOpen("field_officer", "digest")).toBe(false);
   });
 
   it("lets the platform administrator manage municipalities and inspect one", () => {
