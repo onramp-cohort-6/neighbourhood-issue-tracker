@@ -78,6 +78,7 @@ describe('OpenAPI documentation (e2e)', () => {
       'GET /v1/reports/mine',
       'GET /v1/staff/audit-log',
       'GET /v1/staff/dashboard/summary',
+      'GET /v1/staff/digests',
       'GET /v1/staff/field-roles',
       'GET /v1/staff/issues',
       'GET /v1/staff/issues/{issueId}',

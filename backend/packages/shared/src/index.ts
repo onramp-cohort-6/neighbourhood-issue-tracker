@@ -26,4 +26,5 @@ export * from './ai-contract.js';
 export * from './time.js';
 export * from './hazards.js';
 export * from './audit.js';
+export * from './digest.js';
 export * from './follow.js';

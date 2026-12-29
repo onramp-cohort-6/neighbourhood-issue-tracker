@@ -9,6 +9,7 @@
  * - issue_event   append-only history of each issue
  * - audit_log     append-only record of every change staff made: who, what, when
  * - outbox        changes waiting to be copied to the main DB's issue index
+ * - digest        one row per week: the week's figures and a summary of them
  *
  * Every write to an issue happens in one transaction with its history entry and its
  * outbox row (see `issues/issue-writes.ts`), so the index can never miss a change.
@@ -20,6 +21,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -41,6 +43,7 @@ import {
   type ActorType,
   type AuditAction,
   type AuditTargetType,
+  type DigestFigures,
   type IssueCategory,
   type IssueEventType,
   type IssueSeverity,
@@ -303,3 +306,25 @@ export const auditLog = pgTable(
 );
 
 export type AuditLogRow = typeof auditLog.$inferSelect;
+
+/** The weekly digest. Written again when the same week is computed again. */
+export const digest = pgTable(
+  'digest',
+  {
+    /** First of the seven days, in Asia/Beirut. */
+    weekStart: date('week_start').primaryKey(),
+    figures: jsonb('figures').$type<DigestFigures>().notNull(),
+    ...localizedColumns('summary', 'summary'),
+    /** Set once the managers were emailed, so a second run of the week emails nobody. */
+    emailedAt: timestampColumn('emailed_at'),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    anyLanguage('digest_summary_present', {
+      en: t.summaryEn,
+      ar: t.summaryAr,
+      fr: t.summaryFr,
+      i18n: t.summaryI18n,
+    }),
+  ],
+);

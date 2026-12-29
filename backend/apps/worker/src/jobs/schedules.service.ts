@@ -19,6 +19,7 @@ export class SchedulesService implements OnApplicationBootstrap {
     @InjectQueue(QUEUES.translation) translation: Queue,
     @InjectQueue(QUEUES.sla) sla: Queue,
     @InjectQueue(QUEUES.media) media: Queue,
+    @InjectQueue(QUEUES.digest) digest: Queue,
   ) {
     this.queues = {
       [QUEUES.translation]: translation,
@@ -27,6 +28,7 @@ export class SchedulesService implements OnApplicationBootstrap {
       [QUEUES.cleanup]: cleanup,
       [QUEUES.sla]: sla,
       [QUEUES.media]: media,
+      [QUEUES.digest]: digest,
     };
   }
 
@@ -34,11 +36,11 @@ export class SchedulesService implements OnApplicationBootstrap {
     for (const [name, schedule] of Object.entries(JOB_SCHEDULES)) {
       const queue = this.queues[schedule.queue];
       if (!queue) throw new Error(`No queue registered for schedule ${name}`);
-      await queue.upsertJobScheduler(
-        name,
-        { every: schedule.everyMs },
-        { name, data: schedule.data },
-      );
+      const when =
+        'cron' in schedule
+          ? { pattern: schedule.cron, tz: schedule.tz }
+          : { every: schedule.everyMs };
+      await queue.upsertJobScheduler(name, when, { name, data: schedule.data });
     }
     this.logger.log(`Recurring jobs registered: ${Object.keys(JOB_SCHEDULES).join(', ')}`);
   }

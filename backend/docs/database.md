@@ -62,6 +62,7 @@ visible to staff:** the device behind a report.
 | `issue_media`  | Photos: the resident's (`report`) and the proof of the fix (`resolution`); objects in the S3 bucket, keys here          |
 | `issue_event`  | Append-only history; it is also the audit trail. Never updated or deleted                                               |
 | `outbox`       | Changes waiting to be copied to the main DB. Pending rows have a partial index; published ones are deleted after 7 days |
+| `digest`       | One row per week (`week_start`): the week's figures as JSON, a multilingual summary, and when managers were emailed     |
 
 ## Conventions every table follows
 
@@ -147,6 +148,16 @@ emails each follower whose `notified_change` is older and then sets it, so a ret
 those who got nothing. Followers are deleted after the email of a final status (rejected,
 duplicate, can't fix), and by the daily cleanup 30 days after any other closing.
 
+## Weekly digest
+
+Every Monday at 08:00 (Asia/Beirut) the worker computes each active municipality's last seven
+days: new, resolved, open, overdue (open 14 days or more) and urgent issues, the categories,
+the oldest open issue. The figures are the request of the AI contract's `/summarize-digest`
+(`digestFigures` in `packages/shared/src/digest.ts`) plus three for the dashboard. The AI
+service only words the summary; without it, or when it fails, the worker writes three plain
+sentences itself. The row is written again when a week is run again, and `emailed_at` makes
+sure the managers are emailed once.
+
 ## Report → issue (worker)
 
 `apps/worker/src/reports/report-pipeline.ts`:
@@ -187,6 +198,8 @@ the sweep, up to five attempts; after that it waits for a person (`last_error` s
 | `index-sync`        | `{ municipalityId }` | After every issue change | Copies the outbox to the index                  |
 | `index-sync`        | `{ sweep: true }`    | Every 30 seconds         | Queues a sync for every active municipality     |
 | `cleanup`           | `{}`                 | Daily                    | Deletes published outbox rows and dead sessions |
+| `notifications`     | One status change    | From the outbox          | Emails the followers of the issue               |
+| `digest`            | `{}` or one ID       | Mondays 08:00, Beirut    | Stores the week's digest, emails the managers   |
 
 Every payload has a zod schema in `packages/shared/src/jobs.ts`. The API checks it
 before adding a job and the worker checks it again (`JobProcessor`); a malformed job
