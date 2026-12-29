@@ -3851,3 +3851,6 @@ select:focus-visible {
 .digest-figures dt { font-size: .78rem; opacity: .7; }
 .digest-figures dd { margin: 2px 0 0; font-size: 1.35rem; font-weight: 700; }
 .empty-note { padding: 22px; }
+
+/* A photo whose file could not be loaded (see components/ui/photo.tsx). */
+.photo-unavailable { display: inline-flex; align-items: center; justify-content: center; min-width: 130px; min-height: 100px; padding: 8px 12px; border: 1px dashed #c9d3cc; border-radius: 7px; background: #f4f6f3; color: #6b776f; font-size: 0.8rem; text-align: center; }

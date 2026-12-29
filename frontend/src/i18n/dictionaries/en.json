@@ -313,7 +313,8 @@
     "privacy": "Reported anonymously. The reporter’s photos and description are only shown to the municipality.",
     "noDescription": "No further details were provided.",
     "loading": "Issue",
-    "reportPhoto": "Photo sent by a resident"
+    "reportPhoto": "Photo sent by a resident",
+    "photoUnavailable": "Photo unavailable"
   },
   "merge": {
     "title": "Duplicate review",
@@ -579,6 +580,7 @@
     "resolveNote": "What was done?",
     "afterPhoto": "Add photos of the repair",
     "errorAfterPhoto": "Add at least one photo of the repair. Residents will see it.",
+    "errorResolveNote": "Say what was done before closing the issue. Residents will read it.",
     "resolve": "Mark as resolved",
     "resolved": "Issue resolved.",
     "priority": "Priority",

@@ -84,19 +84,19 @@ function ResolveForm({ issue, onDone }: ActionProps) {
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (picker.photos.length === 0) { setProblem(t("review.errorAfterPhoto")); return; }
-    setProblem("");
-    resolve.mutate(undefined);
+    const missing = !note.trim() ? t("review.errorResolveNote") : picker.photos.length === 0 ? t("review.errorAfterPhoto") : "";
+    setProblem(missing);
+    if (!missing) resolve.mutate(undefined);
   }
 
   return (
     <form className="form-stack review-block" onSubmit={submit}>
       <h4>{t("review.resolveTitle")}</h4>
-      <label>{t("review.resolveNote")}<textarea rows={2} required value={note} maxLength={NOTE_LENGTH} onChange={event => setNote(event.target.value)}/></label>
+      <label>{t("review.resolveNote")}<textarea rows={2} aria-required value={note} maxLength={NOTE_LENGTH} onChange={event => { setNote(event.target.value); setProblem(""); }}/></label>
       <PhotoPicker picker={picker} label={t("review.afterPhoto")}/>
-      {problem && picker.photos.length === 0 && <p className="form-error" role="alert">{problem}</p>}
+      {problem && <p className="form-error" role="alert">{problem}</p>}
       <Failure error={resolve.error}/>
-      <button className="button primary" type="submit" disabled={resolve.isPending || picker.preparing || !note.trim()}>{t("review.resolve")}</button>
+      <button className="button primary" type="submit" disabled={resolve.isPending || picker.preparing}>{t("review.resolve")}</button>
     </form>
   );
 }

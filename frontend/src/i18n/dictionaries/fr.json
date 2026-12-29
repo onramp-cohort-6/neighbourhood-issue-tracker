@@ -313,7 +313,8 @@
     "privacy": "Signalé de façon anonyme. Les photos et la description de l’auteur ne sont montrées qu’à la municipalité.",
     "noDescription": "Aucune précision n’a été fournie.",
     "loading": "Problème",
-    "reportPhoto": "Photo envoyée par un habitant"
+    "reportPhoto": "Photo envoyée par un habitant",
+    "photoUnavailable": "Photo indisponible"
   },
   "merge": {
     "title": "Vérification des doublons",
@@ -579,6 +580,7 @@
     "resolveNote": "Qu’est-ce qui a été fait ?",
     "afterPhoto": "Ajouter des photos de la réparation",
     "errorAfterPhoto": "Ajoutez au moins une photo de la réparation. Les habitants la verront.",
+    "errorResolveNote": "Indiquez ce qui a été fait avant de clore le signalement. Les habitants le liront.",
     "resolve": "Marquer comme résolu",
     "resolved": "Problème résolu.",
     "priority": "Priorité",
