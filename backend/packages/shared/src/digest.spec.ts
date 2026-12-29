@@ -69,6 +69,14 @@ describe('the weekly digest', () => {
       [urgent.refCode, 17],
       [oldest.refCode, 26],
     ]);
+    // Whatever else a caller's rows hold stays out of the stored digest.
+    expect(Object.keys(figures.overdueIssues[0]!).sort()).toEqual([
+      'category',
+      'daysOpen',
+      'refCode',
+      'severity',
+      'title',
+    ]);
     expect(figures.oldestOpen).toEqual({
       refCode: oldest.refCode,
       title: oldest.title,

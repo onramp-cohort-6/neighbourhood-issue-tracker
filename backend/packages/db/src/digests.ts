@@ -19,7 +19,12 @@ export async function digestIssues(db: MunicipalityDb, since: string): Promise<D
       ),
     );
   return rows.map((row) => ({
-    ...row,
+    refCode: row.refCode,
+    category: row.category,
+    severity: row.severity,
+    status: row.status,
+    reportedAt: row.reportedAt,
+    resolvedAt: row.resolvedAt,
     title: localizedFrom(row, 'title') as DigestIssue['title'],
   }));
 }
