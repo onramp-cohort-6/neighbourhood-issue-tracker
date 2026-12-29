@@ -50,6 +50,13 @@
       "when": 1798229273897,
       "tag": "0006_opposite_sentinels",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798503373599,
+      "tag": "0007_issue_follower",
+      "breakpoints": true
     }
   ]
 }

@@ -188,7 +188,7 @@ matter most:
   | `MAIL_FROM`                  | The sender, `Name <address>` or an address, on a domain verified with the provider (SPF and DKIM), or emails land in spam. Needed with `SMTP_HOST`. |
 
   With `SMTP_HOST` empty, the API starts, warns once in the log and writes only the
-  recipient and subject of each email there. Whoever invites a staff member always gets the
+  subject of each email there, never an address. Whoever invites a staff member always gets the
   setup link back as well, so a failed email never blocks an invite. A failed send is logged
   with the error code only (`Email not sent: EAUTH`), never the address or the link.
 

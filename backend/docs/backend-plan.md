@@ -193,6 +193,17 @@ there, the backend answers from its fixed rules and nothing fails.
   `docker-compose.yml` catches them locally at http://localhost:8025. The mailer moved to
   `packages/mail` (`@nit/mail`), so the worker can send email too.
 
+## Done — `backend/issue-follow`
+
+- Residents follow an open issue by email (`POST /v1/issues/{issueId}/followers`, 20 requests a
+  day per device) and end it from a link (`POST /v1/followers/unsubscribe`). Each status change
+  they can see is a row in the municipality's outbox, then a job on the `notifications` queue,
+  then one email per follower in their language. Addresses stay in the main database, are never
+  logged or returned, and go when the issue is closed: [database.md](database.md#followers).
+- Left out: `followEmail` with `POST /v1/reports` (the app follows once "My reports" shows the
+  `issueId`), a confirmation email before the first update, and moving the followers of a
+  merged duplicate to the issue it was merged into.
+
 ## Next, in order
 
 Each line is one branch and one pull request.

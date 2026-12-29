@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { MainDb, MunicipalityDb } from '../client.js';
-import { issueIndex, report } from '../main/schema.js';
+import { issueFollower, issueIndex, report } from '../main/schema.js';
 import { issue, issueEvent, issueMedia, issueReport, outbox } from '../municipality/schema.js';
 import { recordAudit } from '../audit/audit-writes.js';
 import { recordIssueChange } from './issue-writes.js';
@@ -109,6 +109,11 @@ export async function transferIssue(input: TransferInput): Promise<TransferResul
     });
 
     await input.mainDb.transaction(async (main) => {
+      // Followers go along; the other municipality numbers its changes from the start.
+      await main
+        .update(issueFollower)
+        .set({ municipalityId: input.targetMunicipalityId, notifiedChange: 0 })
+        .where(eq(issueFollower.issueId, issueId));
       await main
         .update(report)
         .set({ municipalityId: input.targetMunicipalityId })

@@ -19,6 +19,7 @@ export {
 export * from './audit/audit-writes.js';
 export * from './client.js';
 export * from './env.js';
+export * from './followers.js';
 export * from './ids.js';
 export * from './issues/issue-writes.js';
 export * from './issues/issue-priority.js';

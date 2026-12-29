@@ -59,6 +59,8 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Supported                     | `GET /v1/issues?ids=` with the IDs the app remembers (the server cannot tell who supported what) |
 | Support button, on and off    | `POST` and `DELETE /v1/issues/{issueId}/support`                                                 |
 | Issue details                 | `GET /v1/issues/{issueId}`                                                                       |
+| Issue details: email me       | `POST /v1/issues/{issueId}/followers` with `email` and `locale`                                  |
+| Unsubscribe page (`?token=`)  | `POST /v1/followers/unsubscribe` with the `token` of the link                                    |
 | Report: which municipality    | `GET /v1/geo/resolve` for the confirmed pin                                                      |
 | Report: similar issues        | `GET /v1/map/nearby` for the pin and category                                                    |
 | Report: send                  | `POST /v1/reports`; `GET /v1/devices/me/report-quota` for what is left today                     |

@@ -134,6 +134,19 @@ Why it cannot lose or corrupt data:
 Several changes to one issue in a batch become one index write. Deduplication means a
 burst of 100 changes costs one sync job, not 100.
 
+## Followers
+
+`issue_follower` (main database): an email address following an issue, unique per issue and
+address, with its language and a hash of its unsubscribe token. The token is derived from the
+follower's ID with `MEDIA_URL_SECRET`, so every email carries the same link.
+
+A status change residents can see writes a second outbox row (`issue.status_notice`) in the
+same transaction. The index sync adds a `notifications` job for it **before** marking the row
+published, with the row's ID as job ID: a crash queues the job again, never loses it. The job
+emails each follower whose `notified_change` is older and then sets it, so a retry reaches only
+those who got nothing. Followers are deleted after the email of a final status (rejected,
+duplicate, can't fix), and by the daily cleanup 30 days after any other closing.
+
 ## Report → issue (worker)
 
 `apps/worker/src/reports/report-pipeline.ts`:

@@ -28,6 +28,7 @@ export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 /** The queues the worker processes today; the monitoring numbers cover these. */
 export const PROCESSED_QUEUES = [
   QUEUES.reportProcessing,
+  QUEUES.notifications,
   QUEUES.media,
   QUEUES.verification,
   QUEUES.indexSync,

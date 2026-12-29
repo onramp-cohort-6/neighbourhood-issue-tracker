@@ -12,7 +12,9 @@ import {
   type LocalizedText,
   type PhotoContentType,
   DAY_MS,
+  isNotifiedStatus,
   isOpen,
+  type NotifiedStatus,
 } from '@nit/shared';
 import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import { recordAudit } from '../audit/audit-writes.js';
@@ -39,6 +41,13 @@ export type MunicipalityTx = Parameters<Parameters<MunicipalityDb['transaction']
 export type MunicipalityExecutor = MunicipalityDb | MunicipalityTx;
 
 export const ISSUE_CHANGED_TOPIC = 'issue.changed';
+/** A status change the followers of the issue are emailed about. Payload: `StatusNotice`. */
+export const STATUS_NOTICE_TOPIC = 'issue.status_notice';
+
+export interface StatusNotice {
+  issueId: string;
+  status: NotifiedStatus;
+}
 
 /** The issue as the index stores it. Carried in the outbox payload. */
 export interface IssueSnapshot {
@@ -168,6 +177,13 @@ export async function recordIssueChange(
     aggregateId: issueId,
     payload: snapshot as unknown as Record<string, unknown>,
   });
+  // One more outbox row per status change residents can see: the worker turns each into
+  // emails to the followers. In the outbox, so a crash cannot lose it.
+  for (const { type, toStatus } of events) {
+    if (type !== 'status_changed' || !isNotifiedStatus(toStatus)) continue;
+    const payload = { issueId, status: toStatus } satisfies StatusNotice;
+    await tx.insert(outbox).values({ topic: STATUS_NOTICE_TOPIC, aggregateId: issueId, payload });
+  }
   await recordAudit(tx, auditEntriesOf(snapshot, events));
   return snapshot;
 }

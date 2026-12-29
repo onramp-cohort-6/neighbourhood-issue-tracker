@@ -5,6 +5,7 @@
  * - account        staff sign-in (every role); which municipality each works for
  * - auth_session   refresh tokens, rotated on use
  * - account_token  one-time setup links: invitations and password resets
+ * - issue_follower email addresses that follow an issue, until it is closed
  * - report         what residents send, before and after routing. Holds the only
  *                  link to a device, so resident data never reaches a municipality
  * - issue_index    a copy of every municipality's issues, kept in sync by the worker
@@ -16,6 +17,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   check,
   index,
   integer,
@@ -28,6 +30,8 @@ import {
 import {
   ACCOUNT_STATUSES,
   ACCOUNT_TOKEN_PURPOSES,
+  CORE_LOCALES,
+  type CoreLocale,
   MUNICIPALITY_STATUSES,
   type AccountStatus,
   type AccountTokenPurpose,
@@ -232,6 +236,32 @@ export const report = pgTable(
 );
 
 export type Report = typeof report.$inferSelect;
+
+/**
+ * Who follows an issue by email. Personal data: read only to send an email, never returned
+ * by a route, deleted when the issue is closed. Only a hash of the unsubscribe token is kept.
+ */
+export const issueFollower = pgTable(
+  'issue_follower',
+  {
+    id: text('id').primaryKey(),
+    municipalityId: text('municipality_id')
+      .notNull()
+      .references(() => municipality.id, { onDelete: 'cascade' }),
+    issueId: text('issue_id').notNull(),
+    email: text('email').notNull(),
+    locale: text('locale').$type<CoreLocale>().notNull(),
+    tokenHash: text('token_hash').notNull(),
+    /** The outbox row of the last change emailed, so a job run twice sends nothing twice. */
+    notifiedChange: bigint('notified_change', { mode: 'number' }).notNull().default(0),
+    createdAt: timestampColumn('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('issue_follower_issue_email_key').on(t.issueId, t.email),
+    uniqueIndex('issue_follower_token_key').on(t.tokenHash),
+    oneOf('issue_follower_locale_valid', t.locale, CORE_LOCALES),
+  ],
+);
 
 /**
  * Read model of every issue on the platform, one row per issue. The worker copies
