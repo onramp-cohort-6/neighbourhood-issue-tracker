@@ -72,6 +72,8 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
       form.append("lng", String(confirmed!.lng));
       form.append("locale", locale);
       if (description.trim()) form.append("description", description.trim());
+      // The resident was shown the open issues nearby and ticked that this is another one.
+      if (similar.length > 0 && duplicateChecked) form.append("separate", "true");
       picker.appendTo(form);
       return unwrap(publicApi.POST("/v1/reports", { params: { header }, ...asMultipart(form) }));
     }),

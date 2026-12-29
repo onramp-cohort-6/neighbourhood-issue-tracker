@@ -586,6 +586,7 @@ export interface paths {
          *     | `lng` | body | yes | required → `REQUIRED`<br>type number → `INVALID_TYPE`<br>min -180 → `TOO_SMALL`<br>max 180 → `TOO_BIG` |  |
          *     | `description` | body | no | type string → `INVALID_TYPE`<br>max 1000 characters → `TOO_BIG` | Optional: what is wrong, in any language. |
          *     | `locale` | body | no | type enum → `INVALID_TYPE`<br>one of: en, ar, fr → `INVALID_VALUE` | Language the resident wrote in, and the app language. |
+         *     | `separate` | body | no | type enum → `INVALID_TYPE`<br>one of: true, false → `INVALID_VALUE` | Send `true` when the resident was shown the open issues nearby and says this is a different one. The report then always becomes an issue of its own; staff see the nearby issue as a possible duplicate. |
          *     | `photos` | body | yes | required → `REQUIRED`<br>type file[] → `INVALID_TYPE`<br>required → `REQUIRED`<br>min 1 files → `TOO_SMALL`<br>max 3 files → `TOO_BIG` | image/jpeg, image/png, image/webp; up to 8 MB each. |
          *
          *     ### Errors
@@ -3689,6 +3690,12 @@ export interface operations {
                      * @enum {string}
                      */
                     locale?: "en" | "ar" | "fr";
+                    /**
+                     * @description Send `true` when the resident was shown the open issues nearby and says this is a different one. The report then always becomes an issue of its own; staff see the nearby issue as a possible duplicate.
+                     * @default false
+                     * @enum {string}
+                     */
+                    separate?: "true" | "false";
                     /** @description image/jpeg, image/png, image/webp; up to 8 MB each. */
                     photos: string[];
                 };
@@ -11439,7 +11446,7 @@ export interface operations {
                      *             }
                      *           },
                      *           "summary": {
-                     *             "en": "12 new issues were reported and 9 were resolved."
+                     *             "en": "New issues reported: 4. Resolved: 1."
                      *           },
                      *           "createdAt": "2026-12-28T06:00:02.000Z"
                      *         }
