@@ -25,8 +25,12 @@ const PROVIDER_ERROR_CODE: Record<ProviderErrorKind, ErrorCode> = {
   budget: 'BUDGET_REACHED',
 };
 
-/** An inbound request ID is kept only when it is safe to put in a header and a log line. */
-const SAFE_REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * An inbound request ID is kept only when it is safe to put in a header and a log line.
+ * Colons and dots are let through: the worker sends the ID of a scheduled job, such as
+ * `repeat:weeklyDigest:1798551510000`.
+ */
+const SAFE_REQUEST_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /**
  * The HTTP app, built without listening so tests can call it directly.
