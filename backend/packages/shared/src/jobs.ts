@@ -35,13 +35,17 @@ export const JOB_PAYLOADS = {
     /** Finds stored photos that have no thumbnail yet. */
     z.object({ sweep: z.literal(true) }),
   ]),
-  /** Emails the followers of an issue about one status change; `changeId` is its outbox row. */
-  [QUEUES.notifications]: z.object({
-    municipalityId: z.string().min(1),
-    issueId: idSchema('issue'),
-    status: z.enum(NOTIFIED_STATUSES),
-    changeId: z.number().int().positive(),
-  }),
+  [QUEUES.notifications]: z.union([
+    /** Emails the followers of an issue about one status change; `changeId` is its outbox row. */
+    z.object({
+      municipalityId: z.string().min(1),
+      issueId: idSchema('issue'),
+      status: z.enum(NOTIFIED_STATUSES),
+      changeId: z.number().int().positive(),
+    }),
+    /** Asks the followers of old open issues, in every municipality, whether they are still there. */
+    z.object({ sweep: z.literal(true) }),
+  ]),
   [QUEUES.sla]: z.object({}),
   /** The weekly digest of one municipality, or of every active one. */
   [QUEUES.digest]: z.object({ municipalityId: z.string().min(1).optional() }),
@@ -118,6 +122,13 @@ export const JOB_SCHEDULES = {
   prioritySweep: { queue: QUEUES.sla, everyMs: 3600_000, data: {} },
   /** Mondays at 08:00 where the municipalities are. */
   weeklyDigest: { queue: QUEUES.digest, cron: '0 8 * * 1', tz: DIGEST_TIME_ZONE, data: {} },
+  /** Mondays at 09:00: followers of old open issues are asked whether they are still there. */
+  stillThereSweep: {
+    queue: QUEUES.notifications,
+    cron: '0 9 * * 1',
+    tz: DIGEST_TIME_ZONE,
+    data: { sweep: true },
+  },
 } as const;
 
 /** A report still `received` this long after intake is re-enqueued by the sweep. */

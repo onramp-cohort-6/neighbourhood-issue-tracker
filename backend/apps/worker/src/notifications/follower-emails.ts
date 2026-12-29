@@ -32,6 +32,9 @@ const EN = {
     cant_fix: 'The municipality closed it: it cannot fix this problem.',
   } satisfies Record<NotifiedStatus, string>,
   open: 'See the report:',
+  askSubject: (refCode: string) => `Is report ${refCode} still there?`,
+  ask: 'A report you follow has been open for a while. Is the problem still there?',
+  answer: 'Open the report and answer yes or no:',
   why: 'You get this email because this address follows the report. To stop these emails, open:',
 };
 
@@ -51,6 +54,9 @@ const WORDING: Record<CoreLocale, typeof EN> = {
       cant_fix: 'أغلقت البلدية البلاغ: لا يمكنها حلّ هذه المشكلة.',
     },
     open: 'لمشاهدة البلاغ:',
+    askSubject: (refCode) => `هل ما زالت مشكلة البلاغ ${refCode} قائمة؟`,
+    ask: 'بلاغ تتابعه ما زال مفتوحاً منذ مدة. هل ما زالت المشكلة قائمة؟',
+    answer: 'افتح البلاغ وأجب بنعم أو لا:',
     why: 'تصلك هذه الرسالة لأن هذا العنوان يتابع البلاغ. لإيقاف هذه الرسائل، افتح:',
   },
   fr: {
@@ -67,9 +73,34 @@ const WORDING: Record<CoreLocale, typeof EN> = {
       cant_fix: "La municipalité l'a clôturé : elle ne peut pas résoudre ce problème.",
     },
     open: 'Voir le signalement :',
+    askSubject: (refCode) => `Le signalement ${refCode} est-il toujours d'actualité ?`,
+    ask: 'Un signalement que vous suivez est ouvert depuis un moment. Le problème est-il toujours là ?',
+    answer: 'Ouvrez le signalement et répondez par oui ou non :',
     why: 'Vous recevez ce message parce que cette adresse suit le signalement. Pour ne plus le recevoir, ouvrez :',
   },
 };
+
+/** The layout every email to a follower shares: greeting, issue, link, unsubscribe link. */
+function compose(
+  to: FollowerAddress,
+  issue: FollowedIssue,
+  links: FollowerLinks,
+  parts: { subject: string; intro: string; about: string; open: string | null },
+): MailMessage {
+  const words = WORDING[to.locale];
+  // In the reader's language (else another one), on one line: a title adds no lines.
+  const title = (pickLocalized(issue.title, to.locale)?.value ?? '').replace(/\s+/g, ' ').trim();
+  const page = links.issueUrl.replace('{issueId}', issue.issueId);
+  const blocks = [
+    words.hello,
+    parts.intro,
+    [words.report(issue.refCode, title), parts.about].filter(Boolean).join('\n'),
+    ...(parts.open ? [`${parts.open}\n${page}`] : []),
+    '———',
+    `${words.why}\n${links.unsubscribeUrl.replace('{token}', encodeURIComponent(to.token))}`,
+  ];
+  return { to: to.email, subject: parts.subject, text: blocks.join('\n\n') };
+}
 
 /** "The status of the report you follow changed." */
 export function statusEmail(
@@ -79,17 +110,23 @@ export function statusEmail(
   links: FollowerLinks,
 ): MailMessage {
   const words = WORDING[to.locale];
-  // In the reader's language (else another one), on one line: a title adds no lines.
-  const title = (pickLocalized(issue.title, to.locale)?.value ?? '').replace(/\s+/g, ' ').trim();
   // Only a public issue has a page to link to: a rejected or merged one has none.
   const hasPage = (PUBLIC_STATUSES as readonly string[]).includes(status);
-  const blocks = [
-    words.hello,
-    words.intro,
-    `${words.report(issue.refCode, title)}\n${words.status[status]}`,
-    ...(hasPage ? [`${words.open}\n${links.issueUrl.replace('{issueId}', issue.issueId)}`] : []),
-    '———',
-    `${words.why}\n${links.unsubscribeUrl.replace('{token}', encodeURIComponent(to.token))}`,
-  ];
-  return { to: to.email, subject: words.subject(issue.refCode), text: blocks.join('\n\n') };
+  return compose(to, issue, links, {
+    subject: words.subject(issue.refCode),
+    intro: words.intro,
+    about: words.status[status],
+    open: hasPage ? words.open : null,
+  });
+}
+
+/** "The report you follow is old: is the problem still there?" */
+export function stillThereEmail(
+  to: FollowerAddress,
+  issue: FollowedIssue,
+  links: FollowerLinks,
+): MailMessage {
+  const words = WORDING[to.locale];
+  const subject = words.askSubject(issue.refCode);
+  return compose(to, issue, links, { subject, intro: words.ask, about: '', open: words.answer });
 }

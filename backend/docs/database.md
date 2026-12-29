@@ -148,6 +148,16 @@ emails each follower whose `notified_change` is older and then sets it, so a ret
 those who got nothing. Followers are deleted after the email of a final status (rejected,
 duplicate, can't fix), and by the daily cleanup 30 days after any other closing.
 
+## "Is it still there?"
+
+An open issue is due for a check `STILL_THERE_AFTER_DAYS` (14) days after it was reported or
+last confirmed (`issue.confirmed_at`, set by a "yes"). `still_there_yes` and `still_there_no`
+count the answers since staff last changed the status; the third "no" sets `needs_review`
+through `recordIssueChange`, with a history entry of reason `RESIDENTS_SAY_GONE`. Who answered
+is not in the database: a Redis key (a hash of device and issue) that expires after 7 days
+keeps a device to one answer. Every Monday at 09:00 the `notifications` queue asks the
+followers of due issues by email; `still_there_asked_at` keeps that to once in 14 days.
+
 ## Weekly digest
 
 Every Monday at 08:00 (Asia/Beirut) the worker computes each active municipality's last seven

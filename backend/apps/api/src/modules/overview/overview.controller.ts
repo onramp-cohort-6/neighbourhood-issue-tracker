@@ -194,6 +194,7 @@ export class OverviewController {
             contentType: 'image/jpeg',
           },
         ],
+        stillThere: { due: false, yes: 2, no: 0, lastAnswerAt: '2026-12-20T08:15:00.000Z' },
       },
     },
     errors: [{ code: 'NOT_FOUND', when: 'No such issue, or it was rejected or is a duplicate.' }],

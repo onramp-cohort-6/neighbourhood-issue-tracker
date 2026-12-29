@@ -6,6 +6,7 @@ import { csvOf, pageQueryShape, searchQuery } from './pagination.js';
 import { PRIORITY_REASON_CODES } from './priority.js';
 import { RESOLUTION_VERDICTS } from './resolution.js';
 import type { TenantScopedRole } from './roles.js';
+import { stillThereSchema } from './still-there.js';
 
 /**
  * ISSUES
@@ -60,6 +61,7 @@ export const ISSUE_EVENT_REASONS = [
   'POSSIBLE_DUPLICATE',
   'RESOLUTION_CHECK',
   'TRANSFERRED',
+  'RESIDENTS_SAY_GONE',
 ] as const;
 export type IssueEventReason = (typeof ISSUE_EVENT_REASONS)[number];
 
@@ -158,7 +160,7 @@ export const issueEventSchema = z.object({
     .enum(ISSUE_EVENT_REASONS)
     .nullable()
     .describe(
-      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `POSSIBLE_DUPLICATE`: the AI thinks this may be the issue in `possibleDuplicateOf`; a manager decides. `RESOLUTION_CHECK`: the AI opinion on the photos of the fix, in `resolutionCheck`. `TRANSFERRED`: another municipality passed the issue on to this one. Show your own text for each.',
+      'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `POSSIBLE_DUPLICATE`: the AI thinks this may be the issue in `possibleDuplicateOf`; a manager decides. `RESOLUTION_CHECK`: the AI opinion on the photos of the fix, in `resolutionCheck`. `TRANSFERRED`: another municipality passed the issue on to this one. `RESIDENTS_SAY_GONE`: three residents answered that the problem is no longer there; staff should check. Show your own text for each.',
     ),
   at: z.iso.datetime(),
 });
@@ -174,6 +176,7 @@ export const issueDetailSchema = issueSummarySchema.extend({
   media: z.array(issueMediaSchema),
   history: z.array(issueEventSchema).describe('Newest first, at most 50 entries.'),
   resolvedAt: z.iso.datetime().nullable(),
+  stillThere: stillThereSchema,
   hazards: z
     .array(z.string())
     .describe(

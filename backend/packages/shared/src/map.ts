@@ -5,6 +5,7 @@ import { DUPLICATE_RADIUS_METERS, ISSUE_CATEGORIES, ISSUE_SEVERITIES } from './i
 import { ISSUE_STATUSES } from './issue-status.js';
 import { localizedTextSchema } from './locale.js';
 import { csvOf, pageQueryShape, pageSchema, searchQuery } from './pagination.js';
+import { stillThereSchema } from './still-there.js';
 
 /**
  * PUBLIC MAP AND PLATFORM OVERVIEW
@@ -125,6 +126,7 @@ export const publicIssueSchema = mapIssueSchema.extend({
   resolutionPhotos: z
     .array(z.object({ url: z.string(), thumbnailUrl: z.string(), contentType: z.string() }))
     .describe('Photos staff took of the fix, as links that expire after one hour.'),
+  stillThere: stillThereSchema,
 });
 export type PublicIssue = z.infer<typeof publicIssueSchema>;
 export const supportResponseSchema = z.object({

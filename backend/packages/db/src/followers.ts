@@ -83,3 +83,16 @@ export async function deleteStaleFollowers(db: MainDb, before: Date): Promise<nu
     );
   return result.rowCount ?? 0;
 }
+
+/** Every follower of the issues of one municipality, for the weekly "still there?" email. */
+export function followersIn(db: MainDb, municipalityId: string) {
+  return db
+    .select({
+      id: issueFollower.id,
+      issueId: issueFollower.issueId,
+      email: issueFollower.email,
+      locale: issueFollower.locale,
+    })
+    .from(issueFollower)
+    .where(eq(issueFollower.municipalityId, municipalityId));
+}

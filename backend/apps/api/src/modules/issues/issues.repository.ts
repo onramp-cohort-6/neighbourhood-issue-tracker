@@ -69,6 +69,10 @@ const detailColumns = {
   descriptionI18n: issue.descriptionI18n,
   resolvedAt: issue.resolvedAt,
   hazards: issue.hazards,
+  confirmedAt: issue.confirmedAt,
+  stillThereYes: issue.stillThereYes,
+  stillThereNo: issue.stillThereNo,
+  stillThereAnswerAt: issue.stillThereAnswerAt,
 };
 
 /** Columns and direction of each sort. The last column is unique, so the order is total. */

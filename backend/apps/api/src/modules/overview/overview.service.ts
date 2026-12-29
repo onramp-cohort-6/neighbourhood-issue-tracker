@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { TenantDbProvider, localizedFrom, pendingSyncLagSeconds } from '@nit/db';
+import { TenantDbProvider, localizedFrom, pendingSyncLagSeconds, stillThereRow } from '@nit/db';
 import {
   MAP_MAX_ITEMS,
   NEARBY_MAX_ITEMS,
   toPage,
+  toStillThere,
   type IssueStats,
   type IssueStatus,
   type MapIssue,
@@ -17,6 +18,7 @@ import {
 } from '@nit/shared';
 import { AppError } from '../../common/errors/app-error.js';
 import { cursorValues } from '../../common/pagination/cursor.js';
+import { ENV, type Env } from '../../config/env.js';
 import { MediaUrlSigner } from '../../infra/storage/media-url-signer.js';
 import { ReportsService } from '../reports/reports.service.js';
 import { OverviewRepository, type PublicIssueRow } from './overview.repository.js';
@@ -51,6 +53,7 @@ export class OverviewService {
     @Inject(ReportsService) private readonly reports: ReportsService,
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(MediaUrlSigner) private readonly signer: MediaUrlSigner,
+    @Inject(ENV) private readonly env: Pick<Env, 'STILL_THERE_AFTER_DAYS'>,
   ) {}
 
   /**
@@ -62,10 +65,13 @@ export class OverviewService {
     const row = await this.repo.findPublic(issueId);
     if (!row) throw new AppError('NOT_FOUND', 'Issue not found');
     const db = await this.tenants.forMunicipality(row.municipalityId);
-    const [timeline, photos] = await Promise.all([
+    const [timeline, photos, answers] = await Promise.all([
       this.repo.statusTimeline(db, issueId),
       this.repo.resolutionPhotos(db, issueId),
+      stillThereRow(db, issueId),
     ]);
+    // In the index but not yet gone from it: the municipality no longer has the issue.
+    if (!answers) throw new AppError('NOT_FOUND', 'Issue not found');
     return {
       ...toMapIssue(row),
       resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
@@ -77,6 +83,7 @@ export class OverviewService {
         ...this.signer.links(photo.path),
         contentType: photo.contentType,
       })),
+      stillThere: toStillThere(answers, this.env.STILL_THERE_AFTER_DAYS),
     };
   }
 

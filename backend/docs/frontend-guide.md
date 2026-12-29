@@ -60,6 +60,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Support button, on and off    | `POST` and `DELETE /v1/issues/{issueId}/support`                                                 |
 | Issue details                 | `GET /v1/issues/{issueId}`                                                                       |
 | Issue details: email me       | `POST /v1/issues/{issueId}/followers` with `email` and `locale`                                  |
+| Issue details: still there?   | `POST /v1/issues/{issueId}/still-there` with `answer`, shown when `stillThere.due` is true       |
 | Unsubscribe page (`?token=`)  | `POST /v1/followers/unsubscribe` with the `token` of the link                                    |
 | Report: which municipality    | `GET /v1/geo/resolve` for the confirmed pin                                                      |
 | Report: similar issues        | `GET /v1/map/nearby` for the pin and category                                                    |
