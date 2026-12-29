@@ -278,6 +278,7 @@
     "sending": "Sending…",
     "limitReached": "You have sent the {count} reports allowed per day. You can still support existing issues.",
     "errorPhoto": "Please add at least one photo.",
+    "errorEmail": "This email address does not look right. Fix it, or leave the field empty.",
     "photo": {
       "intro": "Add 1 to 3 clear photos. The category and title are read from them.",
       "inputLabel": "Add photos of the issue",
@@ -288,7 +289,9 @@
       "more": "What should the municipality know?",
       "morePlaceholder": "For example: how long it has been there, or who it puts at risk…",
       "hint": "Only the municipality can read this. Write in any language.",
-      "guess": "This sounds like: {category}. The municipality confirms it from your photo."
+      "guess": "This sounds like: {category}. The municipality confirms it from your photo.",
+      "follow": "Email me when the status changes",
+      "followHint": "Nobody else sees the address, and every email has a link to stop."
     },
     "review": {
       "yourReport": "YOUR REPORT",

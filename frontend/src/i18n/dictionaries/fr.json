@@ -278,6 +278,7 @@
     "sending": "Envoi…",
     "limitReached": "Vous avez envoyé les {count} signalements autorisés par jour. Vous pouvez toujours soutenir des problèmes existants.",
     "errorPhoto": "Veuillez ajouter au moins une photo.",
+    "errorEmail": "Cette adresse e-mail semble incorrecte. Corrigez-la ou laissez le champ vide.",
     "photo": {
       "intro": "Ajoutez 1 à 3 photos nettes. La catégorie et le titre en sont déduits.",
       "inputLabel": "Ajouter des photos du problème",
@@ -288,7 +289,9 @@
       "more": "Que doit savoir la municipalité ?",
       "morePlaceholder": "Par exemple : depuis combien de temps le problème est là, ou qui il met en danger…",
       "hint": "Seule la municipalité peut lire ce texte. Écrivez dans la langue de votre choix.",
-      "guess": "Cela ressemble à : {category}. La municipalité le confirme à partir de votre photo."
+      "guess": "Cela ressemble à : {category}. La municipalité le confirme à partir de votre photo.",
+      "follow": "M’écrire quand le statut change",
+      "followHint": "Personne d’autre ne voit l’adresse, et chaque e-mail contient un lien pour arrêter."
     },
     "review": {
       "yourReport": "VOTRE SIGNALEMENT",
