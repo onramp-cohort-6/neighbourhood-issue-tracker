@@ -176,9 +176,25 @@ matter most:
   `FEATURE_...` settings switch off, one by one, the comparison with nearby issues, the
   check of repair photos and the category suggestions; the backend then does without them.
 - **`STAFF_SETUP_URL`**: the dashboard page that opens invite and password-reset links.
+- **Email** (invites and password resets) goes through the SMTP server of any provider
+  (Amazon SES, Resend, Postmark, Mailgun, Brevo, Google Workspace, ...):
+
+  | Setting                      | What it is                                                                                                                                          |
+  | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `SMTP_HOST`                  | The provider's SMTP server. Empty: no email is sent, see below.                                                                                     |
+  | `SMTP_PORT`                  | 587 unless set.                                                                                                                                     |
+  | `SMTP_SECURE`                | `false` for port 587 (the connection is upgraded with STARTTLS), `true` for port 465.                                                               |
+  | `SMTP_USER`, `SMTP_PASSWORD` | The sign-in the provider gives; both or neither. With them, the API refuses to sign in over a connection that is not encrypted.                     |
+  | `MAIL_FROM`                  | The sender, `Name <address>` or an address, on a domain verified with the provider (SPF and DKIM), or emails land in spam. Needed with `SMTP_HOST`. |
+
+  With `SMTP_HOST` empty, the API starts, warns once in the log and writes only the
+  recipient and subject of each email there. Whoever invites a staff member always gets the
+  setup link back as well, so a failed email never blocks an invite. A failed send is logged
+  with the error code only (`Email not sent: EAUTH`), never the address or the link.
+
 - **`NODE_ENV=production`**: the API then no longer creates the bucket by itself (the setup
-  step does), and the email stand-in stops writing email contents, such as setup links, to
-  the log.
+  step does), and without `SMTP_HOST` the contents of emails, such as setup links, are no
+  longer written to the log.
 
 If a required setting is missing or wrong, the API or worker stops at start with
 `Invalid environment` and the name of the setting.
@@ -210,7 +226,8 @@ To collect numbers, set `METRICS_TOKEN` and point a Prometheus-compatible tool a
 
 ## Still to decide before going live
 
-- **Email provider:** invite and password-reset emails are only written to the log.
+- **Email provider:** any SMTP server works (the `SMTP_*` settings above); which provider, and
+  the sender's domain, are still to choose. Until then no email is sent.
 - **Hosting:** where the team will deploy, which decides between option 1 and option 2.
 - **Swagger in production:** `/v1/docs` is public by default. It holds no secrets; to hide it,
   set `API_DOCS_ENABLED=false` in `.env.production` and restart the API.

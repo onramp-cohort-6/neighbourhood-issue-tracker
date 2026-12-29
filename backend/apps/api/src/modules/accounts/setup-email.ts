@@ -1,5 +1,5 @@
+import type { MailMessage } from '@nit/mail';
 import type { AccountTokenPurpose, SetupLink } from '@nit/shared';
-import type { MailMessage } from '../../infra/mail/mailer.js';
 
 /**
  * The email carrying a setup link. Staff have no language preference stored yet, so

@@ -10,7 +10,7 @@ import {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
-import { Mailer } from '../src/infra/mail/mailer.js';
+import { Mailer } from '@nit/mail';
 import { SEEDED, signIn, startApp } from './support/app.js';
 
 const { account } = mainSchema;

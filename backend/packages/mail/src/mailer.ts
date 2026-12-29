@@ -6,8 +6,8 @@ export interface MailMessage {
 }
 
 /**
- * Sends email. Callers depend only on this, so switching provider (once the team picks
- * one) means adding one implementation and choosing it in `MailModule`.
+ * Sends email. Callers depend only on this; `createMailer` picks the implementation from
+ * the environment, in the API and in the worker alike.
  */
 export abstract class Mailer {
   abstract send(message: MailMessage): Promise<void>;

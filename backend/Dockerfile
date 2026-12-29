@@ -22,6 +22,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY packages/db/package.json packages/db/
 COPY packages/logging/package.json packages/logging/
+COPY packages/mail/package.json packages/mail/
 COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY . .
@@ -36,6 +37,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY packages/db/package.json packages/db/
 COPY packages/logging/package.json packages/logging/
+COPY packages/mail/package.json packages/mail/
 COPY packages/shared/package.json packages/shared/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm install --prod --frozen-lockfile --filter "@nit/${APP}..."
@@ -49,6 +51,7 @@ COPY --from=deps --chown=node:node /app ./
 COPY --from=build --chown=node:node /app/packages/shared/dist packages/shared/dist
 COPY --from=build --chown=node:node /app/packages/db/dist packages/db/dist
 COPY --from=build --chown=node:node /app/packages/logging/dist packages/logging/dist
+COPY --from=build --chown=node:node /app/packages/mail/dist packages/mail/dist
 COPY --from=build --chown=node:node /app/packages/db/migrations packages/db/migrations
 COPY --from=build --chown=node:node /app/apps/${APP}/dist apps/${APP}/dist
 USER node

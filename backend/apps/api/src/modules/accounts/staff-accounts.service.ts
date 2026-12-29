@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { TenantDbProvider, newId, recordAudit, type MunicipalityDb } from '@nit/db';
+import { Mailer } from '@nit/mail';
 import {
   ACCOUNT_TOKEN_TTL_HOURS,
   type AccountTokenPurpose,
@@ -12,7 +13,6 @@ import {
 } from '@nit/shared';
 import { AppError, fieldError } from '../../common/errors/app-error.js';
 import { ENV, type Env } from '../../config/env.js';
-import { Mailer } from '../../infra/mail/mailer.js';
 import { AccountsRepository, isUniqueViolation } from './accounts.repository.js';
 import {
   UNSET_PASSWORD_PREFIX,
