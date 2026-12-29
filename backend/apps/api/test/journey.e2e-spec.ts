@@ -45,7 +45,9 @@ describe('A report from resident to resolution (e2e)', () => {
     mainDb = app.get(MAIN_DB);
     const tenants = app.get(TenantDbProvider);
     db = await tenants.forMunicipality(MUNICIPALITY);
-    pipeline = new ReportPipeline(mainDb, tenants, new FakeCivicAI());
+    pipeline = new ReportPipeline(mainDb, tenants, new FakeCivicAI(), {
+      AI_REVIEW_BELOW_CONFIDENCE: 0.5,
+    });
   });
 
   afterAll(async () => {

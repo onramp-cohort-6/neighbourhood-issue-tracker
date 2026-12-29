@@ -37,6 +37,7 @@ import {
   type ReportAnalysis,
 } from '@nit/shared';
 import { CIVIC_AI } from '../ai/fake-civic-ai.js';
+import { ENV, type Env } from '../config/env.js';
 import { MAIN_DB } from '../infra/infra.module.js';
 
 const { report } = mainSchema;
@@ -101,6 +102,7 @@ export class ReportPipeline {
     @Inject(MAIN_DB) private readonly mainDb: MainDb,
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(CIVIC_AI) private readonly ai: CivicAI,
+    @Inject(ENV) private readonly env: Pick<Env, 'AI_REVIEW_BELOW_CONFIDENCE'>,
   ) {}
 
   async process(reportId: string): Promise<PipelineOutcome> {
@@ -166,6 +168,8 @@ export class ReportPipeline {
     // A report that tries to give the model orders may have steered its answer. It always
     // becomes an issue of its own: as a +1 on another issue, nobody would look at it.
     const suspicious = analysis.ok && analysis.instructionsInInput === true;
+    // The AI answered but was not sure: staff check what it chose.
+    const unsure = analysis.ok && analysis.confidence < this.env.AI_REVIEW_BELOW_CONFIDENCE;
 
     // Decided outside the transaction first (the AI is slow), so the AI is not asked to
     // route an issue that is about to become an upvote. Checked again under the lock below.
@@ -235,7 +239,7 @@ export class ReportPipeline {
           : [],
         location,
         fieldRoleId,
-        needsReview: !analysis.ok || suspicious,
+        needsReview: !analysis.ok || suspicious || unsure,
         hazards: analysis.ok && analysis.valid ? (analysis.hazards ?? []) : [],
         reportedAt: row.createdAt,
         photos: row.photos,

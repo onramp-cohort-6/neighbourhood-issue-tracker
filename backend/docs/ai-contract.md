@@ -13,6 +13,8 @@ those schemas, so this page and that file always agree.
 - Every request is `POST`, JSON, with:
   - `Authorization: Bearer <CIVIC_AI_TOKEN>`
   - `X-Contract-Version: 1`
+  - `X-Request-Id`: the ID on the worker's log lines for the job (the request that queued
+    it, or the job's own ID), so the two logs can be joined. Left out when there is none.
 - Answer `200` with the response body below. Answer any non-2xx status when you could
   not do the work. Answer within 20 seconds.
 
@@ -69,6 +71,8 @@ Response:
 - `title` and `description` are objects of language code to text. Give every language
   you can; the backend fills the rest through `/translate`.
 - `confidence` is 0 to 1. It is kept in the issue history, for staff and for tuning the model.
+  Below the worker's `AI_REVIEW_BELOW_CONFIDENCE` (0.5 unless set) the issue is marked
+  `needsReview`, so staff check what the AI chose.
 
 Optional fields. Send any of them, or none. One that is malformed is dropped on its own;
 it never costs the rest of the answer. In `hazards`, only the codes the backend does not

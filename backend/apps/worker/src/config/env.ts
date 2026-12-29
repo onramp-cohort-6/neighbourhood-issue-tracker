@@ -18,6 +18,14 @@ const envSchema = z
      * Unset: PUBLIC_API_URL. The AI service's PHOTO_ALLOWED_ORIGINS must name the same origin.
      */
     CIVIC_AI_PHOTO_BASE_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
+    /**
+     * An analysis the AI is less sure of than this (0 to 1) marks the issue `needsReview`,
+     * so staff check the category it chose. 0 turns the check off.
+     */
+    AI_REVIEW_BELOW_CONFIDENCE: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.coerce.number().min(0).max(1).default(0.5),
+    ),
     /** Same secret as the API's: the worker signs photo links for the AI service. */
     MEDIA_URL_SECRET: z.string().min(32).optional(),
     /** The photo bucket, same settings as the API's: the worker removes orphaned photos. */

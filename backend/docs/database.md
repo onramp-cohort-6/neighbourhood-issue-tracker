@@ -142,7 +142,8 @@ burst of 100 changes costs one sync job, not 100.
 2. No municipality covers the point: mark it `unassigned` and stop.
 3. Ask the AI (`CivicAI`, see `packages/shared/src/civic-ai.ts`): valid? category,
    severity, title. A failure or a 20-second timeout never stops the report: the issue
-   is created with `needsReview`.
+   is created with `needsReview`. So is an issue the AI was not sure of (a confidence
+   below `AI_REVIEW_BELOW_CONFIDENCE`, 0.5 unless set).
 4. In the municipality DB, one transaction, with an advisory lock on the category:
    - an open issue of the same category within 150 m, reported in the last 30 days:
      the report becomes an **upvote** on it;
