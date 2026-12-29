@@ -3798,3 +3798,40 @@ select:focus-visible {
 .photo-list .icon-button { position: absolute; top: 5px; inset-inline-end: 5px; background: #ffffffe6; }
 .review-block { margin-bottom: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
 .review-block h4 { margin: 0; font-size: 15px; }
+
+/* Staff, teams, activity, account and municipality pages */
+.admin-table table { width: 100%; border-collapse: collapse; }
+.admin-table th, .admin-table td { padding: 14px 16px; text-align: start; font-size: 13px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.admin-table thead th { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.admin-table tbody tr:last-child > * { border-bottom: 0; }
+.admin-table .table-text small { color: var(--muted); font-weight: 400; }
+.admin-table tr.is-inactive, .team-card.is-inactive { opacity: 0.6; }
+.state-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.state-pill.on { background: #e4f0e6; color: #2f6b4a; }
+.state-pill.off { background: #eceeee; color: #5f6b68; }
+.team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.team-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.team-card header, .team-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.team-card h3 { margin: 0; font-size: 15px; }
+.team-card > p { margin: 0; font-size: 13px; color: var(--muted); }
+.team-card footer { margin-top: auto; }
+.choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 14px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.choice-grid legend { padding: 0 6px; font-size: 12px; font-weight: 600; }
+.setup-link > div { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.setup-link p { margin: 0; }
+.setup-link input { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; background: #fff; }
+.setup-link .button { align-self: flex-start; }
+.account-grid { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(280px, 1.2fr); gap: 20px; align-items: start; }
+.account-grid .panel { padding: 22px; }
+.account-grid h2 { margin: 0; font-size: 16px; }
+.account-facts { margin: 0; display: grid; gap: 14px; }
+.account-facts dt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.account-facts dd { margin: 3px 0 0; font-weight: 600; }
+.boundary-editor details { margin-top: 8px; font-size: 12px; }
+.boundary-editor textarea { width: 100%; margin-top: 8px; font-family: monospace; font-size: 12px; }
+.category-guess { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #eff4e8; font-size: 13px; }
+.priority-reasons { margin: 0 0 16px; font-size: 13px; }
+.priority-reasons summary { cursor: pointer; font-weight: 600; }
+.priority-reasons ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.priority-reasons li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+@media (max-width: 760px) { .account-grid { grid-template-columns: 1fr; } }

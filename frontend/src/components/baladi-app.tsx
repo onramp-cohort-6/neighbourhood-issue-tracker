@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { HelpDialog } from "@/components/dialogs/help-dialog";
 import { IssueDetail } from "@/components/issue/issue-detail";
+import { MunicipalitiesAdmin } from "@/components/master/municipalities-admin";
 import { MasterDashboard } from "@/components/master/master-dashboard";
 import { MunicipalWorkspace } from "@/components/municipal/municipal-workspace";
 import { StaffIssue } from "@/components/municipal/staff-issue";
@@ -12,6 +13,9 @@ import { MapExplorer } from "@/components/resident/map-explorer";
 import { MyReports } from "@/components/resident/my-reports";
 import { Overview } from "@/components/resident/overview";
 import { PageHeading } from "@/components/resident/page-heading";
+import { AccountPage } from "@/components/staff/account-page";
+import { AuditLog } from "@/components/staff/audit-log";
+import { TeamPage } from "@/components/staff/team-page";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
 import { canOpen, homeViewFor, isStaffView, type View } from "@/components/shell/views";
@@ -46,7 +50,7 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
 
   const municipalityId = inspected || (session.kind === "resident" ? session.municipalityId : session.staff.municipalityId) || "";
   const cityName = nameOf(municipalityId);
-  const residentView = view === "municipal" || view === "master" ? null : view;
+  const residentView = isStaffView(view) ? null : (view as "overview" | "explore" | "map" | "mine" | "supported");
   const municipalStaff = session.kind === "staff" && session.staff.role !== "master_admin" ? session.staff : null;
 
   // The report map opens around the issues of the resident's municipality.
@@ -78,6 +82,10 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
           )}
 
           {view === "municipal" && municipalStaff && <MunicipalWorkspace cityName={cityName} role={municipalStaff.role} onSelect={setSelected} onToast={setToast}/>}
+          {view === "team" && municipalStaff && <TeamPage cityName={cityName} selfId={municipalStaff.id} onToast={setToast}/>}
+          {view === "activity" && municipalStaff && <AuditLog cityName={cityName} onSelect={setSelected}/>}
+          {view === "account" && session.kind === "staff" && <AccountPage staff={session.staff} cityName={cityName} onToast={setToast}/>}
+          {view === "municipalities" && <MunicipalitiesAdmin onToast={setToast}/>}
           {view === "master" && <MasterDashboard onSelect={setSelected} onInspect={id => { setInspected(id); navigate("municipal"); }}/>}
           {view === "municipal" && role === "master_admin" && (
             <>
