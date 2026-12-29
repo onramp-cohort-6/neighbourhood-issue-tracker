@@ -2,25 +2,28 @@
 
 import { useState } from "react";
 import { HelpDialog } from "@/components/dialogs/help-dialog";
-import { UpdatesDialog } from "@/components/dialogs/updates-dialog";
 import { IssueDetail } from "@/components/issue/issue-detail";
 import { MasterDashboard } from "@/components/master/master-dashboard";
 import { MunicipalWorkspace } from "@/components/municipal/municipal-workspace";
+import { StaffIssue } from "@/components/municipal/staff-issue";
 import { ReportForm } from "@/components/report/report-form";
 import { IssueBrowser } from "@/components/resident/issue-browser";
+import { MapExplorer } from "@/components/resident/map-explorer";
+import { MyReports } from "@/components/resident/my-reports";
 import { Overview } from "@/components/resident/overview";
 import { PageHeading } from "@/components/resident/page-heading";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
 import { canOpen, homeViewFor, isStaffView, type View } from "@/components/shell/views";
 import { Toast } from "@/components/ui/toast";
-import { useIssueStore } from "@/hooks/use-issue-store";
-import { useWorkspaceSession } from "@/hooks/use-workspace-session";
+import { useMunicipalities } from "@/hooks/use-municipalities";
+import { useIssueList } from "@/hooks/use-public-issues";
+import { useWorkspaceSession } from "@/hooks/use-session";
+import { useSupport } from "@/hooks/use-support";
 import { useI18n } from "@/i18n/provider";
-import type { Issue, Municipality } from "@/lib/issues";
-import { canManageIssues, type DemoSession, type Workspace } from "@/lib/session";
-
-type Modal = "report" | "help" | "updates" | null;
+import { errorText } from "@/lib/api/errors";
+import { isInLebanon } from "@/lib/geo";
+import { roleOf, writeSession, type Session, type Workspace } from "@/lib/session";
 
 export default function BaladiApp({ workspace }: { workspace: Workspace }) {
   const { t } = useI18n();
@@ -29,21 +32,25 @@ export default function BaladiApp({ workspace }: { workspace: Workspace }) {
   return <WorkspaceShell session={session} onSignOut={signOut}/>;
 }
 
-function WorkspaceShell({ session, onSignOut }: { session: DemoSession; onSignOut: () => void }) {
+function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
   const { t } = useI18n();
-  const store = useIssueStore();
-  const { role } = session;
+  const { nameOf } = useMunicipalities();
+  const role = roleOf(session);
   const [view, setView] = useState<View>(homeViewFor(role));
-  const [cityOverride, setCityOverride] = useState<Municipality | null>(null);
-  const [modal, setModal] = useState<Modal>(null);
+  const [inspected, setInspected] = useState("");
+  const [modal, setModal] = useState<"report" | "help" | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
+  const support = useSupport({ onError: error => setToast(errorText(error, t)) });
 
-  const city = cityOverride ?? session.municipality;
-  const canManage = canManageIssues(role);
-  const localIssues = store.issues.filter(issue => issue.municipality === city);
-  const activeIssue = store.issues.find(issue => issue.id === selected);
+  const municipalityId = inspected || (session.kind === "resident" ? session.municipalityId : session.staff.municipalityId) || "";
+  const cityName = nameOf(municipalityId);
+  const residentView = view === "municipal" || view === "master" ? null : view;
+  const municipalStaff = session.kind === "staff" && session.staff.role !== "master_admin" ? session.staff : null;
+
+  // The report map opens around the issues of the resident's municipality.
+  const nearHome = useIssueList({ municipalityId, limit: 50 }, session.kind === "resident").data?.pages[0].items.find(issue => isInLebanon(issue.location))?.location;
 
   function navigate(next: View) {
     if (!canOpen(role, next)) return;
@@ -51,48 +58,35 @@ function WorkspaceShell({ session, onSignOut }: { session: DemoSession; onSignOu
     setMobileNav(false);
   }
 
-  function submitReport(issue: Issue) {
-    if (!store.addReport(issue)) { setToast(t("toast.dailyLimit")); return; }
-    setCityOverride(issue.municipality);
-    setModal(null);
-    navigate("mine");
-    setSelected(issue.id);
-    setToast(t("toast.reportSaved"));
-  }
-
-  function moveIssue(issue: Issue, to: Issue["status"]) {
-    if (!canManage || issue.status === to) return;
-    if (to === "resolved" && !issue.afterImage) { setSelected(issue.id); setToast(t("toast.needAfterPhoto")); return; }
-    store.moveIssue(issue, to);
-    setToast(t("toast.moved", { id: issue.id, status: t(`status.${to}`) }));
-  }
-
-  const residentView = view === "municipal" || view === "master" ? null : view;
-
   return (
     <div className={`app-shell ${isStaffView(view) ? "staff-shell" : ""}`}>
       {mobileNav && <button className="sidebar-scrim" aria-label={t("shell.closeNavigation")} onClick={() => setMobileNav(false)}/>}
-      <Sidebar role={role} email={session.email} city={city} view={view} open={mobileNav} myReportCount={store.issues.filter(issue => issue.mine).length}
-        onNavigate={navigate} onCityChange={setCityOverride} onHelp={() => setModal("help")} onSignOut={onSignOut}/>
+      <Sidebar role={role} person={session.kind === "staff" ? session.staff : undefined} municipalityId={municipalityId} view={view} open={mobileNav}
+        onNavigate={navigate} onCityChange={id => writeSession({ kind: "resident", municipalityId: id })} onHelp={() => setModal("help")} onSignOut={onSignOut}/>
 
       <div className="main-shell">
-        <Topbar role={role} city={city} view={view} onOpenMenu={() => setMobileNav(true)} onOpenUpdates={() => setModal("updates")}/>
+        <Topbar role={role} cityName={cityName} view={view} onOpenMenu={() => setMobileNav(true)}/>
         <main className="main-content">
-          {role === "master" && view === "municipal" && (
-            <div className="inspection-navigation">
-              <button className="button secondary" onClick={() => navigate("master")}>{t("shell.backToMaster")}</button>
-              <span>{t("shell.readOnlyInspection", { city: t(`municipality.${city}`) })}</span>
-            </div>
-          )}
-          {store.saveWarning && <div className="notice warning" role="alert">{t("shell.storageWarning")}</div>}
-          {residentView && <PageHeading view={residentView} city={city} onReport={() => setModal("report")}/>}
+          {residentView && <PageHeading view={residentView} cityName={cityName} onReport={() => setModal("report")}/>}
 
-          {residentView === "overview" && <Overview issues={localIssues} city={city} onSelectIssue={setSelected} onOpenMap={() => navigate("map")} onHelp={() => setModal("help")}/>}
-          {view === "master" && <MasterDashboard issues={store.issues} onSelect={issue => setSelected(issue.id)} onInspect={name => { setCityOverride(name); navigate("municipal"); }}/>}
-          {view === "municipal" && <MunicipalWorkspace issues={localIssues} city={city} role={role === "master" ? "viewer" : role} onSelect={issue => setSelected(issue.id)} onMove={moveIssue}/>}
-          {residentView && (
-            <IssueBrowser key={residentView} view={residentView} city={city} issues={localIssues} supported={store.supported}
-              onSupport={store.toggleSupport} onSelect={setSelected} onReport={() => setModal("report")} onViewAll={() => navigate("explore")}/>
+          {view === "overview" && <Overview municipalityId={municipalityId} cityName={cityName} onSelect={setSelected} onOpenMap={() => navigate("map")} onHelp={() => setModal("help")}/>}
+          {view === "map" && <MapExplorer key={municipalityId} municipalityId={municipalityId} cityName={cityName} onSelect={setSelected}/>}
+          {view === "mine" && <MyReports onSelect={setSelected} onReport={() => setModal("report")}/>}
+          {(view === "overview" || view === "explore" || view === "supported") && (
+            <IssueBrowser key={view} view={view} municipalityId={municipalityId} cityName={cityName} supported={support.ids}
+              onSupport={support.toggle} onSelect={setSelected} onReport={() => setModal("report")} onViewAll={() => navigate("explore")}/>
+          )}
+
+          {view === "municipal" && municipalStaff && <MunicipalWorkspace cityName={cityName} role={municipalStaff.role} onSelect={setSelected} onToast={setToast}/>}
+          {view === "master" && <MasterDashboard onSelect={setSelected} onInspect={id => { setInspected(id); navigate("municipal"); }}/>}
+          {view === "municipal" && role === "master_admin" && (
+            <>
+              <div className="inspection-navigation">
+                <button className="button secondary" onClick={() => { setInspected(""); navigate("master"); }}>{t("shell.backToMaster")}</button>
+                <span>{t("shell.readOnlyInspection", { city: cityName })}</span>
+              </div>
+              <IssueBrowser view="explore" municipalityId={municipalityId} cityName={cityName} supported={[]} onSelect={setSelected}/>
+            </>
           )}
 
           <footer className="page-footer">
@@ -104,22 +98,14 @@ function WorkspaceShell({ session, onSignOut }: { session: DemoSession; onSignOu
       </div>
 
       {modal === "report" && (
-        <ReportForm municipality={city} issues={store.issues} onClose={() => setModal(null)} onSubmit={submitReport}
-          onSupport={id => { store.addSupport(id); setModal(null); setSelected(id); setToast(t("toast.supportAdded")); }}/>
+        <ReportForm center={nearHome} onClose={() => setModal(null)}
+          onSent={refCode => { setModal(null); navigate("mine"); setToast(t("toast.reportSent", { id: refCode })); }}
+          onSupport={id => { support.add(id); setModal(null); setSelected(id); }}/>
       )}
-      {activeIssue && (
-        <IssueDetail key={activeIssue.id} issue={activeIssue} issues={store.issues} supported={store.supported.includes(activeIssue.id)}
-          canManage={canManage && view === "municipal"} canRoute={role === "admin"}
-          onSupport={() => store.toggleSupport(activeIssue.id)} onClose={() => setSelected(null)} onUpdate={store.updateIssue}
-          onSubscribe={() => { setSelected(null); setModal("updates"); }}
-          onMerge={targetId => { store.mergeInto(activeIssue, targetId); setSelected(targetId); setToast(t("toast.merged")); }}/>
-      )}
+      {selected && (municipalStaff
+        ? <StaffIssue key={selected} issueId={selected} role={municipalStaff.role} municipalityId={municipalityId} onClose={() => setSelected(null)} onToast={setToast}/>
+        : <IssueDetail key={selected} issueId={selected} supported={support.has(selected)} onSupport={role === "resident" ? () => support.toggle(selected) : undefined} onClose={() => setSelected(null)}/>)}
       {modal === "help" && <HelpDialog onClose={() => setModal(null)}/>}
-      {modal === "updates" && (
-        <UpdatesDialog email={store.email} subscribed={store.subscribed} onEmailChange={store.saveEmail} onClose={() => setModal(null)}
-          onSubscribe={() => { store.confirmSubscription(); setToast(t("toast.emailSaved")); }}
-          onRemove={() => { store.clearEmailPreference(); setToast(t("toast.emailRemoved")); }}/>
-      )}
       {toast && <Toast message={toast} onDismiss={() => setToast("")}/>}
     </div>
   );
