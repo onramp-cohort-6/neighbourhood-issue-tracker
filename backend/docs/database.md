@@ -57,7 +57,7 @@ visible to staff:** the device behind a report.
 | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `field_role`   | Multilingual name and description (the AI routes by them) and the categories it handles                                 |
 | `staff`        | `account_id` from the main DB, role (`field_officer`, `municipality_manager` or `viewer`), field role                   |
-| `issue`        | Status, category, severity (codes, CHECKed), multilingual title and description, location, `version`                    |
+| `issue`        | Status, category, severity (codes, CHECKed), multilingual title and description, location, `version`, `embedding`       |
 | `issue_report` | Every report behind an issue. `report_id` is the key, so one report can never count twice                               |
 | `issue_media`  | Photos: the resident's (`report`) and the proof of the fix (`resolution`); objects in the S3 bucket, keys here          |
 | `issue_event`  | Append-only history; it is also the audit trail. Never updated or deleted                                               |
@@ -148,6 +148,17 @@ burst of 100 changes costs one sync job, not 100.
    - an open issue of the same category within 150 m, reported in the last 30 days:
      the report becomes an **upvote** on it;
    - otherwise a **new issue**, routed to the field role the AI picks.
+
+   When the AI service is connected it decides instead whether the report is one of the open
+   issues within 150 m ([ai-contract.md](ai-contract.md)); the fixed rule above is the fallback.
+
+   **Embeddings.** The analysis may carry a vector of the issue. A new issue keeps it in
+   `issue.embedding` (pgvector `vector(1024)`, HNSW index for cosine distance) with the
+   model that made it in `embedding_model`. For each open issue near a new report, the
+   database computes `1 - (embedding <=> report vector)` and the result goes to the AI as
+   `similarity`. It is null when either side has no vector or the models differ; a vector
+   that is not 1024 long, or all zeros, is not stored. Nothing depends on a vector being there.
+
 5. Mark the report `routed` with its issue, then request an index sync.
 
 Running it twice is harmless: `issue_report.report_id` is unique, so a retry finds the

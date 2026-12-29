@@ -106,6 +106,40 @@ describe('HttpCivicAI against a stand-in AI service', () => {
     expect(last?.headers['x-request-id']).toBeUndefined();
   });
 
+  it('returns the vector of the analysis with its model, and none when the AI sends none', async () => {
+    const body = {
+      valid: true,
+      category: 'pothole',
+      severity: 'high',
+      title: { en: 'Large pothole' },
+      description: null,
+      confidence: 0.91,
+    };
+    const vector = Array.from({ length: 8 }, (_, index) => index / 10);
+    answer = {
+      status: 200,
+      body: { ...body, embedding: { model: 'embed-test', dimensions: 8, vector } },
+    };
+    expect(await ai.analyzeReport(report)).toMatchObject({
+      ok: true,
+      embedding: { model: 'embed-test', vector },
+    });
+
+    answer = { status: 200, body };
+    const without = await ai.analyzeReport(report);
+    expect(without).toMatchObject({ ok: true, category: 'pothole' });
+    expect(without).not.toHaveProperty('embedding');
+
+    // A vector that is not as long as it says is dropped; the analysis is kept.
+    answer = {
+      status: 200,
+      body: { ...body, embedding: { model: 'embed-test', dimensions: 9, vector } },
+    };
+    const malformed = await ai.analyzeReport(report);
+    expect(malformed).toMatchObject({ ok: true, category: 'pothole' });
+    expect(malformed).not.toHaveProperty('embedding');
+  });
+
   it('asks whether a report is an open issue, and trusts only an answer about a candidate', async () => {
     const candidate = {
       issueId: 'iss_1',
@@ -114,6 +148,7 @@ describe('HttpCivicAI against a stand-in AI service', () => {
       photoPaths: ['reports/a.jpg', 'reports/b.jpg', 'reports/c.jpg', 'reports/d.jpg'],
       distanceMeters: 12,
       ageHours: 5,
+      similarity: 0.87,
     };
     const ask = () =>
       ai.matchDuplicate(
@@ -124,9 +159,9 @@ describe('HttpCivicAI against a stand-in AI service', () => {
     answer = { status: 200, body: { verdict: 'same', issueId: 'iss_1', confidence: 0.9 } };
     expect(await ask()).toEqual({ verdict: 'same', issueId: 'iss_1', confidence: 0.9 });
     expect(last?.path).toBe('/v1/match-duplicate');
-    // Three photo links at most, no candidate without photos, and no similarity yet.
+    // Three photo links at most, no candidate without photos, and the similarity it was given.
     expect(last?.body.candidates).toHaveLength(1);
-    expect(last?.body.candidates[0]).toMatchObject({ issueId: 'iss_1', similarity: null });
+    expect(last?.body.candidates[0]).toMatchObject({ issueId: 'iss_1', similarity: 0.87 });
     expect(last?.body.candidates[0].photoUrls).toHaveLength(3);
     expect(last?.body.report.photoUrls[0]).toContain('/v1/media/reports/new.jpg?');
 
@@ -136,6 +171,14 @@ describe('HttpCivicAI against a stand-in AI service', () => {
     expect(await ask()).toBeNull();
     answer = { status: 404, body: {} };
     expect(await ask()).toBeNull();
+
+    // An issue without a vector: null, as the contract says.
+    answer = { status: 200, body: { verdict: 'different', issueId: null, confidence: 0.9 } };
+    await ai.matchDuplicate(
+      { category: 'pothole', title: { en: 'Hole' }, photoPaths: ['reports/new.jpg'] },
+      [{ ...candidate, similarity: null }],
+    );
+    expect(last?.body.candidates[0].similarity).toBeNull();
 
     // Nothing to compare: the service is not asked.
     last = undefined;

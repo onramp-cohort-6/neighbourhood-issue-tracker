@@ -17,7 +17,12 @@ import {
   type MunicipalityDb,
   findDuplicateCandidate,
 } from '@nit/db';
-import { DUPLICATE_AUTO_CONFIDENCE, type CivicAI, type IssueCategory } from '@nit/shared';
+import {
+  DUPLICATE_AUTO_CONFIDENCE,
+  EMBEDDING_DIMENSIONS,
+  type CivicAI,
+  type IssueCategory,
+} from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
 import { parseEnv } from '../src/config/env.js';
@@ -200,6 +205,78 @@ describe('Report pipeline and index sync (e2e)', () => {
 
     expect(below).toMatchObject({ status: 'reported', category: 'graffiti', needsReview: true });
     expect(at).toMatchObject({ status: 'reported', category: 'graffiti', needsReview: false });
+  });
+
+  it('stores the vector of the analysis and sends its similarity to nearby issues', async () => {
+    const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+    const analyze = vi.spyOn(ai, 'analyzeReport');
+    const match = vi.spyOn(ai, 'matchDuplicate');
+    /** A vector of the stored length pointing along one axis. */
+    const along = (axis: number) =>
+      Array.from({ length: EMBEDDING_DIMENSIONS }, (_, index) => (index === axis ? 1 : 0));
+    const point = await freePoint('sidewalk', [20, 40, 60, 80]);
+    // Only the issues of this test: an open issue of another category may be near too.
+    const mine = new Set<string>();
+    let seen: (number | null)[] = [];
+    const reportAt = async (
+      meters: number,
+      embedding: { model: string; vector: number[] } | undefined,
+    ) => {
+      analyze.mockResolvedValueOnce({
+        ok: true,
+        valid: true,
+        category: 'sidewalk',
+        severity: 'low',
+        title: { en: 'Broken paving' },
+        description: null,
+        confidence: 0.9,
+        ...(embedding ? { embedding } : {}),
+      });
+      // "Different" keeps every report an issue of its own, so each can be compared.
+      match.mockImplementationOnce(async (_report, candidates) => {
+        seen = candidates
+          .filter((candidate) => mine.has(candidate.issueId))
+          .map((candidate) => candidate.similarity);
+        return { verdict: 'different', issueId: null, confidence: 0.9 };
+      });
+      const outcome = await run(await submit({ point: north(point, meters) }));
+      const issueId = (outcome as { issueId: string }).issueId;
+      mine.add(issueId);
+      const [row] = await tenantDb
+        .select({ embedding: issue.embedding, embeddingModel: issue.embeddingModel })
+        .from(issue)
+        .where(eq(issue.id, issueId));
+      return row;
+    };
+
+    // The first issue keeps its vector and the model that made it.
+    const first = await reportAt(0, { model: 'embed-a', vector: along(0) });
+    expect(first?.embeddingModel).toBe('embed-a');
+    expect(first?.embedding).toEqual(along(0));
+
+    // The same direction, whatever the length: 1.
+    const half = along(0).map((value) => value / 2);
+    await reportAt(20, { model: 'embed-a', vector: half });
+    expect(seen).toEqual([1]);
+
+    // At a right angle to both: 0, for each of the two issues.
+    await reportAt(40, { model: 'embed-a', vector: along(1) });
+    expect(seen).toEqual([0, 0]);
+
+    // Another model made it: its vectors cannot be compared with the stored ones.
+    await reportAt(60, { model: 'embed-b', vector: along(0) });
+    expect(seen).toEqual([null, null, null]);
+
+    // No vector, or one of another length: no similarity, and none stored.
+    const none = await reportAt(80, undefined);
+    expect(seen).toEqual([null, null, null, null]);
+    expect(none).toEqual({ embedding: null, embeddingModel: null });
+    const short = await reportAt(80, { model: 'embed-a', vector: [1, 0, 0] });
+    expect(seen).toEqual([null, null, null, null, null]);
+    expect(short).toEqual({ embedding: null, embeddingModel: null });
+
+    analyze.mockRestore();
+    match.mockRestore();
   });
 
   it("follows the AI's opinion on whether a nearby report is the same issue", async () => {

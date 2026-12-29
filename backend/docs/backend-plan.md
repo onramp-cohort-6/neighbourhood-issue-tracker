@@ -181,6 +181,13 @@ there, the backend answers from its fixed rules and nothing fails.
   backlog at `GET /v1/metrics`.
 - The Swagger page always opens in light mode, whatever the browser's theme; the bulb in its top
   bar still switches to dark.
+- `backend/ai-gaps`: the worker sends the job's request ID to the AI service as `X-Request-Id`,
+  and an analysis the AI was not sure of (below `AI_REVIEW_BELOW_CONFIDENCE`, 0.5) marks the
+  issue `needsReview`.
+- `backend/duplicate-embeddings`: the vector the AI returns with an analysis is stored with the
+  issue (`issue.embedding`, pgvector, 1024 values, with the model that made it), and the
+  duplicate check sends the cosine `similarity` of a new report to each open issue near it.
+  Without a vector, or without AI, `similarity` is null and nothing else changes.
 
 ## Next, in order
 
@@ -189,24 +196,23 @@ Each line is one branch and one pull request.
 | #   | Branch                         | Delivers                                                                                                 | Needs from           |
 | --- | ------------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------- |
 | 1   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
-| 2   | `backend/duplicate-embeddings` | Store embeddings (pgvector) and send `similarity` to the duplicate check                                 | Maroun: decision 6   |
-| 3   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
+| 2   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
 
 The endpoints were built ahead of the final frontend, with Swagger as the contract. They now
 fit the first screens; the open differences are in [frontend-guide.md](frontend-guide.md).
 
 ## Open decisions
 
-| #   | Question                                                                                                                         | Blocks       | Who                |
-| --- | -------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------ |
-| 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep. | Nothing yet  | All                |
-| 2   | Which dataset has real municipality polygons?                                                                                    | Real routing | Mariam, Maroun     |
-| 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?    | Nothing yet  | Mariam, Abdelhafiz |
-| 4   | Is the limit on new device IDs (60 an hour per address) enough, or is a bot check needed too?                                    | Nothing yet  | All                |
-| 5   | Are reports public before AI validation, or only after?                                                                          | Public map   | All                |
-| 6   | Embedding size for duplicate detection (fixes the pgvector column)                                                               | Next step 2  | Maroun             |
-| 7   | LLM provider and budget per report                                                                                               | Next step 2  | Maroun             |
-| 8   | Hosting provider and region                                                                                                      | Deployment   | All                |
+| #   | Question                                                                                                                            | Blocks       | Who                |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------ |
+| 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep.    | Nothing yet  | All                |
+| 2   | Which dataset has real municipality polygons?                                                                                       | Real routing | Mariam, Maroun     |
+| 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?       | Nothing yet  | Mariam, Abdelhafiz |
+| 4   | Is the limit on new device IDs (60 an hour per address) enough, or is a bot check needed too?                                       | Nothing yet  | All                |
+| 5   | Are reports public before AI validation, or only after?                                                                             | Public map   | All                |
+| 6   | Closed: the embedding size is 1024, from the AI service's default (`EMBEDDING_DIMENSIONS`). A vector of another size is not stored. | Nothing      | Maroun             |
+| 7   | LLM provider and budget per report                                                                                                  | Next step 2  | Maroun             |
+| 8   | Hosting provider and region                                                                                                         | Deployment   | All                |
 
 ## Notes for whoever works in this code
 
