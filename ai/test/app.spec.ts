@@ -57,6 +57,31 @@ describe('GET /health', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok' });
   });
+
+  // The worker can ask once at start, with its token, whether the two sides agree on it.
+  it('answers a caller that sends the right token', async () => {
+    const response = await start().inject({
+      method: 'GET',
+      url: '/health',
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ status: 'ok' });
+  });
+
+  it.each([
+    ['a wrong token', `Bearer ${WRONG_TOKEN}`],
+    ['the right token under another scheme', `Basic ${TOKEN}`],
+    ['an empty bearer value', 'Bearer '],
+  ])('tells a caller that sends %s, with 401', async (_case, authorization) => {
+    const response = await start().inject({
+      method: 'GET',
+      url: '/health',
+      headers: { authorization },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().error).toMatchObject({ code: 'UNAUTHENTICATED' });
+  });
 });
 
 describe('bearer token', () => {

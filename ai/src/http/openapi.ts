@@ -225,9 +225,11 @@ export function buildOpenApi(version: string) {
       get: {
         operationId: 'health',
         summary: 'Is the service up?',
-        description: 'Open, for container health checks. Says nothing about the model provider.',
+        description:
+          'Open, for container health checks. A caller that does send an Authorization header has its token checked, so the backend can find out at start that its token is wrong. Says nothing about the model provider.',
         security: [],
         responses: {
+          ...errorResponses(['UNAUTHENTICATED']),
           '200': {
             description: 'The service is up',
             content: {

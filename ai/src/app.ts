@@ -31,7 +31,8 @@ const SAFE_REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /**
  * The HTTP app, built without listening so tests can call it directly.
  *
- *   /health            open, for container health checks
+ *   /health            open, for container health checks; a token, when one is sent,
+ *                      is checked, so a caller can find out that its own is wrong
  *   contract routes    bearer token, then contract version, then the route
  *
  * Routes hold no logic: they parse, call a use case and answer.
@@ -105,10 +106,17 @@ export function buildApp(env: Env, options: AppOptions = {}): FastifyInstance {
     return reply.status(500).send(errorBody('INTERNAL', 'Unexpected error', request.id));
   });
 
-  app.get('/health', async () => ({ status: 'ok' }));
+  const checkToken = requireToken(env.CIVIC_AI_TOKEN);
+
+  app.get('/health', async (request) => {
+    // No header: a container's health check. With one, the caller is asking about its
+    // own setup, and a wrong token here would be refused on every real call.
+    if (request.headers.authorization !== undefined) await checkToken(request);
+    return { status: 'ok' };
+  });
 
   app.register(async (scope) => {
-    scope.addHook('onRequest', requireToken(env.CIVIC_AI_TOKEN));
+    scope.addHook('onRequest', checkToken);
     scope.addHook('onRequest', requireContractVersion);
     if (options.contractRoutes) await scope.register(options.contractRoutes);
     if (options.featureRoutes) await scope.register(options.featureRoutes);

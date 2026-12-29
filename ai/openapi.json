@@ -25,7 +25,7 @@
       "get": {
         "operationId": "health",
         "summary": "Is the service up?",
-        "description": "Open, for container health checks. Says nothing about the model provider.",
+        "description": "Open, for container health checks. A caller that does send an Authorization header has its token checked, so the backend can find out at start that its token is wrong. Says nothing about the model provider.",
         "security": [],
         "responses": {
           "200": {
@@ -45,6 +45,16 @@
                   "required": [
                     "status"
                   ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
