@@ -3835,3 +3835,19 @@ select:focus-visible {
 .priority-reasons ul { margin: 8px 0 0; padding: 0; list-style: none; }
 .priority-reasons li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
 @media (max-width: 760px) { .account-grid { grid-template-columns: 1fr; } }
+
+/* Follow by email, "is it still there?" and the weekly summary */
+.follow-box, .still-there { margin-top: 18px; padding: 16px; border: 1px solid var(--line, #dfe5dc); border-radius: 14px; display: grid; gap: 8px; }
+.follow-box h3, .still-there h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.follow-box p, .still-there p { margin: 0; }
+.follow-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.follow-row input { flex: 1 1 200px; min-width: 0; }
+.digest-card { padding: 22px; margin-bottom: 16px; display: grid; gap: 12px; }
+.digest-card h2 { margin: 0; font-size: 1.1rem; }
+.digest-card p { margin: 0; }
+.digest-summary { line-height: 1.6; }
+.digest-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 0; }
+.digest-figures div { padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, .035); }
+.digest-figures dt { font-size: .78rem; opacity: .7; }
+.digest-figures dd { margin: 2px 0 0; font-size: 1.35rem; font-weight: 700; }
+.empty-note { padding: 22px; }

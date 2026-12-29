@@ -31,8 +31,8 @@ npm run typecheck  # needs one build or `npm run dev` first, for the route types
 
 | Role | Page | Can do |
 | --- | --- | --- |
-| Resident | `/resident` | Browse issues and the map, support an issue, send a report, follow their own reports |
-| Municipality manager | `/municipal` | Board, status, category and priority, team, merging duplicates, transfer; staff and teams; the activity log |
+| Resident | `/resident` | Browse issues and the map, support an issue, send a report, follow their own reports; follow any open issue by email, say whether an old one is still there, stop the emails at `/unsubscribe` |
+| Municipality manager | `/municipal` | Board, status, category and priority, team, merging duplicates, transfer; staff and teams; the activity log; the weekly summary |
 | Field officer | `/municipal` | The issues of their team: status, category and priority, resolving with photos |
 | Viewer | `/municipal` | Read only |
 | Master administrator | `/master-admin` | Compare the municipalities, open the public issues of one of them; add a municipality, draw its area, name its manager |
@@ -62,4 +62,5 @@ The API enforces these rules. Hiding a button here is only for convenience.
 ## Not built yet
 
 - Tests of the pages themselves: the automated tests cover the logic (errors, session, access rules, texts), not the screens.
-- Weekly emails to residents: the API has none.
+- An email address on the report form itself: the API takes one only on an issue's page.
+- A page for one issue without the app around it: an emailed link opens the resident workspace with the issue on top.

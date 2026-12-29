@@ -1,14 +1,15 @@
 import type { IconName } from "@/components/ui/icon";
 import type { Role } from "@/lib/session";
 
-export type View = "overview" | "explore" | "map" | "mine" | "supported" | "municipal" | "team" | "activity" | "master" | "municipalities" | "account";
+export type View = "overview" | "explore" | "map" | "mine" | "supported" | "municipal" | "team" | "activity" | "digest" | "master" | "municipalities" | "account";
 
 type NavItem = { view: View; icon: IconName };
 
 export function navigationFor(role: Role): NavItem[] {
   const account: NavItem = { view: "account", icon: "lock" };
   if (role === "master_admin") return [{ view: "master", icon: "grid" }, { view: "municipalities", icon: "building" }, account];
-  if (role === "municipality_manager") return [{ view: "municipal", icon: "building" }, { view: "team", icon: "people" }, { view: "activity", icon: "clock" }, account];
+  if (role === "municipality_manager") return [{ view: "municipal", icon: "building" }, { view: "team", icon: "people" }, { view: "activity", icon: "clock" }, { view: "digest", icon: "list" }, account];
+  if (role === "viewer") return [{ view: "municipal", icon: "building" }, { view: "digest", icon: "list" }, account];
   if (role !== "resident") return [{ view: "municipal", icon: "building" }, account];
   return [
     { view: "overview", icon: "grid" }, { view: "explore", icon: "list" }, { view: "map", icon: "map" },

@@ -42,6 +42,7 @@ export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: 
               <summary>{t("priority.score", { score: formatNumber(issue.priorityScore) })}</summary>
               <ul>{issue.priorityReasons.map(reason => <li key={reason.code}><span>{t(`priority.reasons.${reason.code}`)}</span><strong>+{formatNumber(reason.points)}</strong></li>)}</ul>
             </details>
+            {issue.stillThere.yes + issue.stillThere.no > 0 && <p className="muted">{t("stillThere.staff", { yes: formatNumber(issue.stillThere.yes), no: formatNumber(issue.stillThere.no) })}</p>}
             {issue.needsReview && <div className="notice warning"><Icon name="help"/><p>{t("review.needsReview")}</p></div>}
             {issue.resolutionCheck && issue.resolutionCheck.verdict !== "resolved" && <div className="notice warning"><Icon name="help"/><p>{t(`resolutionCheck.${issue.resolutionCheck.verdict}`)}</p></div>}
 
