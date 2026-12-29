@@ -47,10 +47,17 @@ async function setup() {
   const env = join(ROOT, 'backend', '.env');
   if (!existsSync(env)) await copyFile(`${env}.example`, env);
   pnpm('backend', 'install', '--frozen-lockfile');
-  // One after another: all at once needs more memory than a small machine has.
-  for (const name of ['shared', 'logging', 'db', 'api', 'worker']) {
-    pnpm('backend', '--filter', `@nit/${name}`, 'build');
-  }
+  // The API, the worker and every package they depend on, whichever those are. One after
+  // another: all at once needs more memory than a small machine has.
+  pnpm(
+    'backend',
+    '--workspace-concurrency=1',
+    '--filter',
+    '@nit/api...',
+    '--filter',
+    '@nit/worker...',
+    'build',
+  );
   pnpm('ai', 'install', '--frozen-lockfile');
   pnpm('ai', 'build');
   // The sample photos are not in git. This downloads the missing ones from Wikimedia Commons;
