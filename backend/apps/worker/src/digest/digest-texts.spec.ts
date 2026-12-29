@@ -17,13 +17,13 @@ describe('the words of the weekly digest', () => {
   it('writes the summary itself, in three languages, when the AI wrote none', () => {
     const summary = templateSummary(digestFigures([open], period));
     expect(summary.en).toBe(
-      '0 new issues were reported and 0 were resolved. 1 are still open, 1 of them urgent. The oldest, 7K3Q-9XPA, has been open for 20 days.',
+      'New issues reported: 0. Resolved: 0. Still open: 1, of which urgent: 1. The oldest, 7K3Q-9XPA, has been open for 20 days.',
     );
     expect(summary.ar).toContain('أقدمها 7K3Q-9XPA');
     expect(summary.fr).toContain('Encore ouverts : 1, dont 1 urgents.');
     // Nothing open: no sentence about the oldest issue.
     expect(templateSummary(digestFigures([], period)).en).toBe(
-      '0 new issues were reported and 0 were resolved. 0 are still open, 0 of them urgent.',
+      'New issues reported: 0. Resolved: 0. Still open: 0, of which urgent: 0.',
     );
   });
 

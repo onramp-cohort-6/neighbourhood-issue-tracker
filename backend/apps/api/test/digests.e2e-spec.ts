@@ -75,7 +75,7 @@ describe('The weekly digest (e2e)', () => {
     // Nothing was reported in 2031; what is open today is still open then.
     expect(latest.figures.totals).toMatchObject({ reported: 0, resolved: 0 });
     expect(latest.figures.totals.overdue).toBe(latest.figures.totals.open);
-    expect(latest.summary.en).toContain('0 new issues were reported');
+    expect(latest.summary.en).toContain('New issues reported: 0');
     expect(Object.keys(latest.summary).sort()).toEqual(['ar', 'en', 'fr']);
     expect(JSON.stringify(list.body)).not.toContain('emailed');
 
