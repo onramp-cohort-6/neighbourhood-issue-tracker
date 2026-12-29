@@ -1265,7 +1265,7 @@ async function backendView() {
         : kind
           ? h('label', {}, 'Body', body)
           : h('p', { class: 'muted' }, 'This endpoint takes no body.'),
-      files
+      ...(files
         ? [
             h(
               'p',
@@ -1275,7 +1275,7 @@ async function backendView() {
             h('p', { class: 'muted' }, `${files.about} Only tuning pictures are offered.`),
             photoPicker(samples, (backendAsk.photos[key] ??= { photos: [], uploads: {} })),
           ]
-        : '',
+        : []),
     );
     answer.replaceChildren();
   };

@@ -30,6 +30,9 @@ const TEXTS = {
   email: 'new@demo.test',
 };
 
+/** A point inside the seeded municipality: the smallest allowed latitude is the South Pole. */
+const PLACES = { lat: 33.98, lng: 35.63 };
+
 /**
  * A value that fits a schema, to start a body from: its example or default when it has one,
  * the first allowed value, the smallest number. `resolve` follows a `$ref`.
@@ -48,7 +51,7 @@ export function exampleOf(schema, resolve = (found) => found ?? {}, depth = 0) {
     if (depth > 6) return {};
     const fields = Object.entries(rest.properties ?? {}).map(([name, child]) => [
       name,
-      next(child),
+      PLACES[name] ?? next(child),
     ]);
     if (fields.length === 0 && typeof rest.additionalProperties === 'object') {
       // A text kept per language: `{ "en": "..." }`.
