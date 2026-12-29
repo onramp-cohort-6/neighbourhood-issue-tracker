@@ -108,8 +108,8 @@ the eight queues, the one error format, the issue status machine, the `CivicAI` 
 - Staff: choose a password from a one-time setup link (7 days for an invite, 24 hours for a
   reset), change their password. Deactivating someone signs them out everywhere at once.
 - Every setup link is emailed (Arabic, English and French in one email) and also returned to
-  whoever sent it, so a failed email never blocks an invite. Until the team picks an email
-  provider, emails are only written to the API log. `STAFF_SETUP_URL` sets the dashboard page the
+  whoever sent it, so a failed email never blocks an invite. Emails go through SMTP
+  (`SMTP_*`, Mailpit locally); without `SMTP_HOST` they are only written to the API log. `STAFF_SETUP_URL` sets the dashboard page the
   link opens.
 - Tests prove one municipality cannot see or change another's issues, teams or staff: every
   such attempt is a 404, as if the record did not exist.
@@ -188,15 +188,19 @@ there, the backend answers from its fixed rules and nothing fails.
   issue (`issue.embedding`, pgvector, 1024 values, with the model that made it), and the
   duplicate check sends the cosine `similarity` of a new report to each open issue near it.
   Without a vector, or without AI, `similarity` is null and nothing else changes.
+- `backend/smtp-email`: emails are really sent, through any SMTP server (`SMTP_HOST`,
+  `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`, `MAIL_FROM`); Mailpit in
+  `docker-compose.yml` catches them locally at http://localhost:8025. The mailer moved to
+  `packages/mail` (`@nit/mail`), so the worker can send email too.
 
 ## Next, in order
 
 Each line is one branch and one pull request.
 
-| #   | Branch                         | Delivers                                                                                                 | Needs from           |
-| --- | ------------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------- |
-| 1   | `backend/notifications-digest` | Real email provider; status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
-| 2   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                                         | Team: push or email  |
+| #   | Branch                         | Delivers                                                                            | Needs from           |
+| --- | ------------------------------ | ----------------------------------------------------------------------------------- | -------------------- |
+| 1   | `backend/notifications-digest` | Status-change emails; weekly digest per municipality, with the AI's written summary | Team: email provider |
+| 2   | `backend/still-there-prompts`  | Ask the residents of an old open issue whether it is still there                    | Team: push or email  |
 
 The endpoints were built ahead of the final frontend, with Swagger as the contract. They now
 fit the first screens; the open differences are in [frontend-guide.md](frontend-guide.md).

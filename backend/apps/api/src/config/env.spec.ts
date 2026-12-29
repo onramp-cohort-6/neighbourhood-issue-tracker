@@ -26,3 +26,14 @@ describe('API_DOCS_ENABLED', () => {
     expect(() => parseEnv({ ...required, API_DOCS_ENABLED: 'no' })).toThrow(/API_DOCS_ENABLED/);
   });
 });
+
+describe('email settings', () => {
+  it('are optional, and checked together when given', () => {
+    expect(parseEnv(required)).toMatchObject({ SMTP_PORT: 587, SMTP_SECURE: false });
+    expect(parseEnv(required).SMTP_HOST).toBeUndefined();
+    expect(
+      parseEnv({ ...required, SMTP_HOST: 'localhost', SMTP_PORT: '1025', MAIL_FROM: 'a@b.test' }),
+    ).toMatchObject({ SMTP_HOST: 'localhost', SMTP_PORT: 1025, MAIL_FROM: 'a@b.test' });
+    expect(() => parseEnv({ ...required, SMTP_HOST: 'localhost' })).toThrow(/MAIL_FROM/);
+  });
+});

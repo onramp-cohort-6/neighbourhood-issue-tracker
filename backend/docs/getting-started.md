@@ -70,6 +70,7 @@ everything is ready. It starts:
 | PostgreSQL 17 (with PostGIS and pgvector) | `localhost:5433`                           | The main database and one database per municipality |
 | Redis 7                                   | `localhost:6380`                           | Background jobs, rate limits, cache                 |
 | RustFS (S3-compatible storage)            | `localhost:9000`, console `localhost:9001` | Report and resolution photos                        |
+| Mailpit (catches email)                   | `localhost:1025`, inbox `localhost:8025`   | Invite and password-reset emails, kept locally      |
 
 The ports are unusual on purpose, so they do not clash with a PostgreSQL or Redis you may already
 have installed.
@@ -158,8 +159,9 @@ file.
   photo storage.
 - http://localhost:9001: the RustFS console, to see the stored photos. Sign in with
   `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` from your `.env`.
-- Invite and password-reset emails are not sent yet. While `pnpm dev` runs, they appear in its
-  terminal output.
+- http://localhost:8025: Mailpit, where every email the API sends locally arrives (invites,
+  password resets). Nothing leaves your computer. With `SMTP_HOST` empty in `.env`, emails
+  appear in the terminal output of `pnpm dev` instead.
 
 ## 9. Run the tests (optional)
 

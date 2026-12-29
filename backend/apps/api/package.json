@@ -20,6 +20,7 @@
     "@nestjs/swagger": "^12.1.3",
     "@nit/db": "workspace:*",
     "@nit/logging": "workspace:*",
+    "@nit/mail": "workspace:*",
     "@nit/shared": "workspace:*",
     "@prometheus-io/client": "^0.16.1",
     "bullmq": "^6.7.13",

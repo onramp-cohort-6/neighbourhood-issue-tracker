@@ -1,7 +1,6 @@
 import { Global, Module } from '@nestjs/common';
+import { Mailer, createMailer } from '@nit/mail';
 import { ENV, type Env } from '../../config/env.js';
-import { LogMailer } from './log-mailer.js';
-import { Mailer } from './mailer.js';
 
 @Global()
 @Module({
@@ -9,8 +8,8 @@ import { Mailer } from './mailer.js';
     {
       provide: Mailer,
       inject: [ENV],
-      // Only the log stand-in exists so far; a real provider is added here.
-      useFactory: (env: Env): Mailer => new LogMailer(env.NODE_ENV !== 'production'),
+      // SMTP when SMTP_HOST is set, otherwise the log (packages/mail).
+      useFactory: (env: Env): Mailer => createMailer(env),
     },
   ],
   exports: [Mailer],

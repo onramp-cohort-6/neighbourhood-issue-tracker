@@ -70,7 +70,7 @@ apps/api/src/
     redis/                shared Redis connection, FixedWindowCounter
     queue/                JobQueue: typed, payload-checked enqueueing
     storage/              PhotoStorage (S3 bucket) + MediaUrlSigner (expiring links)
-    mail/                 Mailer: LogMailer stand-in until an email provider is chosen
+    mail/                 MailModule: the Mailer from packages/mail (SMTP, or the log)
   modules/                one folder per feature
     health/  tenants/  geo/  devices/  auth/  reports/  media/
     team/  issues/  overview/

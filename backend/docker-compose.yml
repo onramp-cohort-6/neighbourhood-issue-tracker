@@ -55,6 +55,19 @@ services:
       timeout: 3s
       retries: 20
 
+  # Catches every email the API sends locally; nothing leaves the machine.
+  # Read them at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - '127.0.0.1:1025:1025' # SMTP
+      - '127.0.0.1:8025:8025' # web UI and HTTP API
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
 volumes:
   pgdata:
   redisdata:
