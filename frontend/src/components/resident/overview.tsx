@@ -3,10 +3,13 @@
 import { CityIllustration } from "@/components/map/illustrations";
 import { NeighborhoodMap } from "@/components/map/neighborhood-map";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { useIssueList, useIssueStats } from "@/hooks/use-public-issues";
 import { useI18n } from "@/i18n/provider";
-import { localizedText, neighborhoodOf, statusClass, type Issue, type Municipality, type Status } from "@/lib/issues";
+import { errorText } from "@/lib/api/errors";
+import type { PublicIssue } from "@/lib/api/types";
+import { stageStatuses, statusClass, type Stage } from "@/lib/issues";
 
-const activityIcon: Record<Status, IconName> = { resolved: "check", inProgress: "clock", reported: "pin" };
+const activityIcon: Record<Stage, IconName> = { resolved: "check", inProgress: "clock", reported: "pin" };
 const stats = [
   { key: "reported", icon: "list", color: "green" },
   { key: "inProgress", icon: "clock", color: "amber" },
@@ -14,25 +17,27 @@ const stats = [
   { key: "support", icon: "people", color: "purple" },
 ] as const;
 
-type Props = {
-  issues: Issue[];
-  city: Municipality;
-  onSelectIssue: (id: string) => void;
-  onOpenMap: () => void;
-  onHelp: () => void;
-};
+const ACTIVITY_LIMIT = 3;
+const noIssues: PublicIssue[] = [];
+const stageOf = (issue: PublicIssue): Stage =>
+  stageStatuses.resolved.includes(issue.status) ? "resolved" : stageStatuses.inProgress.includes(issue.status) ? "inProgress" : "reported";
 
-export function Overview({ issues, city, onSelectIssue, onOpenMap, onHelp }: Props) {
-  const { t, tr, locale, formatNumber } = useI18n();
-  const cityName = t(`municipality.${city}`);
-  const counts = {
-    reported: issues.length,
-    inProgress: issues.filter(issue => issue.status === "inProgress").length,
-    resolved: issues.filter(issue => issue.status === "resolved").length,
-    support: issues.reduce((sum, issue) => sum + issue.votes, 0),
-  };
+type Props = { municipalityId: string; cityName: string; onSelect: (id: string) => void; onOpenMap: () => void; onHelp: () => void };
+
+export function Overview({ municipalityId, cityName, onSelect, onOpenMap, onHelp }: Props) {
+  const { t, tr, pick, formatNumber, formatDate } = useI18n();
+  const { data: numbers, error } = useIssueStats(municipalityId);
+  const recent = useIssueList({ municipalityId, limit: 50 }).data?.pages[0].items ?? noIssues;
+  const resolved = useIssueList({ municipalityId, status: ["resolved"], limit: ACTIVITY_LIMIT }).data?.pages[0].items ?? noIssues;
   // Show resolved work first, to celebrate progress.
-  const recent = [...issues].sort((a, b) => Number(b.status === "resolved") - Number(a.status === "resolved")).slice(0, 3);
+  const activity = [...resolved, ...recent.filter(issue => issue.status !== "resolved")].slice(0, ACTIVITY_LIMIT);
+
+  const counts = numbers && {
+    reported: numbers.total,
+    inProgress: numbers.byStatus.acknowledged + numbers.byStatus.in_progress,
+    resolved: numbers.byStatus.resolved,
+    support: numbers.upvotes + numbers.total,
+  };
 
   return (
     <>
@@ -47,10 +52,11 @@ export function Overview({ issues, city, onSelectIssue, onOpenMap, onHelp }: Pro
         <div className="banner-tag"><Icon name="shield" size={15}/>{t("overview.bannerTag")}</div>
       </section>
 
+      {error && <div className="notice warning" role="alert">{errorText(error, t)}</div>}
       <section className="stats-grid" aria-label={t("overview.statsLabel")}>
         {stats.map(stat => (
           <article className="stat-card" key={stat.key}>
-            <div><span>{t(`overview.stats.${stat.key}.label`)}</span><strong>{formatNumber(counts[stat.key])}</strong></div>
+            <div><span>{t(`overview.stats.${stat.key}.label`)}</span><strong>{counts ? formatNumber(counts[stat.key]) : "—"}</strong></div>
             <span className={`stat-icon ${stat.color}`}><Icon name={stat.icon} size={22}/></span>
             <small>{t(`overview.stats.${stat.key}.caption`)}</small>
           </article>
@@ -63,7 +69,7 @@ export function Overview({ issues, city, onSelectIssue, onOpenMap, onHelp }: Pro
             <div><h2>{t("overview.mapTitle")}</h2><p>{t("overview.mapSubtitle")}</p></div>
             <button className="text-button" onClick={onOpenMap}>{t("overview.exploreMap")} <Icon name="map" size={16}/></button>
           </div>
-          <NeighborhoodMap issues={issues} municipality={city} onSelect={issue => onSelectIssue(issue.id)}/>
+          <NeighborhoodMap issues={recent} fitTo={recent} cityName={cityName} onSelect={onSelect}/>
         </section>
 
         <section className="panel activity-panel">
@@ -72,17 +78,17 @@ export function Overview({ issues, city, onSelectIssue, onOpenMap, onHelp }: Pro
             <span className="activity-spark"><Icon name="spark"/></span>
           </div>
           <div className="activity-list">
-            {recent.map(issue => (
-              <button className="activity-item" key={issue.id} onClick={() => onSelectIssue(issue.id)}>
-                <span className={`activity-icon ${statusClass[issue.status]}`}><Icon name={activityIcon[issue.status]} size={17}/></span>
+            {activity.map(issue => (
+              <button className="activity-item" key={issue.id} onClick={() => onSelect(issue.id)}>
+                <span className={`activity-icon ${statusClass[issue.status]}`}><Icon name={activityIcon[stageOf(issue)]} size={17}/></span>
                 <span>
-                  <strong>{t(`overview.activity.${issue.status}`)}</strong>
-                  <span>{localizedText(issue, locale).title}</span>
-                  <small>{neighborhoodOf(localizedText(issue, locale).location)} · {t("overview.demoUpdate")}</small>
+                  <strong>{t(`overview.activity.${stageOf(issue)}`)}</strong>
+                  <span>{pick(issue.title)}</span>
+                  <small>{t("overview.reportedOn", { date: formatDate(issue.reportedAt) })}</small>
                 </span>
               </button>
             ))}
-            {issues.length === 0 && <p className="muted">{t("overview.activityEmpty")}</p>}
+            {counts?.reported === 0 && <p className="muted">{t("overview.activityEmpty")}</p>}
           </div>
           <div className="community-footer">
             <span className="neighbor-avatars"><i>R</i><i>M</i><i>J</i></span>
