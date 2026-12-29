@@ -5,72 +5,57 @@ import { StatusBadge } from "@/components/resident/status-badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Photo } from "@/components/ui/photo";
+import { QueryState } from "@/components/ui/query-state";
+import { useMunicipalities } from "@/hooks/use-municipalities";
+import { useIssue } from "@/hooks/use-public-issues";
 import { useI18n } from "@/i18n/provider";
-import { categoryIcons, isSampleIssue, localizedText, type Issue } from "@/lib/issues";
-import { updateText } from "@/lib/updates";
-import { StaffReview } from "./staff-review";
+import { mediaUrl } from "@/lib/api/client";
+import { categoryIcons, supportersOf } from "@/lib/issues";
 
-type Props = {
-  issue: Issue;
-  issues: Issue[];
-  supported: boolean;
-  canManage: boolean;
-  canRoute: boolean;
-  onSupport: () => void;
-  onClose: () => void;
-  onUpdate: (issue: Issue) => void;
-  onSubscribe: () => void;
-  onMerge: (targetId: string) => void;
-};
+/** Without `onSupport` the issue is only shown: for staff who look at the public side. */
+type Props = { issueId: string; supported: boolean; onSupport?: () => void; onClose: () => void };
 
-export function IssueDetail({ issue, issues, supported, canManage, canRoute, onSupport, onClose, onUpdate, onSubscribe, onMerge }: Props) {
-  const { t, locale, formatDateTime } = useI18n();
-  const { title, description, location } = localizedText(issue, locale);
-  const resolved = issue.status === "resolved";
+/** What everyone may see of an issue. The resident's photo and description are not public. */
+export function IssueDetail({ issueId, supported, onSupport, onClose }: Props) {
+  const { t, pick, formatDateTime, formatNumber } = useI18n();
+  const { nameOf } = useMunicipalities();
+  const query = useIssue(issueId);
+  const issue = query.data;
 
   return (
-    <Dialog title={t("detail.title", { id: issue.id })} onClose={onClose} wide>
+    <Dialog title={issue ? t("detail.title", { id: issue.refCode }) : t("detail.loading")} onClose={onClose} wide>
       <div className="dialog-body issue-detail">
-        <div className="detail-image">
-          {issue.image ? <Photo src={issue.image} alt={title}/> : <IssueArtwork category={issue.category} sample={isSampleIssue(issue)}/>}
-          <StatusBadge status={issue.status}/>
-        </div>
-        <div className="detail-category"><Icon name={categoryIcons[issue.category]} size={17}/>{t(`category.${issue.category}`)}<span>{t("detail.priority", { priority: t(`priority.${issue.priority}`) })}</span></div>
-        <h2>{title}</h2>
-        <p className="issue-location"><Icon name="pin" size={16}/>{location} · {t(`municipality.${issue.municipality}`)}</p>
-        <p className="detail-description">{description || t("detail.noDescription")}</p>
-        <div className="detail-actions">
-          <button className={`button ${supported ? "supported" : "secondary"}`} onClick={onSupport}>
-            <Icon name={supported ? "check" : "vote"} size={19}/>{issue.votes} · {t(supported ? "issue.supported" : "detail.supportThis")}
-          </button>
-          <button className="button secondary" onClick={onSubscribe}><Icon name="bell" size={17}/>{t("detail.getUpdates")}</button>
-        </div>
-
-        <h3 className="timeline-heading">{t("detail.timeline")}</h3>
-        <div className="timeline">
-          {issue.updates.map((update, index) => (
-            <div className="timeline-item" key={`${index}-${update.at}`}>
-              <span><Icon name={index === issue.updates.length - 1 && resolved ? "check" : "circle"} size={15}/></span>
-              <div><p>{updateText(update.message, t)}</p><small>{formatDateTime(update.at)}</small></div>
+        {!issue ? <QueryState isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}/> : (
+          <>
+            <div className="detail-image"><IssueArtwork category={issue.category}/><StatusBadge status={issue.status}/></div>
+            <div className="detail-category"><Icon name={categoryIcons[issue.category]} size={17}/>{t(`category.${issue.category}`)}<span>{t("detail.priority", { priority: t(`severity.${issue.severity}`) })}</span></div>
+            <h2>{pick(issue.title)}</h2>
+            <p className="issue-location"><Icon name="pin" size={16}/>{nameOf(issue.municipalityId)}</p>
+            <div className="detail-actions">
+              <button className={`button ${supported ? "supported" : "secondary"}`} disabled={!onSupport || (issue.status === "resolved" && !supported)} onClick={onSupport}>
+                <Icon name={supported ? "check" : "vote"} size={19}/>{formatNumber(supportersOf(issue))} · {t(supported ? "issue.supported" : "detail.supportThis")}
+              </button>
             </div>
-          ))}
-        </div>
 
-        {resolved && (
-          <div className="resolution-box">
-            <h3><Icon name="circle"/>{t("detail.resolutionTitle")}</h3>
-            {issue.afterImage ? <Photo src={issue.afterImage} alt={t("detail.afterAlt")}/> : (
-              <>
-                <IssueArtwork category="spaces" resolved/>
-                <p className="small muted">{t("detail.demoResolution")}</p>
-              </>
+            <h3 className="timeline-heading">{t("detail.timeline")}</h3>
+            <div className="timeline">
+              {issue.timeline.map((step, index) => (
+                <div className="timeline-item" key={`${index}-${step.at}`}>
+                  <span><Icon name={step.status === "resolved" ? "check" : "circle"} size={15}/></span>
+                  <div><p>{t(`timeline.${step.status}`)}</p><small>{formatDateTime(step.at)}</small></div>
+                </div>
+              ))}
+            </div>
+
+            {issue.status === "resolved" && issue.resolutionPhotos.length > 0 && (
+              <div className="resolution-box">
+                <h3><Icon name="circle"/>{t("detail.resolutionTitle")}</h3>
+                {issue.resolutionPhotos.map(photo => <Photo key={photo.url} src={mediaUrl(photo.url)} alt={t("detail.afterAlt")}/>)}
+              </div>
             )}
-            <p>{t(issue.afterImage ? "detail.afterUploaded" : "detail.afterPending")}</p>
-          </div>
+            <div className="detail-privacy"><Icon name="shield" size={15}/>{t("detail.privacy")}</div>
+          </>
         )}
-
-        {canManage && <StaffReview issue={issue} issues={issues} canRoute={canRoute} onUpdate={onUpdate} onMerge={onMerge}/>}
-        <div className="detail-privacy"><Icon name="shield" size={15}/>{t("detail.privacy")}</div>
       </div>
     </Dialog>
   );

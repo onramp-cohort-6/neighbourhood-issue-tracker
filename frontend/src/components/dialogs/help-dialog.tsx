@@ -20,7 +20,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             <div><h3>{t(`help.steps.${step.key}.title`)}</h3><p>{t(`help.steps.${step.key}.text`)}</p></div>
           </div>
         ))}
-        <div className="info-note"><Icon name="shield"/><div><strong>{t("help.previewTitle")}</strong><p>{t("help.previewText")}</p></div></div>
+        <div className="info-note"><Icon name="shield"/><div><strong>{t("help.privacyTitle")}</strong><p>{t("help.privacyText")}</p></div></div>
         <p className="small muted">{t("help.emergency")}</p>
       </div>
     </Dialog>
