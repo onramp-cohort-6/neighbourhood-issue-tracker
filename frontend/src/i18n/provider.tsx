@@ -2,6 +2,7 @@
 
 import { createContext, Fragment, useContext, useMemo } from "react";
 import { directions, intlLocales, type Locale } from "./config";
+import type { LocalizedText } from "@/lib/api/types";
 import type { Dictionary, DictionaryKey } from "./dictionaries";
 
 type Params = Record<string, string | number>;
@@ -15,6 +16,8 @@ type I18n = {
   t: Translate;
   /** Like `t`, but `{name}` placeholders are replaced by React nodes (for bold text, links, ...). */
   tr: TranslateRich;
+  /** The version of an API text in the active language, or else in the best other one there is. */
+  pick: (text: LocalizedText | null | undefined) => string;
   formatDate: (iso: string) => string;
   formatDateTime: (iso: string) => string;
   formatNumber: (value: number) => string;
@@ -50,6 +53,7 @@ export function I18nProvider({ locale, dictionary, children }: { locale: Locale;
       dir: directions[locale],
       t,
       tr,
+      pick: text => (text ? text[locale] || text.en || Object.values(text).find(Boolean) || "" : ""),
       formatDate: iso => date.format(new Date(iso)),
       formatDateTime: iso => dateTime.format(new Date(iso)),
       formatNumber: number.format,

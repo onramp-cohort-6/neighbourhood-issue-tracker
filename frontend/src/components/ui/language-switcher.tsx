@@ -13,7 +13,8 @@ export function LanguageSwitcher() {
   function choose(next: Locale) {
     if (next === locale) return;
     saveLocale(next);
-    router.replace(switchLocalePath(pathname, next));
+    // The query stays: an invitation link carries its token there.
+    router.replace(switchLocalePath(pathname, next) + window.location.search);
   }
 
   return (
