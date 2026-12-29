@@ -2,27 +2,31 @@
 
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/provider";
-import { municipalities, type Municipality } from "@/lib/issues";
-import { isStaff, type Role } from "@/lib/session";
+import { useMunicipalities } from "@/hooks/use-municipalities";
+import { useMyReports } from "@/hooks/use-public-issues";
+import type { Role } from "@/lib/session";
 import { navigationFor, type View } from "./views";
 
 type Props = {
   role: Role;
-  email?: string;
-  city: Municipality;
+  /** Set for staff. Residents are anonymous. */
+  person?: { displayName: string };
+  municipalityId: string;
   view: View;
   open: boolean;
-  myReportCount: number;
   onNavigate: (view: View) => void;
-  onCityChange: (city: Municipality) => void;
+  onCityChange: (municipalityId: string) => void;
   onHelp: () => void;
   onSignOut: () => void;
 };
 
-export function Sidebar({ role, email, city, view, open, myReportCount, onNavigate, onCityChange, onHelp, onSignOut }: Props) {
-  const { t } = useI18n();
-  const master = role === "master";
-  const staff = isStaff(role);
+export function Sidebar({ role, person, municipalityId, view, open, onNavigate, onCityChange, onHelp, onSignOut }: Props) {
+  const { t, pick, formatNumber } = useI18n();
+  const { items: municipalities, nameOf } = useMunicipalities();
+  const reports = useMyReports();
+  const myReportCount = reports.data?.pages.flatMap(page => page.items).length ?? 0;
+  const master = role === "master_admin";
+  const staff = role !== "resident";
 
   return (
     <aside className={`sidebar ${open ? "is-open" : ""}`}>
@@ -36,8 +40,8 @@ export function Sidebar({ role, email, city, view, open, myReportCount, onNaviga
           <Icon name="building"/>
           <div>
             <span className="eyebrow">{t(master ? "sidebar.oversightScope" : "sidebar.assignedMunicipality")}</span>
-            <strong>{master ? t("sidebar.allMunicipalities") : t(`municipality.${city}`)}</strong>
-            <small>{master ? t("sidebar.municipalityCount", { count: municipalities.length }) : t("sidebar.teamWorkspace")}</small>
+            <strong>{master ? t("sidebar.allMunicipalities") : nameOf(municipalityId)}</strong>
+            <small>{master ? t("sidebar.municipalityCount", { count: formatNumber(municipalities.length) }) : t("sidebar.teamWorkspace")}</small>
           </div>
         </div>
       ) : (
@@ -45,8 +49,8 @@ export function Sidebar({ role, email, city, view, open, myReportCount, onNaviga
           <span className="eyebrow">{t("sidebar.yourMunicipality")}</span>
           <div>
             <Icon name="building"/>
-            <select aria-label={t("sidebar.yourMunicipalityLabel")} value={city} onChange={event => onCityChange(event.target.value as Municipality)}>
-              {municipalities.map(item => <option key={item} value={item}>{t(`municipality.${item}`)}</option>)}
+            <select aria-label={t("sidebar.yourMunicipalityLabel")} value={municipalityId} onChange={event => onCityChange(event.target.value)}>
+              {municipalities.map(item => <option key={item.id} value={item.id}>{pick(item.name)}</option>)}
             </select>
             <span className="country-label">LB</span>
           </div>
@@ -58,7 +62,7 @@ export function Sidebar({ role, email, city, view, open, myReportCount, onNaviga
         {navigationFor(role).map(item => (
           <button key={item.view} className={`nav-link ${view === item.view ? "active" : ""}`} aria-current={view === item.view ? "page" : undefined} onClick={() => onNavigate(item.view)}>
             <Icon name={item.icon}/><span>{t(`nav.${item.view}`)}</span>
-            {item.view === "mine" && myReportCount > 0 && <span className="nav-count">{myReportCount}</span>}
+            {item.view === "mine" && myReportCount > 0 && <span className="nav-count">{formatNumber(myReportCount)}{reports.hasNextPage && "+"}</span>}
           </button>
         ))}
       </nav>
@@ -76,7 +80,7 @@ export function Sidebar({ role, email, city, view, open, myReportCount, onNaviga
         <button className="nav-link" onClick={onSignOut}><Icon name="logout"/><span>{t("sidebar.logout")}</span></button>
         <div className="anonymous-profile">
           <span className="avatar"><Icon name="shield"/></span>
-          <div><strong>{t(`role.${role}`)}</strong><small dir="ltr">{email ?? t("sidebar.sessionAnonymous")}</small></div>
+          <div><strong>{person?.displayName ?? t(`role.${role}`)}</strong><small>{person ? t(`role.${role}`) : t("sidebar.sessionAnonymous")}</small></div>
         </div>
       </div>
     </aside>

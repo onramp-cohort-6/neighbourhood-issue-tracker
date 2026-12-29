@@ -1,63 +1,66 @@
-# Baladi — Neighborhood Issue Tracker
+# Baladi: the web app
 
-A responsive Next.js App Router UI for Lebanese residents and municipal staff, built with TypeScript and React. Icons and illustrations are local SVGs and fonts are bundled. The only external requests are OpenStreetMap map tiles.
+The web app of the Neighbourhood Issue Tracker, for residents, municipal staff and the platform administrator. Next.js (App Router), React and TypeScript, in English and Arabic. All data comes from the backend API in `../backend`.
 
-## Included experiences
+## Run it
 
-- Neighborhood overview, municipality selection, issue cards, list view, and an interactive map (Leaflet with OpenStreetMap tiles: pan, pinch and wheel zoom).
-- Search, category/status filters, sorting, voting, supported issues, and personal reports.
-- Four-step anonymous reporting: issue details, location (street or landmark, optional draggable map pin, optional device GPS that drops a draft pin the reporter must confirm or move), optional photo, and duplicate review.
-- Report timelines, progress updates, resolution evidence, and weekly email preferences.
-- Demo staff roles, municipal queue, priority/team/status editing, rerouting, duplicate merging, and required after-photos for newly resolved issues.
-- English and Arabic (right-to-left) with a language switcher, locale-aware dates and numbers, and a bundled Arabic font.
-- Mobile navigation, keyboard-accessible modal dialogs, empty states, upload validation, and local persistence.
-
-## Prototype boundaries
-
-This is a UI prototype. Reports, resized photos, votes, and email preferences are stored in this browser's localStorage. No submission is sent to municipalities. Staff roles are UI demonstrations, not secure authentication or authorization.
-
-AI classification, EXIF extraction, image validation, geospatial routing, AI duplicate detection, resolution verification, IP-based rate limiting, and email delivery require backend integration. Duplicate suggestions currently match category and municipality. The ten-report daily cap is enforced only in the current browser. A report's pin position (latitude/longitude) is stored with it but is not used for routing, and municipal boundaries are not shown. Map tiles come from the public OpenStreetMap server, which suits development and light use only: switch the tile URL in `src/lib/geo.ts` to a hosted tile provider before launch. Tile requests also share visitors' IP addresses with that server.
-
-The issue data is seeded demo content (English with Arabic translations). Reset it by removing the `baladi-neighborhood-v3` localStorage key. Photos are limited to 8 MB, decoded, resized to a maximum dimension of 1,000 pixels, and saved as JPEG previews. Browser-storage failures produce a visible warning.
-
-## Development
+1. Start the backend first: `../backend/docs/getting-started.md`. The API runs on port 3000. The worker must run too, or new reports stay "Being processed".
+2. Then, in this folder:
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The proxy redirects to `/en/login` or `/ar/login` (saved choice, then browser language, then English). Staff sign in with an email and password at `/login`; the municipality (tenant) and role come from the account, not from a picker. Demo accounts and their shared password are listed on the login page (see `src/lib/auth.ts`). Residents need no account and continue anonymously after choosing a municipality. Resident entry goes to `/resident`, municipal administrators, field officers and viewers to `/municipal`, and the master administrator to `/master-admin`. The session lasts for the current tab; opening `/login` while signed in, or a workspace that belongs to another role, redirects to your own workspace, and Log out clears the session. There is no role switching inside a session. Credentials are checked in the browser, so none of this is a security boundary.
+Open http://localhost:3001. Port 3001 is one of the addresses the API accepts browser calls from (`CORS_ORIGINS` in the backend).
 
-The master dashboard compares all municipalities by total reports, reported/in-progress/resolved counts, open high-priority work, and resolution rate. Inspect opens a read-only municipal workspace. Metrics use current assignments and all locally stored reports; municipalities without reports show no resolution rate. Production authentication, server authorization, and historical performance tracking remain backend work.
+The API address is `NEXT_PUBLIC_API_URL`, `http://localhost:3000` by default. To change it, copy `.env.example` to `.env.local`. It is read when the app is built.
 
-## Checks and production
+Residents need no account. Staff accounts for local work come from the backend's `pnpm db:seed`; their password is `SEED_STAFF_PASSWORD` in `backend/.env`.
+
+## Checks
 
 ```sh
 npm run lint
-npm run typecheck
-npm run build
-npm start
+npm run build      # also checks the types
+npm run typecheck  # needs one build or `npm run dev` first, for the route types
 ```
 
-## Languages (English and Arabic)
+## What each role sees
 
-- Every route lives under `src/app/[lang]/`; `src/proxy.ts` redirects unprefixed URLs to a locale. The language switcher swaps the prefix and remembers the choice in the `NEXT_LOCALE` cookie.
-- Strings live in `src/i18n/dictionaries/en.json` (source of truth) and `ar.json`. `ar.json` is typed against `en.json`, so a missing or extra key fails `npm run typecheck`. Components call `useI18n()` / `useT()`; `t("some.key", { name })` interpolates and `tr()` inserts React nodes such as `<strong>`.
-- Display names are never stored. Issues hold stable keys (`"roads"`, `"inProgress"`, `"beirut"`) that are translated when rendered. Seed issues carry Arabic `translations`; user-written text stays in the language it was written in.
-- Styling uses CSS logical properties (`margin-inline-start`, `inset-inline-end`, …) so layouts flip automatically. Small `html[dir="rtl"]` overrides live at the end of `globals.css`. Directional icons mirror via `.icon-flip`; the map is forced left-to-right because Leaflet assumes it.
-- To add a language: add it to `src/i18n/config.ts`, create a dictionary JSON, and register it in `src/i18n/dictionaries.ts`.
+| Role | Page | Can do |
+| --- | --- | --- |
+| Resident | `/resident` | Browse issues and the map, support an issue, send a report, follow their own reports |
+| Municipality manager | `/municipal` | Board, status, category and priority, team, merging duplicates, transfer |
+| Field officer | `/municipal` | The issues of their team: status, category and priority, resolving with photos |
+| Viewer | `/municipal` | Read only |
+| Master administrator | `/master-admin` | Compare the municipalities, open the public issues of one of them |
+| Invited staff | `/setup-password?token=` | Choose a password from an invitation or reset link |
 
-## Source layout
+The API enforces these rules. Hiding a button here is only for convenience.
 
-- `src/proxy.ts`, `src/i18n/`: locale routing, dictionaries, provider and `useI18n`.
-- `src/app/[lang]/`: layout (sets `lang` and `dir`) and thin route entries for login, resident, municipal and master-admin.
-- `src/components/baladi-app.tsx`: session guard and workspace composition.
-- `src/components/shell/`: sidebar, topbar and view/role navigation rules.
-- `src/components/resident/`: overview, issue browser, cards, table, filters.
-- `src/components/report/`: three-step report dialog. `src/components/issue/`: issue detail, staff review, duplicate merging.
-- `src/components/municipal/`, `src/components/master/`: staff boards and the master dashboard.
-- `src/components/map/` (Leaflet map, location picker, markers), `src/components/ui/`, `src/components/dialogs/`: map and artwork, shared primitives, help and updates dialogs.
-- `src/hooks/`: `use-issue-store` (state and persistence) and `use-workspace-session` (route guard).
-- `src/lib/`: issue model and keys, seed data, session, storage, filtering, photo handling, history text.
-- `src/app/globals.css`: design system and responsive layouts.
+## How it works
+
+- **API client:** `src/lib/api/client.ts` is typed from the API's own Swagger. After the API changes, run `npm run api:types` with the API running: a field that moved becomes a type error. Do not edit `schema.d.ts` by hand.
+- **Errors:** the API answers with codes, never with text. `src/lib/api/errors.ts` turns a code into a translated message.
+- **Server data:** the hooks in `src/hooks/` load and cache it with TanStack Query. Components do not call the API themselves.
+- **Staff session:** the tokens are kept in `sessionStorage`, so they end with the tab. An expired access token is renewed once, also when several requests fail together.
+- **Residents:** the browser keeps an anonymous device ID and the list of supported issues in `localStorage`. Clearing it loses "My reports" on that browser.
+- **Changes by staff** send the version that was last read. If someone else changed the issue first, the latest version is loaded and the person is asked to check it.
+- **Board columns:** `acknowledged` is shown under "In progress". Closed issues (rejected, duplicate, can't be fixed) are listed below the board.
+- **Map tiles** come from the public OpenStreetMap server, which suits development and light use only. Change the tile URL in `src/lib/geo.ts` before launch.
+
+## Languages
+
+- Every page is under `src/app/[lang]/`; `src/proxy.ts` adds the language to an address without one. The choice is kept in the `NEXT_LOCALE` cookie.
+- The texts are in `src/i18n/dictionaries/`. `ar.json` is typed against `en.json`, so a missing key fails the type check. Components use `useI18n()`.
+- Names from the API (issue titles, teams, municipalities) come in several languages; `pick()` chooses the right one.
+- The styles use logical properties (`margin-inline-start`), so the layout turns around in Arabic.
+- To add a language: `src/i18n/config.ts`, a dictionary, and `src/i18n/dictionaries.ts`.
+
+## Not built yet
+
+- Pages for staff accounts, teams, the audit log and adding a municipality. The API supports them.
+- Changing your own password while signed in.
+- Automated tests.
+- Weekly emails to residents: the API has none.
