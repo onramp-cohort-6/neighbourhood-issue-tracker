@@ -9,6 +9,7 @@ import {
   analyzeReportResponseSchema,
   matchDuplicateResponseSchema,
   matchFieldRoleResponseSchema,
+  summarizeDigestResponseSchema,
   verifyResolutionResponseSchema,
   translateResponseSchema,
   type AnalyzeReportRequest,
@@ -23,6 +24,8 @@ import {
   type ReportAnalysis,
   type ReportForAnalysis,
   type ResolutionVerdict,
+  type SummarizeDigestRequest,
+  type SummarizeDigestResponse,
   type VerifyResolutionRequest,
   type TranslateRequest,
   type Translator,
@@ -141,6 +144,12 @@ export class HttpCivicAI implements CivicAI, Translator {
       body,
       verifyResolutionResponseSchema,
     );
+    return answer.ok ? answer.value : null;
+  }
+
+  async summarizeDigest(figures: SummarizeDigestRequest): Promise<SummarizeDigestResponse | null> {
+    const endpoint = AI_OPTIONAL_ENDPOINTS.summarizeDigest;
+    const answer = await this.call(endpoint, figures, summarizeDigestResponseSchema);
     return answer.ok ? answer.value : null;
   }
 

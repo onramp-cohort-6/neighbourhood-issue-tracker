@@ -90,6 +90,11 @@ export class FakeCivicAI implements CivicAI {
     return null;
   }
 
+  /** The stand-in writes nothing: the digest then uses its own sentences. */
+  async summarizeDigest(): Promise<null> {
+    return null;
+  }
+
   private asIs(report: ReportForAnalysis): LocalizedText | null {
     return report.description ? { [report.locale]: report.description } : null;
   }

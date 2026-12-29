@@ -29,6 +29,7 @@ export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 export const PROCESSED_QUEUES = [
   QUEUES.reportProcessing,
   QUEUES.notifications,
+  QUEUES.digest,
   QUEUES.media,
   QUEUES.verification,
   QUEUES.indexSync,

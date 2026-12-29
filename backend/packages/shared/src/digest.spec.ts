@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { summarizeDigestRequestSchema } from './ai-contract.js';
+import { digestFigures, digestFiguresSchema, digestPeriod, type DigestIssue } from './digest.js';
+
+const period = { from: '2026-12-21', to: '2026-12-27' };
+let serial = 0;
+/** An issue reported at noon (UTC) of `day`. */
+function issue(day: string, fields: Partial<DigestIssue> = {}): DigestIssue {
+  serial += 1;
+  return {
+    refCode: `7K3Q-${String(serial).padStart(4, '0')}`,
+    category: 'pothole',
+    severity: 'low',
+    status: 'reported',
+    title: { en: `Issue ${serial}` },
+    reportedAt: new Date(`${day}T12:00:00Z`),
+    resolvedAt: null,
+    ...fields,
+  };
+}
+const resolved = (day: string, hours: number, fields: Partial<DigestIssue> = {}) => {
+  const reportedAt = new Date(`${day}T12:00:00Z`);
+  const resolvedAt = new Date(reportedAt.getTime() + hours * 3600_000);
+  return issue(day, { status: 'resolved', resolvedAt, ...fields });
+};
+
+describe('the weekly digest', () => {
+  it('covers the seven days before the run, counted in Beirut', () => {
+    // Monday 08:00 in Beirut (06:00 UTC): Monday to Sunday of the week before.
+    expect(digestPeriod(new Date('2026-12-28T06:00:00Z'))).toEqual(period);
+    // Sunday 23:30 UTC is already Monday in Beirut.
+    expect(digestPeriod(new Date('2026-12-27T23:30:00Z'))).toEqual(period);
+    expect(digestPeriod(new Date('2026-12-27T21:30:00Z')).to).toBe('2026-12-26');
+  });
+
+  it('counts the week, the week before, what is open and what is urgent', () => {
+    const oldest = issue('2026-12-01', { severity: 'medium', category: 'garbage' });
+    const urgent = issue('2026-12-10', { severity: 'critical', status: 'in_progress' });
+    const figures = digestFigures(
+      [
+        oldest,
+        urgent,
+        issue('2026-12-21', { severity: 'high', category: 'streetlight' }),
+        issue('2026-12-23', { category: 'streetlight', status: 'rejected' }),
+        issue('2026-12-27', { category: 'garbage' }),
+        // 23:30 UTC on the 20th is the 21st in Beirut: inside the week.
+        issue('2026-12-20', { reportedAt: new Date('2026-12-20T23:30:00Z') }),
+        resolved('2026-12-22', 10),
+        resolved('2026-12-18', 100, { category: 'garbage' }),
+        resolved('2026-12-15', 30),
+        // Reported the morning of the run: not part of the week.
+        issue('2026-12-28', { severity: 'critical' }),
+      ],
+      period,
+    );
+
+    expect(figures.totals).toEqual({ reported: 5, resolved: 2, open: 5, overdue: 2 });
+    expect(figures.previous).toEqual({ reported: 2, resolved: 1 });
+    expect(figures.medianHoursToResolve).toBe(55);
+    expect(figures.urgentOpen).toBe(2);
+    expect(figures.byCategory).toEqual([
+      { category: 'pothole', reported: 2, resolved: 1 },
+      { category: 'streetlight', reported: 2, resolved: 0 },
+      { category: 'garbage', reported: 1, resolved: 1 },
+    ]);
+    expect(figures.topCategories).toEqual(['pothole', 'streetlight', 'garbage']);
+    // Overdue: open for 14 days or more, the most urgent first.
+    expect(figures.overdueIssues.map((row) => [row.refCode, row.daysOpen])).toEqual([
+      [urgent.refCode, 17],
+      [oldest.refCode, 26],
+    ]);
+    expect(figures.oldestOpen).toEqual({
+      refCode: oldest.refCode,
+      title: oldest.title,
+      daysOpen: 26,
+    });
+  });
+
+  it('is what the AI contract takes, also for a week in which nothing happened', () => {
+    const empty = digestFigures([], period);
+    expect(empty).toMatchObject({
+      totals: { reported: 0, resolved: 0, open: 0, overdue: 0 },
+      previous: null,
+      medianHoursToResolve: null,
+      byCategory: [],
+      oldestOpen: null,
+    });
+    const many = Array.from({ length: 30 }, () => issue('2026-11-01'));
+    for (const figures of [empty, digestFigures(many, period)]) {
+      expect(digestFiguresSchema.safeParse(figures).success).toBe(true);
+      const request = summarizeDigestRequestSchema.parse({
+        municipalityId: 'mun_demo',
+        ...figures,
+      });
+      expect(request).not.toHaveProperty('urgentOpen');
+      expect(request.overdueIssues.length).toBeLessThanOrEqual(20);
+    }
+  });
+});

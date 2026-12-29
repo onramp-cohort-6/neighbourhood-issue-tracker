@@ -250,6 +250,27 @@ describe('HttpCivicAI against a stand-in AI service', () => {
     expect(last?.path).toBe('/v1/match-field-role');
   });
 
+  it('asks for a digest in words, and has none when the service does not offer it', async () => {
+    const figures = {
+      municipalityId: 'mun_demo',
+      period: { from: '2026-12-21', to: '2026-12-27' },
+      totals: { reported: 3, resolved: 1, open: 4, overdue: 0 },
+      previous: null,
+      medianHoursToResolve: 12,
+      byCategory: [{ category: 'pothole' as const, reported: 3, resolved: 1 }],
+      overdueIssues: [],
+      hotspots: [],
+    };
+    const body = { headline: { en: 'Busy' }, summary: { en: 'Three new.' }, highlights: [] };
+    answer = { status: 200, body };
+    expect(await ai.summarizeDigest(figures)).toEqual(body);
+    expect(last).toMatchObject({ path: '/v1/summarize-digest', body: figures });
+    for (const status of [404, 500]) {
+      answer = { status, body: {} };
+      expect(await ai.summarizeDigest(figures)).toBeNull();
+    }
+  });
+
   it('keeps only the languages asked for', async () => {
     answer = { status: 200, body: { translations: { fr: 'Nid-de-poule', de: 'Schlagloch' } } };
     expect(await ai.translate({ text: 'Pothole', from: 'en', to: ['fr', 'ar'] })).toEqual({

@@ -10,6 +10,7 @@ import { OrphanPhotosService } from './media/orphan-photos.service.js';
 import { PhotoBucket } from './media/photo-bucket.service.js';
 import { PhotoProcessingService } from './media/photo-processing.service.js';
 import { CleanupProcessor } from './processors/cleanup.processor.js';
+import { DigestProcessor } from './processors/digest.processor.js';
 import { IndexSyncProcessor } from './processors/index-sync.processor.js';
 import { MediaProcessor } from './processors/media.processor.js';
 import { NotificationsProcessor } from './processors/notifications.processor.js';
@@ -47,6 +48,7 @@ import { TranslationService } from './translation/translation.service.js';
       { name: QUEUES.verification },
       { name: QUEUES.media },
       { name: QUEUES.notifications },
+      { name: QUEUES.digest },
     ),
   ],
   providers: [
@@ -68,6 +70,7 @@ import { TranslationService } from './translation/translation.service.js';
     // SMTP when SMTP_HOST is set, otherwise the log (packages/mail).
     { provide: Mailer, inject: [ENV], useFactory: (env: Env): Mailer => createMailer(env) },
     NotificationsProcessor,
+    DigestProcessor,
   ],
 })
 export class WorkerModule {}

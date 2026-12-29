@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DIGEST_TIME_ZONE } from './digest.js';
 import { NOTIFIED_STATUSES } from './follow.js';
 import { idSchema } from './ids.js';
 import { QUEUES, type QueueName } from './queues.js';
@@ -42,7 +43,8 @@ export const JOB_PAYLOADS = {
     changeId: z.number().int().positive(),
   }),
   [QUEUES.sla]: z.object({}),
-  [QUEUES.digest]: z.object({ municipalityId: z.string().optional() }),
+  /** The weekly digest of one municipality, or of every active one. */
+  [QUEUES.digest]: z.object({ municipalityId: z.string().min(1).optional() }),
   /** Asks the AI whether the photos of a fix show the problem fixed. */
   [QUEUES.verification]: z.object({
     municipalityId: z.string().min(1),
@@ -114,6 +116,8 @@ export const JOB_SCHEDULES = {
   translationSweep: { queue: QUEUES.translation, everyMs: 3600_000, data: { sweep: true } },
   mediaSweep: { queue: QUEUES.media, everyMs: 24 * 3600_000, data: { sweep: true } },
   prioritySweep: { queue: QUEUES.sla, everyMs: 3600_000, data: {} },
+  /** Mondays at 08:00 where the municipalities are. */
+  weeklyDigest: { queue: QUEUES.digest, cron: '0 8 * * 1', tz: DIGEST_TIME_ZONE, data: {} },
 } as const;
 
 /** A report still `received` this long after intake is re-enqueued by the sweep. */

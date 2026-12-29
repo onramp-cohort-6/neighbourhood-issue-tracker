@@ -204,6 +204,18 @@ there, the backend answers from its fixed rules and nothing fails.
   `issueId`), a confirmation email before the first update, and moving the followers of a
   merged duplicate to the issue it was merged into.
 
+## Done — `backend/weekly-digest`
+
+- Every Monday at 08:00 (Asia/Beirut) the worker stores each active municipality's week (the
+  figures `/summarize-digest` takes, plus urgent issues, top categories and the oldest open
+  issue) and emails it to the active managers in Arabic, English and French. The AI service
+  words the summary when it is configured and answers; otherwise the worker does.
+  `GET /v1/staff/digests` returns the latest ones. On demand:
+  [getting-started.md](getting-started.md#85-make-a-weekly-digest-now).
+- Left out: the AI's `headline` and `highlights` are not stored, `hotspots` is always empty
+  (no area names yet), the template summary does not name categories, and a digest email
+  that fails is counted in the job result, not sent again.
+
 ## Next, in order
 
 Each line is one branch and one pull request.

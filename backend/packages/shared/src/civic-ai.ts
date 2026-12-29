@@ -1,3 +1,4 @@
+import type { SummarizeDigestRequest, SummarizeDigestResponse } from './ai-contract.js';
 import type { Hazard } from './hazards.js';
 import type { IssueCategory, IssueSeverity } from './issue.js';
 import type { CoreLocale, LocalizedText, Locale } from './locale.js';
@@ -127,4 +128,6 @@ export interface CivicAI {
     beforePhotoPaths: readonly string[];
     afterPhotoPaths: readonly string[];
   }): Promise<{ verdict: ResolutionVerdict; confidence: number } | null>;
+  /** A week's figures in sentences. Null when it cannot (not offered, failed). */
+  summarizeDigest(figures: SummarizeDigestRequest): Promise<SummarizeDigestResponse | null>;
 }

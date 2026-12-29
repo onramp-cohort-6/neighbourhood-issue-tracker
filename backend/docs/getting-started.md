@@ -163,6 +163,18 @@ file.
   password resets). Nothing leaves your computer. With `SMTP_HOST` empty in `.env`, emails
   appear in the terminal output of `pnpm dev` instead.
 
+### 8.5 Make a weekly digest now
+
+The worker makes one every Monday at 08:00. To get one at once, with `pnpm dev` running:
+
+```bash
+pnpm build
+pnpm --filter @nit/worker run digest mun_demo
+```
+
+It covers the last seven days. Read it with `GET /v1/staff/digests` as a manager; the email to
+the managers arrives in Mailpit. Without the ID, every active municipality gets one.
+
 ## 9. Run the tests (optional)
 
 | Command             | What it checks                                                | Needs Docker |
