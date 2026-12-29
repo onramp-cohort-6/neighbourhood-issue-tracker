@@ -125,7 +125,11 @@ async function state() {
     calls: callsSeen(),
     costUsd: costUsd(),
     run: scenarioRun,
-    urls: { docs: `${services.API_URL}/v1/docs`, storage: 'http://localhost:9001' },
+    urls: {
+      docs: `${services.API_URL}/v1/docs`,
+      storage: 'http://localhost:9001',
+      mail: services.MAIL_URL,
+    },
   };
 }
 

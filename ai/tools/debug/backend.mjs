@@ -1,8 +1,10 @@
 /** The console as a client: residents and staff through the API, and the AI service directly. */
+import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AI_TOKEN, AI_URL, API_URL, ROOT, backendEnv } from './services.mjs';
+import { promisify } from 'node:util';
+import { AI_TOKEN, AI_URL, API_URL, BACKEND, MAIL_URL, ROOT, backendEnv } from './services.mjs';
 import { demoMunicipality, main, shared, tenant } from './store.mjs';
 
 const IMAGES = join(ROOT, 'ai', 'eval', 'images');
@@ -171,6 +173,43 @@ export async function quietPlace() {
   throw new Error(
     `No place in the demo municipality is ${clear} m from every open issue. Resolve or reject some test issues (tab Reports), or type coordinates yourself.`,
   );
+}
+
+/**
+ * Queues the weekly digest of one municipality now, with the backend's own command, as the
+ * worker's schedule does on Mondays. The ID of the job.
+ */
+export async function queueDigest(municipalityId) {
+  const command = ['apps/worker/dist/cli/enqueue-digest.js', municipalityId];
+  const { stdout } = await promisify(execFile)(process.execPath, command, { cwd: BACKEND });
+  return /\(job (\S+)\)/.exec(stdout)?.[1] ?? null;
+}
+
+const mailpit = async (path) => {
+  const response = await fetch(`${MAIL_URL}/api/v1/${path}`, { signal: AbortSignal.timeout(3000) });
+  return response.ok ? response.json() : null;
+};
+
+/** The newest email to an address, from Mailpit. Null: none yet, or no Mailpit to ask. */
+export async function mailTo(address) {
+  if (!MAIL_URL) return null;
+  try {
+    const found = await mailpit(`search?query=${encodeURIComponent(`to:${address}`)}`);
+    const id = found?.messages?.[0]?.ID;
+    const message = id ? await mailpit(`message/${id}`) : null;
+    return message ? { subject: message.Subject, text: message.Text } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How many emails Mailpit holds. Null: it does not answer. */
+export async function mailsHeld() {
+  try {
+    return (await mailpit('messages?limit=1'))?.total ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** In the sea: no municipality covers it. */
