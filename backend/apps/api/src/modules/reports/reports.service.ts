@@ -76,6 +76,7 @@ export class ReportsService {
         description: fields.description ?? null,
         locale: fields.locale,
         photos: stored,
+        separate: fields.separate,
         status,
       }));
     } catch (error) {

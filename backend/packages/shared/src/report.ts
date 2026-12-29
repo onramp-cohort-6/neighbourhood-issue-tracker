@@ -25,6 +25,8 @@ export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
 export const REPORT_PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 export const REPORT_PHOTO_MAX_COUNT = 3;
+/** The most report photos kept with one issue, the first report's included. */
+export const ISSUE_REPORT_PHOTOS_MAX = 12;
 export const PHOTO_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type PhotoContentType = (typeof PHOTO_CONTENT_TYPES)[number];
 export const REPORT_DESCRIPTION_MAX_LENGTH = 1000;
@@ -45,6 +47,14 @@ export const submitReportFieldsSchema = z
       .enum(SUPPORTED_LOCALES as [string, ...string[]])
       .default('ar')
       .meta({ description: 'Language the resident wrote in, and the app language.' }),
+    separate: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true')
+      .meta({
+        description:
+          'Send `true` when the resident was shown the open issues nearby and says this is a different one. The report then always becomes an issue of its own; staff see the nearby issue as a possible duplicate.',
+      }),
   })
   .strict();
 export type SubmitReportFields = z.output<typeof submitReportFieldsSchema>;

@@ -18,6 +18,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -210,6 +211,8 @@ export const report = pgTable(
     description: text('description'),
     locale: text('locale').notNull(),
     photos: jsonb('photos').$type<StoredPhoto[]>().notNull(),
+    /** The resident saw the open issues nearby and said this is a different one. */
+    separate: boolean('separate').notNull().default(false),
     status: text('status').$type<ReportStatus>().notNull().default('received'),
     /** The issue it became, or was added to. Set once routed. */
     issueId: text('issue_id'),

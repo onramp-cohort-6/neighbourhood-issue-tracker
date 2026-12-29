@@ -3,6 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import {
   ISSUE_CHANGED_TOPIC,
   TenantDbProvider,
+  and,
   asc,
   eq,
   geoPoint,
@@ -30,7 +31,7 @@ import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
 import { ReportPipeline } from '../src/reports/report-pipeline.js';
 
 const { report, issueIndex } = mainSchema;
-const { issue, issueEvent, issueReport, outbox } = municipalitySchema;
+const { issue, issueEvent, issueMedia, issueReport, outbox } = municipalitySchema;
 const MUNICIPALITY = 'mun_demo';
 
 // A random spot inside the demo boundary.
@@ -93,6 +94,7 @@ describe('Report pipeline and index sync (e2e)', () => {
     point: { lat: number; lng: number };
     description?: string;
     municipalityId?: string | null;
+    separate?: boolean;
   }): Promise<string> {
     const id = newId('report');
     await mainDb.insert(report).values({
@@ -104,6 +106,7 @@ describe('Report pipeline and index sync (e2e)', () => {
       description: input.description ?? null,
       locale: 'en',
       photos: [{ path: `test/${id}.jpg`, contentType: 'image/jpeg', bytes: 1 }],
+      separate: input.separate ?? false,
     });
     reportIds.push(id);
     return id;
@@ -290,7 +293,8 @@ describe('Report pipeline and index sync (e2e)', () => {
         // The first issue is among the open issues the AI is shown, with what it needs.
         const shown = candidates.find((candidate) => candidate.issueId === firstId);
         expect(shown).toMatchObject({ category: 'streetlight' });
-        expect(shown?.photoPaths).toHaveLength(1);
+        // Its own photo, and those of the reports merged into it since.
+        expect(shown?.photoPaths.length).toBeGreaterThan(0);
         expect(shown?.distanceMeters).toBeGreaterThan(20);
         return { verdict, issueId: verdict === 'different' ? null : firstId, confidence };
       });
@@ -484,6 +488,56 @@ describe('Report pipeline and index sync (e2e)', () => {
       .from(issue)
       .where(eq(issue.id, (first as { issueId: string }).issueId));
     expect(row).toEqual({ upvoteCount: 1, version: 2 });
+  });
+
+  it("keeps a merged report's photos with the issue", async () => {
+    const point = await freePoint('garbage');
+    const first = await run(await submit({ point, description: 'Garbage everywhere' }));
+    const secondId = await submit({ point: north(point, 30), description: 'Trash pile' });
+    const second = await run(secondId);
+    const issueId = (first as { issueId: string }).issueId;
+
+    expect(second).toMatchObject({ result: 'upvoted', issueId });
+    const media = await tenantDb
+      .select({ path: issueMedia.path, kind: issueMedia.kind })
+      .from(issueMedia)
+      .where(eq(issueMedia.issueId, issueId));
+    expect(media).toHaveLength(2);
+    expect(media).toContainEqual({ path: `test/${secondId}.jpg`, kind: 'report' });
+  });
+
+  it('never merges a report the resident says is a different issue, and tells staff', async () => {
+    const point = await freePoint('garbage');
+    const first = await run(await submit({ point, description: 'Garbage everywhere' }));
+    const firstId = (first as { issueId: string }).issueId;
+    const apart = await run(
+      await submit({ point: north(point, 30), description: 'Trash pile', separate: true }),
+    );
+
+    expect(apart).toMatchObject({ result: 'created' });
+    const apartId = (apart as { issueId: string }).issueId;
+    expect(apartId).not.toBe(firstId);
+    const [row] = await tenantDb
+      .select({ needsReview: issue.needsReview })
+      .from(issue)
+      .where(eq(issue.id, apartId));
+    expect(row).toEqual({ needsReview: true });
+    const notes = await tenantDb
+      .select({ data: issueEvent.data })
+      .from(issueEvent)
+      .where(and(eq(issueEvent.issueId, apartId), eq(issueEvent.type, 'note')));
+    expect(notes.map((note) => note.data)).toContainEqual(
+      expect.objectContaining({
+        reason: 'POSSIBLE_DUPLICATE',
+        possibleDuplicateOf: firstId,
+        residentSaysDifferent: true,
+      }),
+    );
+    const [original] = await tenantDb
+      .select({ upvoteCount: issue.upvoteCount })
+      .from(issue)
+      .where(eq(issue.id, firstId));
+    expect(original).toEqual({ upvoteCount: 0 });
   });
 
   it('is safe to run twice for the same report', async () => {

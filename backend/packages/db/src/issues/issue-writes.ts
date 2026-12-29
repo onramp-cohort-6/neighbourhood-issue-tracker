@@ -2,6 +2,7 @@ import {
   DUPLICATE_RADIUS_METERS,
   DUPLICATE_WINDOW_DAYS,
   EMBEDDING_DIMENSIONS,
+  ISSUE_REPORT_PHOTOS_MAX,
   type ActorType,
   type AuditAction,
   type IssueCategory,
@@ -312,7 +313,13 @@ function storable(embedding: IssueEmbedding | null | undefined): IssueEmbedding 
  */
 export async function addReportToIssue(
   tx: MunicipalityTx,
-  input: { issueId: string; reportId: string; data?: Record<string, unknown> },
+  input: {
+    issueId: string;
+    reportId: string;
+    data?: Record<string, unknown>;
+    /** The report's own photos: staff see them next to the first report's. */
+    photos?: readonly { path: string; contentType: PhotoContentType; bytes: number }[];
+  },
 ): Promise<{ added: boolean }> {
   const inserted = await tx
     .insert(issueReport)
@@ -321,6 +328,7 @@ export async function addReportToIssue(
     .returning({ reportId: issueReport.reportId });
   if (inserted.length === 0) return { added: false };
 
+  await addReportPhotos(tx, input.issueId, input.photos ?? []);
   await tx
     .update(issue)
     .set({
@@ -337,6 +345,34 @@ export async function addReportToIssue(
     },
   ]);
   return { added: true };
+}
+
+/**
+ * Keeps the photos of a later report with the issue, up to ISSUE_REPORT_PHOTOS_MAX in
+ * all: a popular issue would otherwise collect hundreds of pictures of the same thing.
+ */
+async function addReportPhotos(
+  tx: MunicipalityTx,
+  issueId: string,
+  photos: readonly { path: string; contentType: PhotoContentType; bytes: number }[],
+): Promise<void> {
+  if (photos.length === 0) return;
+  const [kept] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(issueMedia)
+    .where(and(eq(issueMedia.issueId, issueId), eq(issueMedia.kind, 'report')));
+  const room = ISSUE_REPORT_PHOTOS_MAX - (kept?.count ?? 0);
+  if (room <= 0) return;
+  await tx.insert(issueMedia).values(
+    photos.slice(0, room).map((photo) => ({
+      id: newId('media'),
+      issueId,
+      kind: 'report' as const,
+      path: photo.path,
+      contentType: photo.contentType,
+      bytes: photo.bytes,
+    })),
+  );
 }
 
 /**

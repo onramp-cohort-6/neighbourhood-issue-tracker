@@ -27,6 +27,7 @@ export interface NewReport {
   description: string | null;
   locale: string;
   photos: StoredPhoto[];
+  separate: boolean;
   status: ReportStatus;
 }
 
@@ -49,6 +50,7 @@ export class ReportsRepository {
           description: input.description,
           locale: input.locale,
           photos: input.photos,
+          separate: input.separate,
           status: input.status,
         });
         return { refCode };
