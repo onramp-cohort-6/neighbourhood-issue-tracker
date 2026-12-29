@@ -165,8 +165,10 @@ function drawHeader() {
 
 // ---- calls ---------------------------------------------------------------------------
 
-const WHO = { ai: 'AI service', api: 'API', worker: 'Worker' };
+const WHO = { ai: 'AI service', api: 'API', worker: 'Worker', console: 'Console' };
 function target(call) {
+  // A call sent from "Ask the backend".
+  if (call.from === 'console') return `API ${call.method} ${new URL(call.url).pathname}`;
   if (call.kind === 'model')
     return `OpenRouter ${new URL(call.url).pathname.split('/').slice(3).join('/')}`;
   if (call.kind === 'photo') return 'API, photo download';
@@ -174,7 +176,7 @@ function target(call) {
 }
 
 function callView(call) {
-  const ok = call.status === 200;
+  const ok = call.status >= 200 && call.status < 300;
   return h(
     'details',
     {},
@@ -188,6 +190,14 @@ function callView(call) {
       call.response?.usage?.cost
         ? h('span', { class: 'muted' }, `$${call.response.usage.cost.toFixed(5)}`)
         : null,
+      call.as ? h('span', { class: 'muted' }, `as ${call.as}`) : null,
+      call.reportId
+        ? h(
+            'button',
+            { class: 'small', onclick: () => open('reports', call.reportId) },
+            'Follow the report',
+          )
+        : null,
     ),
     h(
       'div',
@@ -199,7 +209,7 @@ function callView(call) {
       'details',
       {},
       h('summary', {}, 'Address and headers'),
-      code({ url: call.url, ...call.requestHeaders }),
+      code({ url: call.url, ...call.requestHeaders, ...call.answerHeaders }),
     ),
     call.children.map(callView),
   );
@@ -1129,6 +1139,254 @@ async function askView() {
   ];
 }
 
+// ---- ask the backend: a form for every endpoint the API describes ---------------------
+
+/** Kept while the page is open: what was typed for each endpoint, and what answers named. */
+const backendAsk = { chosen: null, as: {}, typed: {}, bodies: {}, photos: {}, id: null };
+/** The newest `version` an answer carried, and the issue it belongs to. */
+let lastVersion = null;
+
+const CALLER_WORDS = {
+  nobody: 'Nobody: no login and no device',
+  resident: 'A resident: the device of the last report sent from here',
+};
+const callerWord = (who) => CALLER_WORDS[who] ?? `Staff: ${who}@demo.test`;
+
+/** Every ID an answer names, in the order it names them. */
+function idsIn(value, found = new Set()) {
+  if (Array.isArray(value)) for (const item of value) idsIn(item, found);
+  else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      const isId = /^id$|Id$/.test(key) && key !== 'requestId' && typeof item === 'string';
+      if (isId && item !== '(hidden)') found.add(item);
+      else idsIn(item, found);
+    }
+  }
+  return found;
+}
+
+async function backendView() {
+  const [{ operations, tags, callers }, samples] = await Promise.all([
+    get('/api/backend'),
+    get('/api/samples'),
+  ]);
+  const keyOf = ({ method, path }) => `${method} ${path}`;
+  const endpoint = h(
+    'select',
+    {},
+    tags.map((tag) =>
+      h(
+        'optgroup',
+        { label: tag },
+        operations
+          .filter((operation) => operation.tag === tag)
+          .map((operation) =>
+            h('option', { value: keyOf(operation) }, `${keyOf(operation)}: ${operation.summary}`),
+          ),
+      ),
+    ),
+  );
+  if (operations.some((operation) => keyOf(operation) === backendAsk.chosen))
+    endpoint.value = backendAsk.chosen;
+  const caller = h(
+    'select',
+    {},
+    callers.map((who) => h('option', { value: who }, callerWord(who))),
+  );
+  caller.addEventListener('change', () => {
+    backendAsk.as[endpoint.value] = caller.value;
+  });
+  const body = h('textarea', { class: 'code', spellcheck: 'false' });
+  body.addEventListener('input', () => {
+    backendAsk.bodies[endpoint.value] = body.value;
+  });
+  const about = h('div', {});
+  const form = h('div', {});
+  const answer = h('div', {});
+  let operation = null;
+  let inputs = [];
+  const pathInputs = () => inputs.filter(({ where }) => where === 'path');
+
+  /** A body that asks for `version` gets the one last read of the issue the path names. */
+  const withVersion = (text) => {
+    try {
+      const json = JSON.parse(text);
+      const sameIssue = pathInputs().some(({ input }) => input.value === lastVersion?.id);
+      if (!sameIssue || !json || !('version' in json)) return text;
+      return pretty({ ...json, version: lastVersion.version });
+    } catch {
+      return text;
+    }
+  };
+
+  const inputOf = ({ name, in: where, required, about: words, type, list, options }) => {
+    const typed = (backendAsk.typed[endpoint.value] ??= {});
+    const input =
+      options && !list
+        ? h(
+            'select',
+            {},
+            ['', ...options].map((value) => h('option', { value }, value || '(not sent)')),
+          )
+        : h('input', { dir: 'auto', placeholder: list && options ? options.join(',') : type });
+    input.value = typed[name] ?? (where === 'path' ? (backendAsk.id ?? '') : '');
+    input.addEventListener('input', () => {
+      typed[name] = input.value;
+    });
+    inputs.push({ name, where, input });
+    const label = `${name} (${where}${required ? ', required' : ''}${list ? ', commas between values' : ''})`;
+    return h('label', { title: words }, label, input);
+  };
+
+  const draw = () => {
+    const key = endpoint.value;
+    backendAsk.chosen = key;
+    operation = operations.find((found) => keyOf(found) === key);
+    caller.value = backendAsk.as[key] ?? operation.callAs;
+    about.replaceChildren(
+      h('p', { class: 'part' }, operation.summary),
+      h('p', { class: 'muted' }, operation.about),
+      h('p', {}, h('span', { class: 'muted' }, 'Access: '), operation.access),
+      h(
+        'details',
+        {},
+        h('summary', {}, 'Everything the API says about it'),
+        code(operation.description),
+      ),
+    );
+    inputs = [];
+    const fields = operation.parameters.map(inputOf);
+    const { kind, example, files } = operation.body ?? {};
+    if (operation.body) body.value = withVersion(backendAsk.bodies[key] ?? pretty(example));
+    form.replaceChildren(
+      fields.length > 0 ? h('div', { class: 'side' }, fields) : '',
+      kind === 'form'
+        ? h('label', {}, 'Fields, as JSON: each one is sent as a field of the form', body)
+        : kind
+          ? h('label', {}, 'Body', body)
+          : h('p', { class: 'muted' }, 'This endpoint takes no body.'),
+      ...(files
+        ? [
+            h(
+              'p',
+              { class: 'part' },
+              `Photos, sent as "${files.field}" (${files.min} to ${files.max})`,
+            ),
+            h('p', { class: 'muted' }, `${files.about} Only tuning pictures are offered.`),
+            photoPicker(samples, (backendAsk.photos[key] ??= { photos: [], uploads: {} })),
+          ]
+        : []),
+    );
+    answer.replaceChildren();
+  };
+  endpoint.addEventListener('change', draw);
+  draw();
+
+  const useId = (id) => {
+    backendAsk.id = id;
+    for (const { input } of pathInputs()) input.value = id;
+    if (operation.body) body.value = withVersion(body.value);
+  };
+
+  const send = act(async () => {
+    const values = (wanted) =>
+      Object.fromEntries(
+        inputs
+          .filter(({ where, input }) => where === wanted && input.value.trim() !== '')
+          .map(({ name, input }) => [name, input.value.trim()]),
+      );
+    const question = {
+      method: operation.method,
+      path: operation.path,
+      as: caller.value,
+      params: values('path'),
+      query: values('query'),
+    };
+    if (operation.body) {
+      try {
+        question.body = JSON.parse(body.value);
+      } catch (error) {
+        throw new Error(`The body is not JSON: ${error.message}`, { cause: error });
+      }
+    }
+    const chosen = backendAsk.photos[endpoint.value];
+    if (chosen) question.photos = chosen.photos.map((name) => chosen.uploads[name] ?? name);
+    const got = await post('/api/backend', question);
+    if (typeof got.body?.version === 'number' && typeof got.body.id === 'string') {
+      lastVersion = { id: got.body.id, version: got.body.version };
+      if (operation.body) body.value = withVersion(body.value);
+    }
+    const ids = [...idsIn(got.body)].slice(0, 40);
+    answer.replaceChildren(
+      h(
+        'p',
+        { class: 'row' },
+        h('span', { class: `state ${got.status < 400 ? 'good' : 'bad'}` }, String(got.status)),
+        `in ${seconds(got.ms)}, called as ${got.as === 'nobody' ? 'nobody' : callerWord(got.as)}`,
+        got.requestId ? h('span', { class: 'muted' }, `x-request-id ${got.requestId}`) : null,
+        got.retryAfter ? h('span', { class: 'warn' }, `retry-after ${got.retryAfter}`) : null,
+        got.reportId
+          ? h(
+              'button',
+              { class: 'small', onclick: () => open('reports', got.reportId) },
+              'Follow the report',
+            )
+          : null,
+      ),
+      ids.length > 0
+        ? h(
+            'p',
+            { class: 'row' },
+            h(
+              'span',
+              { class: 'muted' },
+              'Put an ID from this answer into the path of the next call:',
+            ),
+            ids.map((id) =>
+              h('button', { type: 'button', class: 'small', onclick: () => useId(id) }, id),
+            ),
+          )
+        : null,
+      code(got.body),
+      h('details', {}, h('summary', {}, 'What was sent'), code(got.sent)),
+    );
+  });
+
+  return [
+    heading(
+      'Ask the backend',
+      'One call to any endpoint of the API, read from its own description. The console signs in for you: the page never holds a token, a password or a device ID, and answers show them as (hidden). Every call is also listed under Calls.',
+    ),
+    h(
+      'div',
+      { class: 'panel' },
+      h('label', {}, `Endpoint (${operations.length}, by tag)`, endpoint),
+      about,
+      h('label', {}, 'Call as', caller),
+      form,
+      h(
+        'p',
+        { class: 'row' },
+        h('button', { class: 'main', onclick: send }, 'Send'),
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              for (const kept of ['as', 'typed', 'bodies', 'photos'])
+                delete backendAsk[kept][endpoint.value];
+              notice(null);
+              draw();
+            },
+          },
+          'Start again',
+        ),
+      ),
+      answer,
+    ),
+  ];
+}
+
 const dbView = { table: null, filter: '', limit: 50 };
 
 async function databaseView() {
@@ -1427,6 +1685,7 @@ const VIEWS = {
   reports: ['Reports', reportsView],
   calls: ['Calls', callsView],
   ask: ['Ask the AI', askView],
+  backend: ['Ask the backend', backendView],
   database: ['Databases', databaseView],
   queues: ['Queues', queuesView],
   logs: ['Logs', logsView],
