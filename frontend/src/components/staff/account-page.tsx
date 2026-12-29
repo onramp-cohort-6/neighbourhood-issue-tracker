@@ -43,7 +43,7 @@ export function AccountPage({ staff, cityName, onToast }: Props) {
         </dl>
         <form className="panel form-stack" onSubmit={submit}>
           <h2>{t("account.passwordTitle")}</h2>
-          <p className="muted small">{t("setup.text", { count: MIN_LENGTH })}</p>
+          <p className="muted small">{t("account.passwordHint", { count: MIN_LENGTH })}</p>
           <label>{t("account.current")}<PasswordInput value={current} onChange={setCurrent} autoComplete="current-password"/></label>
           <label>{t("setup.password")}<PasswordInput value={next} onChange={setNext} autoComplete="new-password" minLength={MIN_LENGTH}/></label>
           <label>{t("setup.repeat")}<PasswordInput value={repeated} onChange={setRepeated} autoComplete="new-password"/></label>

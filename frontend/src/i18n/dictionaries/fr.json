@@ -1,0 +1,771 @@
+{
+  "meta": {
+    "title": "Baladi — Des quartiers meilleurs, ensemble",
+    "description": "Signalez les problèmes de votre quartier, soutenez vos voisins et suivez l’avancement des travaux de la municipalité. Une plateforme de suivi des signalements tournée vers les habitants, pour le Liban."
+  },
+  "common": {
+    "closeDialog": "Fermer la fenêtre",
+    "dismissNotification": "Fermer la notification",
+    "language": "Langue",
+    "openingWorkspace": "Ouverture de votre espace de travail...",
+    "back": "Retour",
+    "cancel": "Annuler",
+    "continue": "Continuer",
+    "optional": "(facultatif)",
+    "loading": "Chargement…",
+    "loadMore": "Afficher plus",
+    "loadFailed": "Le chargement a échoué",
+    "retry": "Réessayer",
+    "save": "Enregistrer",
+    "edit": "Modifier",
+    "done": "Terminé"
+  },
+  "brand": {
+    "name": "baladi",
+    "tagline": "NOTRE QUARTIER. EN MIEUX."
+  },
+  "login": {
+    "eyebrow": "MIEUX, ENSEMBLE",
+    "title": "Action locale.\nProgrès partagé.",
+    "text": "Un seul endroit pour les voisins, les équipes municipales et toutes les personnes qui aident chaque municipalité à avancer.",
+    "promise": "D’une seule rue à toutes les municipalités.",
+    "heading": "Connexion",
+    "staffIntro": "Pour les équipes municipales et les administrateurs de la plateforme. Votre municipalité et votre rôle sont définis par votre compte.",
+    "email": "E-mail professionnel",
+    "password": "Mot de passe",
+    "showPassword": "Afficher",
+    "hidePassword": "Masquer",
+    "submit": "Se connecter",
+    "signingIn": "Connexion en cours…",
+    "storageError": "Le stockage de session du navigateur est indisponible. Activez-le pour vous connecter.",
+    "or": "ou",
+    "residentTitle": "Les habitants n’ont pas besoin de compte",
+    "residentText": "Signalez un problème de façon anonyme ou suivez l’avancement dans votre quartier.",
+    "municipality": "Votre municipalité",
+    "continueResident": "Continuer en tant qu’habitant"
+  },
+  "role": {
+    "resident": "Habitant",
+    "municipality_manager": "Administrateur municipal",
+    "field_officer": "Agent de terrain",
+    "viewer": "Observateur",
+    "master_admin": "Administrateur général"
+  },
+  "category": {
+    "pothole": "Nid-de-poule",
+    "road_damage": "Chaussée endommagée",
+    "sidewalk": "Trottoir",
+    "traffic_sign": "Panneau de signalisation",
+    "streetlight": "Éclairage public",
+    "garbage": "Déchets",
+    "water_leak": "Fuite d’eau",
+    "sewage": "Égouts",
+    "fallen_tree": "Arbre tombé",
+    "graffiti": "Graffitis",
+    "stray_animals": "Animaux errants",
+    "other": "Autre"
+  },
+  "status": {
+    "reported": "Signalé",
+    "acknowledged": "Pris en compte",
+    "in_progress": "En cours",
+    "resolved": "Résolu",
+    "rejected": "Rejeté",
+    "duplicate": "Doublon",
+    "cant_fix": "Irréparable"
+  },
+  "nav": {
+    "overview": "Vue d’ensemble",
+    "explore": "Explorer les problèmes",
+    "map": "Carte du quartier",
+    "mine": "Mes signalements",
+    "supported": "Problèmes soutenus",
+    "municipal": "Espace municipal",
+    "master": "Tableau de bord général",
+    "team": "Personnel et équipes",
+    "activity": "Journal d’activité",
+    "municipalities": "Municipalités",
+    "account": "Mon compte"
+  },
+  "sidebar": {
+    "oversightScope": "PÉRIMÈTRE DE SUPERVISION",
+    "assignedMunicipality": "MUNICIPALITÉ ATTRIBUÉE",
+    "allMunicipalities": "Toutes les municipalités",
+    "municipalityCount": "{count} municipalités à travers le Liban",
+    "teamWorkspace": "Espace de travail de l’équipe municipale",
+    "yourMunicipality": "VOTRE MUNICIPALITÉ",
+    "yourMunicipalityLabel": "Votre municipalité",
+    "sectionOversight": "SUPERVISION MUNICIPALE",
+    "sectionOperations": "OPÉRATIONS MUNICIPALES",
+    "sectionNeighborhood": "VOTRE QUARTIER",
+    "mainNavigation": "Navigation principale",
+    "togetherTitle": "De petits gestes.\nDes quartiers meilleurs.",
+    "togetherText": "Votre signalement peut vraiment changer les choses pour tout le monde.",
+    "howItWorks": "Comment fonctionne Baladi",
+    "help": "Aide et informations",
+    "logout": "Se déconnecter",
+    "sessionAnonymous": "Habitant anonyme"
+  },
+  "topbar": {
+    "oversight": "Supervision municipale",
+    "staffRoot": "{city}",
+    "residentRoot": "Mon quartier",
+    "inspection": "Inspection : {city}",
+    "openNavigation": "Ouvrir la navigation",
+    "lebanon": "Liban"
+  },
+  "shell": {
+    "closeNavigation": "Fermer la navigation",
+    "backToMaster": "Retour au tableau de bord général",
+    "readOnlyInspection": "{city} · Inspection en lecture seule"
+  },
+  "heading": {
+    "location": "{city}, LIBAN",
+    "report": "Signaler un problème",
+    "overview": {
+      "title": "Les beaux quartiers commencent par nous.",
+      "text": "Repérez un problème. Partagez-le. Aidez à rendre votre quartier plus agréable."
+    },
+    "explore": {
+      "title": "Un peu d’attention. Une grande différence.",
+      "text": "Découvrez ce qui demande de l’attention et ce qui s’améliore autour de vous."
+    },
+    "map": {
+      "title": "Votre quartier, vu d’ensemble.",
+      "text": "Découvrez ce qui demande de l’attention et ce qui s’améliore autour de vous."
+    },
+    "mine": {
+      "title": "Votre voix fait la différence.",
+      "text": "Suivez les problèmes que vous avez signalés, de la première photo à la réparation durable."
+    },
+    "supported": {
+      "title": "Les changements que vous soutenez.",
+      "text": "Découvrez ce qui demande de l’attention et ce qui s’améliore autour de vous."
+    }
+  },
+  "overview": {
+    "bannerEyebrow": "UNE PHOTO AUJOURD’HUI. UN MEILLEUR LENDEMAIN.",
+    "bannerTitle": "Vous connaissez votre quartier.\nAidez-nous à en prendre soin.",
+    "bannerText": "D’un lampadaire en panne à une rue plus propre,\nchaque signalement est un pas dans la bonne direction.",
+    "seeHow": "Voir comment ça marche",
+    "bannerTag": "Pas de compte. Juste la communauté.",
+    "statsLabel": "Statistiques du quartier",
+    "stats": {
+      "reported": {
+        "label": "Problèmes signalés",
+        "caption": "Chaque signalement lance un changement"
+      },
+      "inProgress": {
+        "label": "En cours",
+        "caption": "Ils reçoivent l’attention qu’ils méritent"
+      },
+      "resolved": {
+        "label": "Problèmes résolus",
+        "caption": "Nos rues s’améliorent peu à peu"
+      },
+      "support": {
+        "label": "Soutien des habitants",
+        "caption": "Des voisins solidaires"
+      }
+    },
+    "mapTitle": "Autour de votre quartier",
+    "mapSubtitle": "Des problèmes locaux. Une vision partagée.",
+    "exploreMap": "Explorer la carte",
+    "activityTitle": "De petites victoires. De vrais progrès.",
+    "activitySubtitle": "Ce qui se passe à {city}",
+    "activity": {
+      "resolved": "Un problème de plus, résolu.",
+      "inProgress": "Une réparation est en route.",
+      "reported": "Un voisin a pris la parole."
+    },
+    "activityEmpty": "Pas encore de nouvelles ici. Commencez par un signalement.",
+    "communityFooter": "{city}, en mieux,\n{strong}",
+    "communityStrong": "grâce à nous tous.",
+    "reportedOn": "Signalé le {date}"
+  },
+  "browser": {
+    "overview": "Ce que vos voisins ont remarqué",
+    "explore": "Explorez votre quartier",
+    "map": "Explorez votre quartier",
+    "mine": "Vos signalements",
+    "supported": "Les problèmes que vous soutenez",
+    "overviewSubtitle": "Voyez ce qui compte pour les personnes autour de vous.",
+    "viewAll": "Voir tous les problèmes",
+    "cardView": "Vue en cartes",
+    "listView": "Vue en liste",
+    "mapDisclaimer": "Les repères indiquent l’endroit marqué par les personnes ayant fait le signalement. Déplacez la carte pour charger une autre zone.",
+    "mapTruncated": "Il y a ici plus de problèmes que la carte ne peut en afficher. Zoomez pour les voir tous."
+  },
+  "filters": {
+    "searchLabel": "Rechercher des problèmes",
+    "searchPlaceholder": "Rechercher dans votre quartier…",
+    "clearSearch": "Effacer la recherche",
+    "byCategory": "Filtrer par catégorie",
+    "allCategories": "Toutes les catégories",
+    "byStatus": "Filtrer par statut",
+    "allStatuses": "Tous les statuts",
+    "sortBy": "Trier par :",
+    "sortLabel": "Trier les problèmes",
+    "sort": {
+      "newest": "Les plus récents",
+      "most_upvoted": "Les plus soutenus",
+      "severity": "Priorité"
+    }
+  },
+  "empty": {
+    "noMatch": "Aucun problème ne correspond à ces filtres",
+    "mineTitle": "Votre premier signalement pourrait changer quelque chose",
+    "supportedTitle": "Montrez un peu de soutien à votre quartier",
+    "freshStart": "Un nouveau départ pour {city}",
+    "mineText": "Les signalements envoyés depuis ce navigateur apparaîtront ici. Aucun compte n’est nécessaire.",
+    "defaultText": "Essayez une autre municipalité ou un autre filtre, ou signalez quelque chose qui demande de l’attention.",
+    "clearFilters": "Effacer les filtres"
+  },
+  "issue": {
+    "view": "Voir : {title}",
+    "removeSupport": "Retirer le soutien : {title}",
+    "supportAction": "Soutenir : {title}",
+    "supported": "Soutenu",
+    "support": "Soutenir"
+  },
+  "table": {
+    "issue": "Problème",
+    "category": "Catégorie",
+    "status": "Statut",
+    "support": "Soutien",
+    "reported": "Date du signalement",
+    "municipality": "Municipalité"
+  },
+  "map": {
+    "label": "Carte de {city}"
+  },
+  "artwork": {
+    "alt": "Illustration : {category}",
+    "sample": "Illustration"
+  },
+  "report": {
+    "title": "Un meilleur quartier commence par vous",
+    "steps": {
+      "photo": "Photos",
+      "details": "Précisions",
+      "review": "Vérifier et envoyer",
+      "location": "Lieu"
+    },
+    "anonymous": "Anonyme par défaut",
+    "submit": "Envoyer le signalement",
+    "errorLocation": "Veuillez indiquer sur la carte où se trouve le problème.",
+    "location": {
+      "intro": "Dites-nous où se trouve le problème, pas où vous êtes. Marquez l’endroit exact sur la carte.",
+      "mapLabel": "Carte. Choisissez un endroit ou faites glisser le repère pour indiquer où se trouve le problème.",
+      "mapHint": "Touchez la carte ou faites glisser le repère pour marquer l’endroit. Zoomez pour plus de précision.",
+      "clearPin": "Retirer le repère",
+      "gps": {
+        "use": "Utiliser ma position actuelle",
+        "locating": "Localisation…",
+        "found": "Nous avons placé un repère provisoire à la position de votre appareil ({coords}). C’est l’endroit où vous êtes maintenant, qui peut être différent de celui du problème. Confirmez-le seulement si le problème est ici, ou déplacez le repère.",
+        "confirm": "Le problème se trouve ici",
+        "dismiss": "Ignorer",
+        "denied": "L’accès à la position a été refusé. Vous pouvez marquer l’endroit vous-même sur la carte.",
+        "unavailable": "Votre position n’est pas disponible pour le moment. Vous pouvez marquer l’endroit vous-même sur la carte."
+      },
+      "pinCenter": "Placer le repère au centre de la carte",
+      "pinLabel": "Repère du lieu du problème",
+      "handledBy": "Ce lieu est pris en charge par {city}.",
+      "notCovered": "Aucune municipalité sur Baladi ne couvre encore ce lieu. Vous pouvez quand même envoyer le signalement : il attendra qu’une municipalité le prenne en charge."
+    },
+    "errorConfirmPin": "Confirmez la position de votre appareil, ou déplacez le repère là où se trouve le problème.",
+    "sending": "Envoi…",
+    "limitReached": "Vous avez envoyé les {count} signalements autorisés par jour. Vous pouvez toujours soutenir des problèmes existants.",
+    "errorPhoto": "Veuillez ajouter au moins une photo.",
+    "photo": {
+      "intro": "Ajoutez 1 à 3 photos nettes. La catégorie et le titre en sont déduits.",
+      "inputLabel": "Ajouter des photos du problème",
+      "privacyTitle": "Votre voix compte. Votre identité reste privée.",
+      "privacyText": "Seule la municipalité voit vos photos. Évitez tout de même les visages, les plaques d’immatriculation et les informations personnelles."
+    },
+    "details": {
+      "more": "Que doit savoir la municipalité ?",
+      "morePlaceholder": "Par exemple : depuis combien de temps le problème est là, ou qui il met en danger…",
+      "hint": "Seule la municipalité peut lire ce texte. Écrivez dans la langue de votre choix.",
+      "guess": "Cela ressemble à : {category}. La municipalité le confirme à partir de votre photo."
+    },
+    "review": {
+      "yourReport": "VOTRE SIGNALEMENT",
+      "noDescription": "Aucune précision.",
+      "photoCount": "Photos : {count}",
+      "similarTitle": "Déjà remarqué par vos voisins ?",
+      "similarText": "Ces problèmes ouverts sont très proches de votre repère. Si l’un d’eux est le même, le soutenir est plus utile qu’un second signalement.",
+      "distance": "à {meters} m",
+      "supporters": "Soutiens : {count}",
+      "supportInstead": "Soutenir plutôt celui-ci",
+      "differentIssue": "Mon signalement concerne un autre problème.",
+      "next": "Vous pouvez suivre le signalement dans « Mes signalements »."
+    }
+  },
+  "detail": {
+    "title": "Signalement {id}",
+    "priority": "Priorité : {priority}",
+    "supportThis": "Soutenir ce problème",
+    "timeline": "Chaque étape vers le mieux",
+    "resolutionTitle": "Un changement visible",
+    "afterAlt": "Photo de la réparation",
+    "privacy": "Signalé de façon anonyme. Les photos et la description de l’auteur ne sont montrées qu’à la municipalité.",
+    "noDescription": "Aucune précision n’a été fournie.",
+    "loading": "Problème",
+    "reportPhoto": "Photo envoyée par un habitant"
+  },
+  "merge": {
+    "title": "Vérification des doublons",
+    "text": "Comparez les deux problèmes avant de les fusionner. Celui-ci sera fermé comme doublon et ses soutiens passeront à l’autre.",
+    "keep": "Conserver ce problème",
+    "select": "Choisir un problème à proximité",
+    "confirm": "J’ai comparé les deux : ils décrivent le même problème.",
+    "action": "Fusionner le doublon",
+    "suggested": "suggéré"
+  },
+  "work": {
+    "openReport": "ouvrir le signalement",
+    "awaitingTeam": "En attente d’attribution à une équipe",
+    "moveTo": "Déplacer vers",
+    "statusFor": "Statut de {id}",
+    "updateWork": "Mettre à jour les travaux et ajouter des photos",
+    "viewReport": "Voir le signalement",
+    "workspaceLabel": "Espace de travail : {role}",
+    "manager": {
+      "eyebrow": "{city} / CENTRE DES OPÉRATIONS",
+      "title": "Chaque problème. Un pas en avant.",
+      "text": "Triez les signalements, coordonnez les services et suivez chaque réparation.",
+      "boardTitle": "Tableau des problèmes",
+      "boardText": "Faites glisser les cartes d’une colonne à l’autre ou utilisez « Déplacer vers » sur n’importe quel appareil. Pour résoudre un problème, il faut une photo de la réparation."
+    },
+    "officer": {
+      "eyebrow": "{city} / TRAVAIL DE TERRAIN",
+      "title": "Le travail de votre équipe, en clair.",
+      "text": "Retrouvez les tâches de votre service, partagez les nouvelles et documentez les réparations terminées.",
+      "boardTitle": "Liste des tâches du service",
+      "boardText": "Les tâches sont regroupées par statut, les signalements à haute priorité en premier."
+    },
+    "viewer": {
+      "eyebrow": "{city} / SUIVI DE L’AVANCEMENT",
+      "title": "Une vue claire des progrès locaux.",
+      "text": "Suivez l’activité et les résultats de la municipalité dans un espace en lecture seule.",
+      "boardTitle": "Vue d’ensemble des services",
+      "boardText": "Choisissez un service ou ouvrez un signalement pour lire l’historique de son avancement."
+    },
+    "metrics": {
+      "reported": "À examiner",
+      "inProgress": "Travaux en cours",
+      "resolved": "Signalements clos",
+      "highPriority": "Haute priorité",
+      "highPriorityCaption": "Problèmes ouverts qui demandent de l’attention"
+    },
+    "department": "Service",
+    "allDepartments": "Tous les services",
+    "find": "Trouver un signalement",
+    "findPlaceholder": "Rechercher par titre ou code de référence",
+    "priority": "Priorité",
+    "allPriorities": "Toutes les priorités",
+    "reportCount": "Signalements : {count}",
+    "columnLabel": "Problèmes : {status}",
+    "emptyColumn": "Aucun problème dans « {status} ».\nLes signalements à cette étape apparaîtront ici.",
+    "emptyJobs": "Aucune tâche à cette étape.",
+    "emptyMatching": "Aucun signalement correspondant.",
+    "needsReview": "À vérifier",
+    "closedTitle": "Clos sans réparation",
+    "closedShow": "Afficher",
+    "closedHide": "Masquer"
+  },
+  "master": {
+    "eyebrow": "ADMINISTRATEUR GÉNÉRAL / TOUTES LES MUNICIPALITÉS",
+    "title": "Une vue plus large. De meilleurs résultats locaux.",
+    "text": "Comparez la charge de travail des municipalités et voyez où une attention est nécessaire.",
+    "scope": "{count} municipalités",
+    "metrics": {
+      "total": {
+        "label": "Total des signalements",
+        "caption": "Dans toutes les municipalités"
+      },
+      "open": {
+        "label": "Charge en cours",
+        "caption": "Signalés et en cours"
+      },
+      "resolved": {
+        "label": "Résolus",
+        "caption": "Signalements terminés"
+      },
+      "rate": {
+        "label": "Taux de résolution",
+        "caption": "Résolus / total des signalements"
+      }
+    },
+    "performanceTitle": "Performance des municipalités",
+    "performanceText": "Aperçu, depuis le début, des signalements actuellement attribués à chaque municipalité. Sans signalement, il n’y a pas de taux, et non une performance de 0 %.",
+    "find": "Trouver une municipalité",
+    "findPlaceholder": "Rechercher des municipalités",
+    "sortBy": "Trier par",
+    "sort": {
+      "workload": "Charge en cours",
+      "rate": "Taux de résolution",
+      "name": "Municipalité"
+    },
+    "tableCaption": "Comparaison de la performance des municipalités depuis le début",
+    "columns": {
+      "municipality": "Municipalité",
+      "total": "Total",
+      "reported": "Signalés",
+      "inProgress": "En cours",
+      "resolved": "Résolus",
+      "urgent": "Haute priorité ouverts",
+      "rate": "Taux de résolution",
+      "details": "Détails"
+    },
+    "noReports": "Aucun signalement",
+    "rateLabel": "Taux de résolution : {city}",
+    "inspectLabel": "Inspecter {city}",
+    "inspect": "Inspecter",
+    "noMatch": "Aucune municipalité ne correspond à votre recherche.",
+    "attentionTitle": "À traiter en priorité",
+    "attentionText": "Signalements ouverts à haute priorité. Choisissez un signalement pour lire son historique et ses justificatifs.",
+    "noUrgent": "Aucun signalement ouvert à haute priorité dans ce périmètre.",
+    "unassigned": "Signalements en attente car aucune municipalité ne couvre leur lieu : {count}"
+  },
+  "help": {
+    "title": "Un meilleur quartier, ensemble",
+    "intro": "Baladi offre à chaque habitant un moyen simple de faire entendre son quartier.",
+    "steps": {
+      "snap": {
+        "title": "Repérez. Photographiez.",
+        "text": "Ajoutez une photo nette et marquez l’endroit sur la carte. Les habitants n’ont pas besoin de compte."
+      },
+      "voice": {
+        "title": "Trouvez une voix commune.",
+        "text": "Consultez les signalements similaires avant d’envoyer le vôtre. Soutenez un problème existant pour montrer à votre municipalité ce qui compte."
+      },
+      "progress": {
+        "title": "Suivez l’avancement.",
+        "text": "Suivez un signalement de l’examen à la réparation, et voyez la photo « après » lorsque le personnel le marque comme résolu."
+      }
+    },
+    "emergency": "Ceci n’est pas un service d’urgence. En cas de danger immédiat, contactez le service d’urgence local compétent.",
+    "privacyTitle": "Votre vie privée",
+    "privacyText": "Vous restez anonyme. Seule la municipalité voit vos photos et votre description. Ce navigateur conserve un identifiant aléatoire pour vous permettre de retrouver vos signalements ; effacer les données du navigateur le supprime."
+  },
+  "footer": {
+    "tagline": "Mieux, ensemble.",
+    "made": "Conçu pour nos quartiers",
+    "lebanon": "Liban",
+    "privacy": "Vie privée et fonctionnement"
+  },
+  "setup": {
+    "heading": "Choisissez votre mot de passe",
+    "text": "Utilisez au moins {count} caractères. La connexion se fera aussitôt après.",
+    "password": "Nouveau mot de passe",
+    "repeat": "Répétez le mot de passe",
+    "differs": "Les deux mots de passe ne sont pas identiques.",
+    "save": "Enregistrer et se connecter",
+    "toLogin": "Retour à la connexion"
+  },
+  "stage": {
+    "reported": "Signalé",
+    "inProgress": "En cours",
+    "resolved": "Résolu"
+  },
+  "severity": {
+    "critical": "Critique",
+    "high": "Élevée",
+    "medium": "Moyenne",
+    "low": "Faible"
+  },
+  "hazard": {
+    "traffic_hazard": "Danger pour la circulation",
+    "pedestrian_hazard": "Danger pour les piétons",
+    "electrical": "Danger électrique",
+    "flooding": "Inondation",
+    "fire_risk": "Risque d’incendie",
+    "health_sanitation": "Risque sanitaire",
+    "structural": "Danger structurel",
+    "blocked_access": "Accès bloqué"
+  },
+  "error": {
+    "NETWORK": "Le service est injoignable. Vérifiez votre connexion et réessayez.",
+    "INTERNAL": "Une erreur s’est produite de notre côté. Veuillez réessayer.",
+    "SERVICE_UNAVAILABLE": "Le service est très sollicité en ce moment. Veuillez réessayer dans un instant.",
+    "BAD_REQUEST": "Cette demande n’a pas pu être traitée.",
+    "VALIDATION_FAILED": "Certaines informations sont manquantes ou non valides. Veuillez les vérifier.",
+    "INVALID_CREDENTIALS": "E-mail ou mot de passe incorrect. Veuillez réessayer.",
+    "UNAUTHENTICATED": "Votre session a pris fin. Veuillez vous reconnecter.",
+    "FORBIDDEN": "Votre compte n’est pas autorisé à faire cela.",
+    "ACCOUNT_DISABLED": "Ce compte est désactivé. Contactez votre administrateur municipal.",
+    "INVALID_SETUP_TOKEN": "Ce lien a expiré ou a déjà été utilisé. Demandez-en un nouveau à votre administrateur.",
+    "INVALID_DEVICE_ID": "Ce navigateur n’a pas pu être reconnu. Veuillez réessayer.",
+    "CHALLENGE_REQUIRED": "Nous devons vérifier que vous n’êtes pas un robot. Veuillez réessayer plus tard.",
+    "NOT_FOUND": "Ce contenu n’est plus disponible.",
+    "VERSION_CONFLICT": "Quelqu’un d’autre vient de modifier ce problème. La dernière version est maintenant affichée ; veuillez la vérifier et réessayer.",
+    "INVALID_TRANSITION": "Le problème ne peut pas passer à ce statut depuis son statut actuel.",
+    "RATE_LIMITED": "Trop de tentatives. Veuillez patienter un moment et réessayer.",
+    "FILE_TOO_LARGE": "Une photo est trop volumineuse.",
+    "UNSUPPORTED_FILE_TYPE": "Veuillez utiliser des photos JPG, PNG ou WebP."
+  },
+  "mine": {
+    "processing": "En cours de traitement…",
+    "unassigned": "En attente d’une municipalité"
+  },
+  "photo": {
+    "drop": "Déposez vos photos ici",
+    "choose": "ou cliquez pour choisir des photos",
+    "limits": "JPG, PNG ou WebP · jusqu’à {count} photos · 8 Mo chacune",
+    "preparing": "Préparation des photos…",
+    "preview": "Photo n° {number}",
+    "remove": "Retirer la photo n° {number}",
+    "error": {
+      "type": "Veuillez choisir une photo JPG, PNG ou WebP.",
+      "size": "Veuillez choisir une photo de moins de 8 Mo.",
+      "read": "Cette photo n’a pas pu être lue. Veuillez en essayer une autre.",
+      "count": "Vous pouvez ajouter jusqu’à {count} photos."
+    }
+  },
+  "timeline": {
+    "reported": "Un voisin a signalé ce problème.",
+    "acknowledged": "La municipalité en a pris connaissance.",
+    "in_progress": "Les travaux ont commencé.",
+    "resolved": "Le problème est résolu.",
+    "rejected": "Clos : ne relève pas de la municipalité.",
+    "duplicate": "Clos : déjà signalé.",
+    "cant_fix": "Clos : réparation impossible."
+  },
+  "history": {
+    "created": "Signalé.",
+    "status_changed": "Nouveau statut : {status}.",
+    "assigned": "Équipe ou personne attribuée.",
+    "upvoted": "Soutenu par un habitant.",
+    "classified": "Catégorie ou priorité définie.",
+    "note": "Note ajoutée."
+  },
+  "actor": {
+    "system": "Automatique",
+    "staff": "Personnel",
+    "resident": "Habitant"
+  },
+  "reason": {
+    "NOT_CIVIC": "Il ne s’agit peut-être pas d’un problème municipal.",
+    "CLASSIFICATION_FAILED": "Le classement automatique a échoué.",
+    "INSTRUCTIONS_IN_INPUT": "Le signalement contient un texte inhabituel.",
+    "POSSIBLE_DUPLICATE": "Il s’agit peut-être d’un doublon.",
+    "RESOLUTION_CHECK": "La photo de la réparation doit être vérifiée.",
+    "TRANSFERRED": "Il est passé d’une municipalité à une autre."
+  },
+  "resolutionCheck": {
+    "partly_resolved": "La photo de la réparation laisse penser que le problème n’est résolu qu’en partie.",
+    "not_resolved": "La photo de la réparation laisse penser que le problème n’est pas résolu.",
+    "different_place": "La photo de la réparation montre peut-être un autre lieu.",
+    "cannot_tell": "La photo de la réparation ne montre pas clairement le résultat."
+  },
+  "review": {
+    "title": "Examen municipal",
+    "needsReview": "Ce problème doit être examiné par une personne. Vérifiez la catégorie et la priorité ci-dessous.",
+    "closed": "Ce problème est clos.",
+    "note": "Note interne",
+    "notePlaceholder": "Seul le personnel peut lire ceci…",
+    "move": {
+      "acknowledged": "Prendre en compte",
+      "in_progress": "Commencer les travaux",
+      "rejected": "Rejeter",
+      "cant_fix": "Irréparable"
+    },
+    "reopen": "Rouvrir",
+    "resolveTitle": "Terminer les travaux",
+    "resolveNote": "Qu’est-ce qui a été fait ?",
+    "afterPhoto": "Ajouter des photos de la réparation",
+    "errorAfterPhoto": "Ajoutez au moins une photo de la réparation. Les habitants la verront.",
+    "resolve": "Marquer comme résolu",
+    "resolved": "Problème résolu.",
+    "priority": "Priorité",
+    "saveClassification": "Enregistrer la catégorie et la priorité",
+    "confirmClassification": "Confirmer la catégorie et la priorité",
+    "team": "Équipe attribuée",
+    "unassigned": "Non attribué",
+    "assignee": "Personne attribuée",
+    "anyone": "N’importe quel membre de l’équipe",
+    "saveAssignment": "Enregistrer l’attribution",
+    "saved": "Modifications enregistrées."
+  },
+  "transfer": {
+    "title": "Mauvaise municipalité ?",
+    "text": "Confiez le problème à la municipalité responsable de ce lieu. Elle seule pourra le renvoyer.",
+    "to": "Envoyer à",
+    "select": "Choisir une municipalité",
+    "confirm": "J’ai vérifié que ce lieu ne se trouve pas dans notre zone.",
+    "action": "Transférer le problème",
+    "done": "{id} a été transféré."
+  },
+  "toast": {
+    "reportSent": "Signalement {id} envoyé. Merci de veiller sur votre quartier.",
+    "moved": "{id} : {status}.",
+    "needAfterPhoto": "Ajoutez une photo de la réparation pour terminer ce problème.",
+    "startFirst": "Commencez d’abord les travaux. Un problème ne peut être résolu qu’une fois en cours.",
+    "cannotMove": "Ce problème ne peut pas être déplacé ici.",
+    "merged": "Doublon fusionné avec le problème choisi."
+  },
+  "language": {
+    "en": "Anglais",
+    "ar": "Arabe",
+    "fr": "Français"
+  },
+  "priority": {
+    "score": "Score de priorité : {score} sur 100",
+    "reasons": {
+      "severity": "Gravité du problème",
+      "safety_hazard": "Danger pour les personnes",
+      "upvotes": "Habitants qui le soutiennent",
+      "age": "Durée de l’attente",
+      "life_safety_floor": "Risque pour la vie : jamais en dessous de ce niveau"
+    }
+  },
+  "setupLink": {
+    "invite": "Invitation prête",
+    "reset": "Nouveau lien prêt",
+    "text": "Il a été envoyé par e-mail. Vous pouvez aussi transmettre ce lien vous-même. Il fonctionne une seule fois, jusqu’au {date}.",
+    "label": "Lien pour choisir un mot de passe",
+    "copy": "Copier le lien",
+    "copied": "Copié"
+  },
+  "team": {
+    "eyebrow": "{city} / PERSONNEL",
+    "title": "Les personnes derrière chaque réparation.",
+    "text": "Invitez des collègues, définissez ce qu’ils peuvent faire et décidez quelle équipe reçoit quel type de problème.",
+    "people": "Personnel",
+    "peopleText": "Toutes les personnes qui peuvent se connecter pour cette municipalité.",
+    "invite": "Inviter un collègue",
+    "sendInvite": "Envoyer l’invitation",
+    "editMember": "Modifier un collègue",
+    "name": "Nom",
+    "role": "Rôle",
+    "team": "Équipe",
+    "state": "Statut",
+    "active": "Actif",
+    "inactive": "Inactif",
+    "you": "vous",
+    "noTeam": "Aucune équipe",
+    "newLink": "Envoyer un nouveau lien de mot de passe",
+    "activeHelp": "Actif. Décochez pour empêcher cette personne de se connecter ; elle est déconnectée partout immédiatement.",
+    "roleHelp": {
+      "field_officer": "Travaille sur les problèmes de son équipe : statut, catégorie, priorité et réparations.",
+      "municipality_manager": "Voit tout, attribue le travail, gère le personnel et les équipes.",
+      "viewer": "Peut tout lire et ne rien modifier."
+    },
+    "teams": "Équipes",
+    "teamsText": "Un nouveau signalement va à l’équipe qui s’occupe de sa catégorie.",
+    "addTeam": "Ajouter une équipe",
+    "editTeam": "Modifier une équipe",
+    "noTeams": "Aucune équipe pour le moment. Sans équipe, les nouveaux signalements attendent un responsable.",
+    "teamName": "Nom de l’équipe",
+    "teamDescription": "Ce dont l’équipe s’occupe",
+    "descriptionHelp": "Écrivez-le simplement : les nouveaux signalements sont associés à une équipe d’après cette description.",
+    "categories": "Catégories envoyées à cette équipe",
+    "teamActiveHelp": "Active. Décochez pour que les nouveaux signalements n’arrivent plus à cette équipe.",
+    "memberCount": "Membres : {count}",
+    "incomplete": "Remplissez chaque texte en anglais ou en arabe.",
+    "saved": "Enregistré."
+  },
+  "audit": {
+    "eyebrow": "{city} / ACTIVITÉ",
+    "title": "Qui a fait quoi, et quand.",
+    "text": "Chaque modification faite par le personnel est enregistrée ici. Rien dans cette liste ne peut être modifié ni supprimé.",
+    "about": "Concernant",
+    "everything": "Tout",
+    "action": "Action",
+    "anyAction": "Toute action",
+    "when": "Quand",
+    "who": "Qui",
+    "what": "Quoi",
+    "target": "Objet",
+    "openIssue": "Ouvrir le problème",
+    "formerColleague": "Un ancien collègue",
+    "empty": "Rien d’enregistré pour ce filtre.",
+    "targets": {
+      "issue": "Problèmes",
+      "staff": "Personnel",
+      "field_role": "Équipes"
+    },
+    "actions": {
+      "issue_status_changed": "A modifié le statut d’un problème",
+      "issue_assigned": "A attribué un problème",
+      "issue_classified": "A défini la catégorie ou la priorité",
+      "issue_merged": "A fusionné un doublon",
+      "issue_transferred_out": "A envoyé un problème à une autre municipalité",
+      "issue_transferred_in": "A reçu un problème d’une autre municipalité",
+      "staff_invited": "A invité un collègue",
+      "staff_updated": "A modifié un collègue",
+      "staff_setup_link_sent": "A envoyé un lien de mot de passe",
+      "staff_signed_in": "S’est connecté",
+      "staff_password_set": "A choisi un mot de passe à partir d’un lien",
+      "staff_password_changed": "A changé son mot de passe",
+      "field_role_created": "A créé une équipe",
+      "field_role_updated": "A modifié une équipe"
+    }
+  },
+  "account": {
+    "eyebrow": "VOTRE COMPTE",
+    "title": "Votre compte.",
+    "text": "Le compte avec lequel vous êtes connecté, et votre mot de passe.",
+    "passwordTitle": "Changer votre mot de passe",
+    "current": "Mot de passe actuel",
+    "save": "Changer le mot de passe",
+    "changed": "Votre mot de passe a été changé.",
+    "passwordHint": "Utilisez au moins {count} caractères. Vous restez connecté ici."
+  },
+  "municipalities": {
+    "title": "Toutes les municipalités, au même endroit.",
+    "text": "Ajoutez une municipalité, tracez sa zone, désignez son responsable, puis ouvrez-la ou mettez-la en pause.",
+    "add": "Ajouter une municipalité",
+    "edit": "Modifier une municipalité",
+    "name": "Nom",
+    "slug": "Nom court pour les adresses",
+    "slugHelp": "Lettres minuscules, chiffres et tirets, par exemple jounieh. Il ne pourra plus être modifié ensuite.",
+    "boundary": "Zone",
+    "boundarySet": "Tracée",
+    "boundaryMissing": "Manquante",
+    "boundaryMap": "Carte sur laquelle tracer la zone",
+    "boundaryHint": "Cliquez sur la carte pour ajouter chaque angle de la zone. Angles placés : {count}.",
+    "undo": "Annuler le dernier angle",
+    "clear": "Recommencer",
+    "paste": "Ou collez un polygone GeoJSON",
+    "pasteOk": "Le polygone a été lu.",
+    "pasteBad": "Ce n’est pas un Polygon ou un MultiPolygon GeoJSON.",
+    "boundaryDraw": "Les signalements sont envoyés ici lorsque leur repère se trouve dans cette zone.",
+    "boundaryReplace": "Une zone est déjà enregistrée. N’en tracez une nouvelle que pour la remplacer.",
+    "needsBoundary": "Tracez d’abord la zone : une municipalité active en a besoin.",
+    "staff": "Personnel",
+    "since": "Ajoutée le",
+    "saved": "Municipalité enregistrée.",
+    "managerTitle": "Ajouter un responsable",
+    "managerText": "Le responsable invite le reste du personnel.",
+    "addManager": "Inviter le responsable",
+    "status": {
+      "onboarding": "En cours de mise en place",
+      "active": "En service",
+      "suspended": "En pause"
+    },
+    "statusHelp": {
+      "onboarding": "Pas encore visible pour les habitants.",
+      "active": "Les habitants peuvent faire des signalements ici.",
+      "suspended": "Pas de nouveaux signalements. Les signalements existants sont conservés."
+    }
+  },
+  "errorDetail": {
+    "email_ALREADY_EXISTS": "Un compte avec cet e-mail existe déjà.",
+    "slug_ALREADY_EXISTS": "Ce nom court est déjà utilisé.",
+    "boundary_REQUIRED": "Tracez d’abord la zone : une municipalité active en a besoin.",
+    "boundary_INVALID": "Cette zone se croise elle-même ou n’est pas une forme fermée. Tracez-la de nouveau.",
+    "fieldRoleId_INVALID_VALUE": "Cette équipe n’existe plus ou est inactive.",
+    "currentPassword_INVALID": "Le mot de passe actuel est incorrect.",
+    "newPassword_TOO_SMALL": "Choisissez un mot de passe plus long.",
+    "password_TOO_SMALL": "Choisissez un mot de passe plus long.",
+    "SELF": "Vous ne pouvez pas retirer votre propre rôle de responsable ni désactiver votre propre compte.",
+    "LAST_MANAGER": "Une municipalité doit garder au moins un responsable actif.",
+    "PEER_ACCOUNT": "Un nouveau lien pour un autre responsable doit venir de l’administrateur de la plateforme.",
+    "REOPEN_WINDOW_PASSED": "Ce problème a été résolu il y a plus de 7 jours et ne peut plus être rouvert.",
+    "RESOLVE_NEEDS_PHOTO": "Ajoutez au moins une photo de la réparation.",
+    "ISSUE_CLOSED": "Ce problème est clos et ne peut plus être modifié."
+  }
+}

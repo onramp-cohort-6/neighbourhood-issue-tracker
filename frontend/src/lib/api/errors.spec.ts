@@ -10,7 +10,7 @@ describe("unwrap", () => {
   });
 
   it("turns the API's error into its code", async () => {
-    const error = await unwrap(answer(409, { error: { code: "VERSION_CONFLICT", requestId: "req_1" } })).catch(caught => caught);
+    const error = (await unwrap(answer(409, { error: { code: "VERSION_CONFLICT", requestId: "req_1" } })).catch(caught => caught)) as ApiError;
     expect(error).toBeInstanceOf(ApiError);
     expect(hasCode(error, "VERSION_CONFLICT")).toBe(true);
     expect(error.requestId).toBe("req_1");
