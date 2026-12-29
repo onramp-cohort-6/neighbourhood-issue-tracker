@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { PhotoPicker } from "@/components/ui/photo-picker";
 import { useNearbyIssues } from "@/hooks/use-public-issues";
+import { useDebounced } from "@/hooks/use-debounced";
 import { usePhotos } from "@/hooks/use-photos";
 import { useI18n } from "@/i18n/provider";
 import { asMultipart, publicApi } from "@/lib/api/client";
@@ -27,9 +28,10 @@ type Props = {
 // The photo comes first: the category and the title are read from it.
 const stepKeys = ["photo", "location", "details", "review"] as const;
 type StepKey = (typeof stepKeys)[number];
+const MIN_GUESS_LENGTH = 12;
 
 export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
-  const { t, pick, locale } = useI18n();
+  const { t, tr, pick, locale } = useI18n();
   const queryClient = useQueryClient();
   const picker = usePhotos();
   const [step, setStep] = useState<StepKey>("photo");
@@ -52,6 +54,16 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
     staleTime: 0,
   });
   const limitReached = quota.data?.remaining === 0;
+  // A guess from the words, shown while typing. The photo still decides.
+  const typed = useDebounced(description.trim(), 600);
+  const guess = useQuery({
+    queryKey: ["category-suggestion", typed, locale],
+    queryFn: () => withDevice(header => unwrap(publicApi.POST("/v1/reports/category-suggestion", { params: { header }, body: { description: typed, locale } }))),
+    enabled: typed.length >= MIN_GUESS_LENGTH,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const guessed = typed.length >= MIN_GUESS_LENGTH && guess.data?.category && guess.data.confidence >= 0.5 ? guess.data.category : null;
 
   const send = useMutation({
     mutationFn: () => withDevice(header => {
@@ -112,6 +124,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
               <textarea rows={5} maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} placeholder={t("report.details.morePlaceholder")}/>
             </label>
             <p className="small muted">{t("report.details.hint")}</p>
+            {guessed && <p className="category-guess" role="status"><Icon name="spark" size={16}/>{tr("report.details.guess", { category: <strong>{t(`category.${guessed}`)}</strong> })}</p>}
           </div>
         )}
         {step === "review" && confirmed && (
