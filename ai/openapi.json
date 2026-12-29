@@ -12,7 +12,7 @@
     },
     {
       "name": "Beyond contract v1",
-      "description": "Proposed additions. Each exists only behind its own environment switch, off by default."
+      "description": "Optional endpoints of the contract, added after v1. Each exists only behind its own environment switch, off by default."
     }
   ],
   "security": [
@@ -404,7 +404,7 @@
       "post": {
         "operationId": "summarizeDigest",
         "summary": "Write a municipality's digest for a period",
-        "description": "Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502).\n\nNot in contract v1. The endpoint exists only when FEATURE_SUMMARIZE_DIGEST=true; otherwise it answers 404.",
+        "description": "Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502).\n\nOptional in the contract. The endpoint exists only when FEATURE_SUMMARIZE_DIGEST=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],
@@ -521,7 +521,7 @@
       "post": {
         "operationId": "matchDuplicate",
         "summary": "Say whether a new report is an issue that is already open",
-        "description": "Rules first (distance, category, similarity), then a comparison of photos. \"same\" is only answered after the photos of both were compared. Photos that cannot be used give \"unsure\", not an error.\n\nNot in contract v1. The endpoint exists only when FEATURE_MATCH_DUPLICATE=true; otherwise it answers 404.",
+        "description": "Rules first (distance, category, similarity), then a comparison of photos. \"same\" is only answered after the photos of both were compared. Photos that cannot be used give \"unsure\", not an error.\n\nOptional in the contract. The endpoint exists only when FEATURE_MATCH_DUPLICATE=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],
@@ -638,7 +638,7 @@
       "post": {
         "operationId": "verifyResolution",
         "summary": "Give an opinion on the photos of a fix",
-        "description": "Advisory only: the answer names no issue and changes nothing. Photos that cannot be used give \"cannot_tell\", not an error.\n\nNot in contract v1. The endpoint exists only when FEATURE_VERIFY_RESOLUTION=true; otherwise it answers 404.",
+        "description": "Advisory only: the answer names no issue and changes nothing. Photos that cannot be used give \"cannot_tell\", not an error.\n\nOptional in the contract. The endpoint exists only when FEATURE_VERIFY_RESOLUTION=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],
@@ -755,7 +755,7 @@
       "post": {
         "operationId": "suggestCategory",
         "summary": "Suggest a category from what a resident typed",
-        "description": "From the text alone, for a form to preselect. A suggestion only: the category of an issue still comes from /analyze-report.\n\nNot in contract v1. The endpoint exists only when FEATURE_SUGGEST_CATEGORY=true; otherwise it answers 404.",
+        "description": "From the text alone, for a form to preselect. A suggestion only: the category of an issue still comes from /analyze-report.\n\nOptional in the contract. The endpoint exists only when FEATURE_SUGGEST_CATEGORY=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],

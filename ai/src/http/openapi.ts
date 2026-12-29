@@ -263,7 +263,7 @@ export function buildOpenApi(version: string) {
         operationId: operation.name.charAt(0).toLowerCase() + operation.name.slice(1),
         summary: operation.summary,
         description: operation.flag
-          ? `${operation.description}\n\nNot in contract v1. The endpoint exists only when ${operation.flag}=true; otherwise it answers 404.`
+          ? `${operation.description}\n\nOptional in the contract. The endpoint exists only when ${operation.flag}=true; otherwise it answers 404, and the backend does without it.`
           : operation.description,
         tags: [operation.flag ? 'Beyond contract v1' : 'Contract v1'],
         parameters: [{ $ref: '#/components/parameters/ContractVersion' }],
@@ -297,7 +297,7 @@ export function buildOpenApi(version: string) {
       {
         name: 'Beyond contract v1',
         description:
-          'Proposed additions. Each exists only behind its own environment switch, off by default.',
+          'Optional endpoints of the contract, added after v1. Each exists only behind its own environment switch, off by default.',
       },
     ],
     security: [{ workerToken: [] }],

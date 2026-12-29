@@ -84,12 +84,13 @@ const envSchema = z
     AI_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(3600),
     /**
      * How many requests may do model work at once; the rest wait their turn. One
-     * backend worker sends at most four analyses and two translations at a time.
+     * backend worker sends at most four analyses and two translations at a time, so
+     * 8 or more for each worker that runs.
      */
     AI_MAX_CONCURRENT_REQUESTS: z.coerce.number().int().min(1).max(64).default(8),
     /**
-     * Endpoints that are not in contract v1 yet. Each is off until the backend is
-     * ready to call it; while off, its route does not exist.
+     * The optional endpoints of the contract. Each is off unless set to `true`; while
+     * off, its route does not exist and the backend does without it.
      */
     FEATURE_SUMMARIZE_DIGEST: flag,
     FEATURE_MATCH_DUPLICATE: flag,
