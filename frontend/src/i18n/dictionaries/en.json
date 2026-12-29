@@ -11,7 +11,11 @@
     "back": "Back",
     "cancel": "Cancel",
     "continue": "Continue",
-    "optional": "(optional)"
+    "optional": "(optional)",
+    "loading": "Loading…",
+    "loadMore": "Show more",
+    "loadFailed": "This could not be loaded",
+    "retry": "Try again"
   },
   "brand": {
     "name": "baladi",
@@ -30,59 +34,42 @@
     "hidePassword": "Hide",
     "submit": "Sign in",
     "signingIn": "Signing in…",
-    "invalid": "Incorrect email or password. Please try again.",
     "storageError": "Browser session storage is unavailable. Enable it to sign in.",
-    "demoTitle": "Demo accounts",
-    "demoHint": "Password for all demo accounts: {password}. Choose one to fill the form.",
-    "demoAccount": "{role} · {city}",
-    "demoMaster": "{role} · all municipalities",
     "or": "or",
     "residentTitle": "Residents don’t need an account",
     "residentText": "Report an issue anonymously or follow progress in your neighborhood.",
     "municipality": "Your municipality",
-    "continueResident": "Continue as a resident",
-    "disclaimer": "Demo only. Accounts and passwords are simulated in this browser; real authentication is not connected."
+    "continueResident": "Continue as a resident"
   },
   "role": {
     "resident": "Resident",
-    "admin": "Municipal administrator",
-    "officer": "Field officer",
+    "municipality_manager": "Municipal administrator",
+    "field_officer": "Field officer",
     "viewer": "Viewer",
-    "master": "Master administrator"
+    "master_admin": "Master administrator"
   },
   "category": {
-    "roads": "Roads & sidewalks",
-    "waste": "Waste & cleanliness",
-    "lighting": "Street lighting",
-    "water": "Water & drainage",
-    "spaces": "Public spaces",
-    "violations": "Violations"
+    "pothole": "Pothole",
+    "road_damage": "Road damage",
+    "sidewalk": "Sidewalk",
+    "traffic_sign": "Traffic sign",
+    "streetlight": "Street lighting",
+    "garbage": "Waste",
+    "water_leak": "Water leak",
+    "sewage": "Sewage",
+    "fallen_tree": "Fallen tree",
+    "graffiti": "Graffiti",
+    "stray_animals": "Stray animals",
+    "other": "Other"
   },
   "status": {
     "reported": "Reported",
-    "inProgress": "In progress",
-    "resolved": "Resolved"
-  },
-  "priority": {
-    "high": "High",
-    "medium": "Medium",
-    "low": "Low"
-  },
-  "municipality": {
-    "beirut": "Beirut",
-    "byblos": "Byblos",
-    "jounieh": "Jounieh",
-    "tripoli": "Tripoli",
-    "sidon": "Sidon"
-  },
-  "team": {
-    "unassigned": "Unassigned",
-    "roadMaintenance": "Road maintenance",
-    "sanitation": "Sanitation services",
-    "electrical": "Electrical services",
-    "water": "Water services",
-    "publicWorks": "Public works",
-    "inspection": "Municipal inspection"
+    "acknowledged": "Acknowledged",
+    "in_progress": "In progress",
+    "resolved": "Resolved",
+    "rejected": "Rejected",
+    "duplicate": "Duplicate",
+    "cant_fix": "Can’t be fixed"
   },
   "nav": {
     "overview": "Overview",
@@ -118,15 +105,12 @@
     "residentRoot": "My neighborhood",
     "inspection": "{city} inspection",
     "openNavigation": "Open navigation",
-    "openUpdates": "Open updates and email preferences",
-    "preview": "Interactive preview",
     "lebanon": "Lebanon"
   },
   "shell": {
     "closeNavigation": "Close navigation",
     "backToMaster": "Back to master dashboard",
-    "readOnlyInspection": "{city} · Read-only inspection",
-    "storageWarning": "Browser storage is full or unavailable. Changes will last only for this session."
+    "readOnlyInspection": "{city} · Read-only inspection"
   },
   "heading": {
     "location": "{city}, LEBANON",
@@ -187,10 +171,10 @@
       "inProgress": "A fix is on the way.",
       "reported": "A neighbor spoke up."
     },
-    "demoUpdate": "Demo update",
     "activityEmpty": "No updates here yet. Start with a report.",
     "communityFooter": "A better {city},\n{strong}",
-    "communityStrong": "built by all of us."
+    "communityStrong": "built by all of us.",
+    "reportedOn": "Reported {date}"
   },
   "browser": {
     "overview": "On your neighbors’ radar",
@@ -202,7 +186,8 @@
     "viewAll": "View all issues",
     "cardView": "Card view",
     "listView": "List view",
-    "mapDisclaimer": "Pins show where reporters marked each issue. Municipal boundaries are not shown."
+    "mapDisclaimer": "Pins show where reporters marked each issue. Move the map to load another area.",
+    "mapTruncated": "There are more issues here than the map can show. Zoom in to see them all."
   },
   "filters": {
     "searchLabel": "Search issues",
@@ -215,9 +200,9 @@
     "sortBy": "Sort by:",
     "sortLabel": "Sort issues",
     "sort": {
-      "recent": "Most recent",
-      "supported": "Most supported",
-      "priority": "Priority"
+      "newest": "Most recent",
+      "most_upvoted": "Most supported",
+      "severity": "Priority"
     }
   },
   "empty": {
@@ -225,7 +210,7 @@
     "mineTitle": "Your first report could change something",
     "supportedTitle": "Show a little neighborhood support",
     "freshStart": "A fresh start for {city}",
-    "mineText": "Reports you create in this browser will appear here. No account needed.",
+    "mineText": "Reports you send from this browser will appear here. No account needed.",
     "defaultText": "Try another municipality or filter, or report something that needs attention.",
     "clearFilters": "Clear filters"
   },
@@ -242,78 +227,30 @@
     "status": "Status",
     "support": "Support",
     "reported": "Reported",
-    "emptyTitle": "No reports in this queue",
-    "emptyText": "Try a different filter or municipality."
+    "municipality": "Municipality"
   },
   "map": {
     "label": "Map of {city}"
   },
   "artwork": {
     "alt": "Illustration of {category}",
-    "sample": "Sample illustration",
-    "noPhoto": "No photo added"
-  },
-  "photo": {
-    "error": {
-      "type": "Please choose a JPG, PNG, or WebP photo.",
-      "size": "Please choose a photo smaller than 8 MB.",
-      "read": "This photo could not be read. Please try another.",
-      "preview": "Photo preview is unavailable in this browser.",
-      "decode": "This image is damaged or unsupported."
-    }
+    "sample": "Illustration"
   },
   "report": {
     "title": "A better neighborhood starts with you",
     "steps": {
-      "photo": "Photo (optional)",
-      "details": "Issue details",
+      "photo": "Photos",
+      "details": "More detail",
       "review": "Review & report",
       "location": "Location"
     },
     "anonymous": "Anonymous by default",
-    "preparingPhoto": "Preparing photo…",
-    "reviewReport": "Review report",
     "submit": "Submit report",
-    "photo": {
-      "intro": "A photo helps your municipality find and fix the issue faster, but it’s optional. You can add one now or continue without it.",
-      "alt": "Your issue photo",
-      "drop": "Drop your photo here",
-      "choose": "or click to choose a photo",
-      "limits": "JPG, PNG or WebP · Up to 8 MB",
-      "inputLabel": "Upload an issue photo",
-      "added": "Photo added. Click the preview to replace it.",
-      "privacyTitle": "Your voice matters. Your identity stays private.",
-      "privacyText": "No account needed. Avoid faces, license plates, or personal information in your photo.",
-      "continueWithout": "Continue without a photo",
-      "remove": "Remove photo"
-    },
-    "details": {
-      "title": "What needs attention?",
-      "titlePlaceholder": "e.g. Broken sidewalk near the bakery",
-      "category": "Category",
-      "more": "A little more detail",
-      "morePlaceholder": "Tell the municipal team what you noticed…"
-    },
-    "review": {
-      "photoAlt": "Photo to be included in your report",
-      "yourReport": "YOUR REPORT",
-      "similarTitle": "Already on your neighbors’ radar?",
-      "similarText": "These open reports share your category and municipality. This is a simple demo match, not AI duplicate detection.",
-      "supporters": "Supporters: {count}",
-      "supportInstead": "Support instead",
-      "differentIssue": "My report is about a different issue.",
-      "destination": "Selected municipality: {city}. Your report will be saved locally for this preview. It will not be sent to a municipal team.",
-      "pinned": "Marked on the map"
-    },
-    "errorTitle": "Please enter a title.",
-    "errorLocation": "Please enter a street or nearby landmark.",
+    "errorLocation": "Please mark where the issue is on the map.",
     "location": {
-      "intro": "Tell us where the issue is, not where you are. You can also mark the spot on the map.",
-      "municipality": "Municipality",
-      "street": "Street or nearest landmark",
-      "streetPlaceholder": "Street, neighborhood, or a nearby landmark",
+      "intro": "Tell us where the issue is, not where you are. Mark the exact spot on the map.",
       "mapLabel": "Map. Select a spot or drag the pin to mark where the issue is.",
-      "mapHint": "Optional: tap the map or drag the pin to mark the spot. Zoom in for precision.",
+      "mapHint": "Tap the map or drag the pin to mark the spot. Zoom in for precision.",
       "clearPin": "Remove pin",
       "gps": {
         "use": "Use my current location",
@@ -321,63 +258,62 @@
         "found": "We placed a draft pin at your device’s position ({coords}). That is where you are now, which may differ from where the issue is. Confirm it only if the issue is here, or move the pin.",
         "confirm": "This is where the issue is",
         "dismiss": "Dismiss",
-        "denied": "Location access was denied. You can enter the street and municipality yourself.",
-        "unavailable": "Your location is not available right now. You can enter the street and municipality yourself."
+        "denied": "Location access was denied. You can mark the spot on the map yourself.",
+        "unavailable": "Your location is not available right now. You can mark the spot on the map yourself."
       },
       "pinCenter": "Place pin at the map center",
-      "pinLabel": "Issue location pin"
+      "pinLabel": "Issue location pin",
+      "handledBy": "This place is handled by {city}.",
+      "notCovered": "No municipality on Baladi covers this place yet. You can still send the report, and it will wait until one does."
     },
-    "errorConfirmPin": "Confirm your device location, or move the pin to where the issue is."
+    "errorConfirmPin": "Confirm your device location, or move the pin to where the issue is.",
+    "sending": "Sending…",
+    "limitReached": "You have sent the {count} reports allowed per day. You can still support existing issues.",
+    "errorPhoto": "Please add at least one photo.",
+    "photo": {
+      "intro": "Add 1 to 3 clear photos. The category and title are read from them.",
+      "inputLabel": "Add photos of the issue",
+      "privacyTitle": "Your voice matters. Your identity stays private.",
+      "privacyText": "Only the municipality sees your photos. Still, avoid faces, license plates and personal information."
+    },
+    "details": {
+      "more": "What should the municipality know?",
+      "morePlaceholder": "For example: how long it has been there, or who it puts at risk…",
+      "hint": "Only the municipality can read this. Write in any language."
+    },
+    "review": {
+      "yourReport": "YOUR REPORT",
+      "noDescription": "No extra detail.",
+      "photoCount": "Photos: {count}",
+      "similarTitle": "Already on your neighbors’ radar?",
+      "similarText": "These open issues are very close to your pin. If one is the same, supporting it helps more than a second report.",
+      "distance": "{meters} m away",
+      "supporters": "Supporters: {count}",
+      "supportInstead": "Support instead",
+      "differentIssue": "My report is about a different issue.",
+      "next": "You can follow the report under “My reports”."
+    }
   },
   "detail": {
     "title": "Report {id}",
     "priority": "{priority} priority",
     "supportThis": "Support this issue",
-    "getUpdates": "Get updates",
     "timeline": "Every step toward better",
     "resolutionTitle": "A change you can see",
-    "afterAlt": "After-photo supplied by municipal staff",
-    "demoResolution": "Illustrative demo resolution. No verified after-photo was supplied.",
-    "afterUploaded": "After-photo uploaded in this demo. AI verification is not connected.",
-    "afterPending": "Resolution evidence will appear here when uploaded by the municipal team.",
-    "privacy": "Reported anonymously · Local demo data",
-    "noDescription": "No further details were provided."
-  },
-  "review": {
-    "title": "Municipal review",
-    "status": "Status",
-    "priority": "Priority",
-    "team": "Assigned team",
-    "route": "Route to municipality",
-    "note": "Public progress update",
-    "notePlaceholder": "Let residents know what’s happening…",
-    "afterPhoto": "Resolution after-photo",
-    "afterPreview": "Resolution photo preview",
-    "errorAfterPhoto": "Add an after-photo before marking this issue resolved.",
-    "save": "Save report changes",
-    "saved": "Changes saved"
+    "afterAlt": "Photo of the repair",
+    "privacy": "Reported anonymously. The reporter’s photos and description are only shown to the municipality.",
+    "noDescription": "No further details were provided.",
+    "loading": "Issue",
+    "reportPhoto": "Photo sent by a resident"
   },
   "merge": {
     "title": "Duplicate review",
-    "text": "Compare reports before merging. The current report will be removed and its support added to the selected report.",
-    "keep": "Keep this report",
-    "select": "Select an existing report",
-    "confirm": "I reviewed both reports and they describe the same issue.",
-    "action": "Merge duplicate"
-  },
-  "update": {
-    "received": "Report received.",
-    "receivedForReview": "Report received and sent for municipal review.",
-    "awaitingReview": "Report received. Awaiting municipal review.",
-    "reviewed": "Report received and reviewed.",
-    "roadTeamScheduled": "Road maintenance team assigned. Repair work is being scheduled.",
-    "electricalChecking": "Electrical services are checking the affected lights.",
-    "cleanupDone": "Public works completed the cleanup and bench repair. Demo resolution record.",
-    "savedInBrowser": "Report saved in this browser. Municipal review will be available when the service is connected.",
-    "boardMove": "Status changed from {from} to {to} on the operations board.",
-    "reviewSaved": "Status: {status}. Assigned to {team}. Municipality: {municipality}.",
-    "reviewSavedUnassigned": "Status: {status}. Not yet assigned to a team. Municipality: {municipality}.",
-    "merged": "{id} merged after manual duplicate review."
+    "text": "Compare both issues before merging. This one is closed as a duplicate and its supporters move to the other.",
+    "keep": "Keep this issue",
+    "select": "Select a nearby issue",
+    "confirm": "I compared both, and they describe the same issue.",
+    "action": "Merge duplicate",
+    "suggested": "suggested"
   },
   "work": {
     "openReport": "open report",
@@ -387,12 +323,12 @@
     "updateWork": "Update work & add photos",
     "viewReport": "View report",
     "workspaceLabel": "{role} workspace",
-    "admin": {
+    "manager": {
       "eyebrow": "{city} / OPERATIONS CENTER",
       "title": "Every issue. A step forward.",
       "text": "Triage reports, coordinate departments, and track every fix.",
       "boardTitle": "Issue board",
-      "boardText": "Drag cards between columns or use Move to on any device. Resolving a report requires an after-photo."
+      "boardText": "Drag cards between columns or use Move to on any device. Resolving an issue needs a photo of the repair."
     },
     "officer": {
       "eyebrow": "{city} / FIELD WORK",
@@ -418,7 +354,7 @@
     "department": "Department",
     "allDepartments": "All departments",
     "find": "Find a report",
-    "findPlaceholder": "Search title, location or ID",
+    "findPlaceholder": "Search title or reference code",
     "priority": "Priority",
     "allPriorities": "All priorities",
     "reportCount": "Reports: {count}",
@@ -426,7 +362,10 @@
     "emptyColumn": "No issues in “{status}”.\nReports in this stage will appear here.",
     "emptyJobs": "No jobs in this stage.",
     "emptyMatching": "No matching reports.",
-    "demoNote": "Demo workspace. Changes are saved in this browser; staff authentication and live municipal routing are not connected."
+    "needsReview": "Needs a check",
+    "closedTitle": "Closed without a repair",
+    "closedShow": "Show",
+    "closedHide": "Hide"
   },
   "master": {
     "eyebrow": "MASTER ADMINISTRATOR / ALL MUNICIPALITIES",
@@ -479,10 +418,8 @@
     "noMatch": "No municipalities match your search.",
     "attentionTitle": "Needs attention",
     "attentionText": "Open high-priority reports. Select a report to read its history and evidence.",
-    "municipality": "Municipality",
-    "urgentCount": "Urgent reports: {count}",
     "noUrgent": "No open high-priority reports in this scope.",
-    "note": "Demo oversight uses reports saved in this browser. Resolution rates describe the current workload; response times and historical trends require timestamped production data."
+    "unassigned": "Reports waiting because no municipality covers their place: {count}"
   },
   "help": {
     "title": "A better neighborhood, together",
@@ -490,7 +427,7 @@
     "steps": {
       "snap": {
         "title": "Spot it. Snap it.",
-        "text": "Add a clear photo and confirm the category, street, and municipality. No resident account is needed."
+        "text": "Add a clear photo and mark the place on the map. No resident account is needed."
       },
       "voice": {
         "title": "Find a shared voice.",
@@ -501,35 +438,164 @@
         "text": "Track a report from review to repair, and see the after-photo when staff mark it resolved."
       }
     },
-    "previewTitle": "About this preview",
-    "previewText": "Reports, photos, votes, and email preferences are stored only in this browser. Clearing browser data removes them. No IP tracking, AI processing, email delivery, or municipal submission is active. The daily limit is a local demonstration, not an abuse-control system.",
-    "emergency": "This is not an emergency service. Use the appropriate local emergency service for immediate danger."
-  },
-  "updates": {
-    "title": "Stay in the neighborhood loop",
-    "heading": "A little progress in your inbox.",
-    "intro": "Choose a weekly digest for the reports you create and support. Your email won’t be shown on public reports.",
-    "email": "Email address",
-    "consent": "I’d like a weekly update on my reports and supported issues.",
-    "saved": "Preference saved",
-    "save": "Save weekly update preference",
-    "remove": "Remove my preference",
-    "notice": "This saves a preference in your browser. Email delivery is not connected yet."
-  },
-  "toast": {
-    "dailyLimit": "You have reached the demo limit of 10 reports today. You can still support existing reports.",
-    "reportSaved": "Report saved. Thank you for looking out for your neighborhood.",
-    "needAfterPhoto": "Open Municipal review, select Resolved, and add an after-photo to complete this issue.",
-    "moved": "{id} moved to {status}.",
-    "supportAdded": "Your support has been added to this report.",
-    "merged": "Duplicate merged into the selected report.",
-    "emailSaved": "Email preference saved locally. Demo mode does not send emails.",
-    "emailRemoved": "Weekly update preference removed."
+    "emergency": "This is not an emergency service. Use the appropriate local emergency service for immediate danger.",
+    "privacyTitle": "Your privacy",
+    "privacyText": "You stay anonymous. Only the municipality sees your photos and description. This browser keeps a random ID so you can find your reports again; clearing browser data removes it."
   },
   "footer": {
     "tagline": "Better, together.",
     "made": "Made for our neighborhoods",
     "lebanon": "Lebanon",
     "privacy": "Privacy & how it works"
+  },
+  "setup": {
+    "heading": "Choose your password",
+    "text": "Use at least {count} characters. You will be signed in right after.",
+    "password": "New password",
+    "repeat": "Repeat the password",
+    "differs": "The two passwords are not the same.",
+    "save": "Save and sign in",
+    "toLogin": "Back to sign in"
+  },
+  "stage": {
+    "reported": "Reported",
+    "inProgress": "In progress",
+    "resolved": "Resolved"
+  },
+  "severity": {
+    "critical": "Critical",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "hazard": {
+    "traffic_hazard": "Danger to traffic",
+    "pedestrian_hazard": "Danger to pedestrians",
+    "electrical": "Electrical danger",
+    "flooding": "Flooding",
+    "fire_risk": "Fire risk",
+    "health_sanitation": "Health risk",
+    "structural": "Structural danger",
+    "blocked_access": "Blocked access"
+  },
+  "error": {
+    "NETWORK": "The service can’t be reached. Check your connection and try again.",
+    "INTERNAL": "Something went wrong on our side. Please try again.",
+    "SERVICE_UNAVAILABLE": "The service is busy right now. Please try again shortly.",
+    "BAD_REQUEST": "This request could not be processed.",
+    "VALIDATION_FAILED": "Some of the information is missing or not valid. Please check it.",
+    "INVALID_CREDENTIALS": "Incorrect email or password. Please try again.",
+    "UNAUTHENTICATED": "Your session has ended. Please sign in again.",
+    "FORBIDDEN": "Your account is not allowed to do this.",
+    "ACCOUNT_DISABLED": "This account is disabled. Contact your municipal administrator.",
+    "INVALID_SETUP_TOKEN": "This link has expired or was already used. Ask your administrator for a new one.",
+    "INVALID_DEVICE_ID": "This browser could not be recognised. Please try again.",
+    "CHALLENGE_REQUIRED": "We need to check that you are not a robot. Please try again later.",
+    "NOT_FOUND": "This is no longer available.",
+    "VERSION_CONFLICT": "Someone else just changed this issue. The latest version is now shown; please check it and try again.",
+    "INVALID_TRANSITION": "The issue can’t move to this status from where it is now.",
+    "RATE_LIMITED": "Too many attempts. Please wait a while and try again.",
+    "FILE_TOO_LARGE": "A photo is too large.",
+    "UNSUPPORTED_FILE_TYPE": "Please use JPG, PNG or WebP photos."
+  },
+  "mine": {
+    "processing": "Being processed…",
+    "unassigned": "Waiting for a municipality"
+  },
+  "photo": {
+    "drop": "Drop your photos here",
+    "choose": "or click to choose photos",
+    "limits": "JPG, PNG or WebP · up to {count} photos · 8 MB each",
+    "preparing": "Preparing photos…",
+    "preview": "Photo {number}",
+    "remove": "Remove photo {number}",
+    "error": {
+      "type": "Please choose a JPG, PNG, or WebP photo.",
+      "size": "Please choose a photo smaller than 8 MB.",
+      "read": "This photo could not be read. Please try another.",
+      "count": "You can add up to {count} photos."
+    }
+  },
+  "timeline": {
+    "reported": "A neighbor reported this.",
+    "acknowledged": "The municipality has seen it.",
+    "in_progress": "Work has started.",
+    "resolved": "The issue is resolved.",
+    "rejected": "Closed: not something the municipality handles.",
+    "duplicate": "Closed: already reported.",
+    "cant_fix": "Closed: it can’t be fixed."
+  },
+  "history": {
+    "created": "Reported.",
+    "status_changed": "Status changed to {status}.",
+    "assigned": "Team or person assigned.",
+    "upvoted": "Supported by a resident.",
+    "classified": "Category or priority set.",
+    "note": "Note added."
+  },
+  "actor": {
+    "system": "Automatic",
+    "staff": "Staff",
+    "resident": "Resident"
+  },
+  "reason": {
+    "NOT_CIVIC": "It may not be a municipal issue.",
+    "CLASSIFICATION_FAILED": "It could not be classified automatically.",
+    "INSTRUCTIONS_IN_INPUT": "The report contains unusual text.",
+    "POSSIBLE_DUPLICATE": "It may be a duplicate.",
+    "RESOLUTION_CHECK": "The repair photo needs a look.",
+    "TRANSFERRED": "It moved between municipalities."
+  },
+  "resolutionCheck": {
+    "partly_resolved": "The repair photo suggests the issue is only partly fixed.",
+    "not_resolved": "The repair photo suggests the issue is not fixed.",
+    "different_place": "The repair photo may show a different place.",
+    "cannot_tell": "The repair photo does not clearly show the result."
+  },
+  "review": {
+    "title": "Municipal review",
+    "needsReview": "This issue needs a person to look at it. Check the category and priority below.",
+    "closed": "This issue is closed.",
+    "note": "Internal note",
+    "notePlaceholder": "Only staff can read this…",
+    "move": {
+      "acknowledged": "Acknowledge",
+      "in_progress": "Start work",
+      "rejected": "Reject",
+      "cant_fix": "Can’t be fixed"
+    },
+    "reopen": "Reopen",
+    "resolveTitle": "Finish the work",
+    "resolveNote": "What was done?",
+    "afterPhoto": "Add photos of the repair",
+    "errorAfterPhoto": "Add at least one photo of the repair. Residents will see it.",
+    "resolve": "Mark as resolved",
+    "resolved": "Issue resolved.",
+    "priority": "Priority",
+    "saveClassification": "Save category and priority",
+    "confirmClassification": "Confirm category and priority",
+    "team": "Assigned team",
+    "unassigned": "Unassigned",
+    "assignee": "Assigned person",
+    "anyone": "Anyone in the team",
+    "saveAssignment": "Save assignment",
+    "saved": "Changes saved."
+  },
+  "transfer": {
+    "title": "Wrong municipality?",
+    "text": "Hand the issue to the municipality responsible for this place. Only they can send it back.",
+    "to": "Send to",
+    "select": "Select a municipality",
+    "confirm": "I checked that this place is not in our area.",
+    "action": "Transfer issue",
+    "done": "{id} was transferred."
+  },
+  "toast": {
+    "reportSent": "Report {id} sent. Thank you for looking out for your neighborhood.",
+    "moved": "{id}: {status}.",
+    "needAfterPhoto": "Add a photo of the repair to finish this issue.",
+    "startFirst": "Start the work first. An issue can only be resolved once it is in progress.",
+    "cannotMove": "This issue can’t move there.",
+    "merged": "Duplicate merged into the selected issue."
   }
 }
