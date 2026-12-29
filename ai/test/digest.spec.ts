@@ -1,3 +1,7 @@
+import {
+  summarizeDigestRequestSchema as backendRequestSchema,
+  summarizeDigestResponseSchema as backendResponseSchema,
+} from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import { ModelDigestWriter } from '../src/adapters/model-digest-writer.js';
@@ -304,5 +308,42 @@ describe('the digest endpoint without a model', () => {
     expect(digest.headline.en).toBe('New reports: 42. Resolved: 30.');
     expect(Object.keys(digest.summary)).toEqual(['en', 'ar', 'fr']);
     expect(digest.highlights[0]?.refCodes).toEqual([KNOWN_CODE]);
+  });
+});
+
+describe('the digest endpoint and the largest request the backend may send', () => {
+  // As long as the backend's own schema allows: a title of 2 000 characters a language.
+  const long = 'Deep pothole on Route 51. '.repeat(80).slice(0, 2000);
+  const largest: SummarizeDigestRequest = {
+    ...week,
+    overdueIssues: Array.from({ length: 20 }, (_, index) => ({
+      refCode: index === 0 ? KNOWN_CODE : OTHER_CODE,
+      category: 'pothole' as const,
+      severity: 'high' as const,
+      title: { en: long, ar: long, fr: long },
+      daysOpen: 19,
+    })),
+  };
+
+  it('is a request the backend would send', () => {
+    expect(backendRequestSchema.safeParse(largest).success).toBe(true);
+  });
+
+  it('is answered without a model, with a digest the backend accepts', async () => {
+    const { ask } = appWith({ digest: new TemplateDigestWriter() });
+    const answer = await ask(largest);
+
+    expect(answer.statusCode).toBe(200);
+    const digest = backendResponseSchema.parse(answer.json());
+    expect(digest.highlights[0]?.text.en?.endsWith('… (days open: 19)')).toBe(true);
+  });
+
+  it('is put to the model with each title cut short', async () => {
+    const llm = new FakeLlm([written]);
+    const { ask } = modelApp(llm);
+
+    expect((await ask(largest)).statusCode).toBe(200);
+    // Twenty titles of 2 000 characters in three languages would be 120 000.
+    expect(llm.requests[0]!.userText.length).toBeLessThan(8000);
   });
 });

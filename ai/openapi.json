@@ -1776,17 +1776,17 @@
                     "en": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     },
                     "ar": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     },
                     "fr": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     }
                   }
                 },
