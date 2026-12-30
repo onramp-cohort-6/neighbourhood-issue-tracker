@@ -21,8 +21,9 @@
     "done": "Done"
   },
   "brand": {
-    "name": "baladi",
-    "tagline": "OUR NEIGHBORHOOD. BETTER."
+    "name": "Baladi",
+    "tagline": "Our City, Together",
+    "logoAlt": "Logo"
   },
   "login": {
     "eyebrow": "BETTER, TOGETHER",
@@ -80,13 +81,14 @@
     "map": "Neighborhood map",
     "mine": "My reports",
     "supported": "Supported issues",
-    "municipal": "Municipal workspace",
-    "master": "Master dashboard",
+    "municipal": "Issues board",
+    "master": "Dashboard",
     "team": "Staff & teams",
     "activity": "Activity log",
     "municipalities": "Municipalities",
     "account": "My account",
-    "digest": "Weekly summary"
+    "digest": "Reports & statistics",
+    "settings": "Settings"
   },
   "sidebar": {
     "oversightScope": "OVERSIGHT SCOPE",
@@ -103,9 +105,13 @@
     "togetherTitle": "Small actions.\nBetter neighborhoods.",
     "togetherText": "Your report can make a real difference for everyone.",
     "howItWorks": "How Baladi works",
-    "help": "Help & information",
+    "help": "Help",
     "logout": "Log out",
-    "sessionAnonymous": "Anonymous resident"
+    "sessionAnonymous": "Anonymous resident",
+    "howTitle": "How Baladi works?",
+    "howText": "Learn how to report issues and track progress.",
+    "learnMore": "Learn more",
+    "signedInAs": "Signed in as"
   },
   "topbar": {
     "oversight": "Municipal oversight",
@@ -113,7 +119,8 @@
     "residentRoot": "My neighborhood",
     "inspection": "{city} inspection",
     "openNavigation": "Open navigation",
-    "lebanon": "Lebanon"
+    "lebanon": "Lebanon",
+    "youAreHere": "You are here"
   },
   "shell": {
     "closeNavigation": "Close navigation",
@@ -128,20 +135,20 @@
       "text": "Spot an issue. Share it. Help make your neighborhood a better place."
     },
     "explore": {
-      "title": "A little attention. A big difference.",
-      "text": "Discover what needs attention and what’s getting better around you."
+      "title": "Explore issues",
+      "text": "See what's happening in your neighborhood and support what matters to you."
     },
     "map": {
-      "title": "Your neighborhood, in perspective.",
-      "text": "Discover what needs attention and what’s getting better around you."
+      "title": "Neighborhood map",
+      "text": "Every pin is an issue a neighbor reported."
     },
     "mine": {
-      "title": "Your voice is making a difference.",
-      "text": "Follow the issues you’ve reported, from first photo to a lasting fix."
+      "title": "My reports",
+      "text": "Follow the issues you reported, from the first photo to the fix."
     },
     "supported": {
-      "title": "The changes you’re rooting for.",
-      "text": "Discover what needs attention and what’s getting better around you."
+      "title": "Supported issues",
+      "text": "The issues you stand behind."
     }
   },
   "overview": {
@@ -153,7 +160,7 @@
     "statsLabel": "Neighborhood statistics",
     "stats": {
       "reported": {
-        "label": "Issues reported",
+        "label": "Total issues",
         "caption": "Every report starts a change"
       },
       "inProgress": {
@@ -161,15 +168,15 @@
         "caption": "Getting the attention they need"
       },
       "resolved": {
-        "label": "Issues resolved",
+        "label": "Resolved",
         "caption": "Making our streets a little better"
       },
       "support": {
-        "label": "Community support",
+        "label": "Total supporters",
         "caption": "Neighbors standing together"
       }
     },
-    "mapTitle": "Around your neighborhood",
+    "mapTitle": "Recent issues on the map",
     "mapSubtitle": "Local issues. A shared picture.",
     "exploreMap": "Explore map",
     "activityTitle": "Little wins. Real progress.",
@@ -182,7 +189,13 @@
     "activityEmpty": "No updates here yet. Start with a report.",
     "communityFooter": "A better {city},\n{strong}",
     "communityStrong": "built by all of us.",
-    "reportedOn": "Reported {date}"
+    "reportedOn": "Reported {date}",
+    "welcome": "Welcome to Baladi",
+    "welcomeText": "Report issues, support your neighbors and follow progress in your municipality.",
+    "winsTitle": "Little wins in our municipality",
+    "winText": "{category} · resolved",
+    "winsEmpty": "The first fix will show here.",
+    "latestTitle": "Latest issues in your area"
   },
   "browser": {
     "overview": "On your neighbors’ radar",
@@ -195,11 +208,12 @@
     "cardView": "Card view",
     "listView": "List view",
     "mapDisclaimer": "Pins show where reporters marked each issue. Move the map to load another area.",
-    "mapTruncated": "There are more issues here than the map can show. Zoom in to see them all."
+    "mapTruncated": "There are more issues here than the map can show. Zoom in to see them all.",
+    "count": "Showing {count} issues"
   },
   "filters": {
     "searchLabel": "Search issues",
-    "searchPlaceholder": "Search your neighborhood…",
+    "searchPlaceholder": "Search issues…",
     "clearSearch": "Clear search",
     "byCategory": "Filter by category",
     "allCategories": "All categories",
@@ -208,7 +222,7 @@
     "sortBy": "Sort by:",
     "sortLabel": "Sort issues",
     "sort": {
-      "newest": "Most recent",
+      "newest": "Newest first",
       "most_upvoted": "Most supported",
       "severity": "Priority"
     }
@@ -227,7 +241,8 @@
     "removeSupport": "Remove support for {title}",
     "supportAction": "Support {title}",
     "supported": "Supported",
-    "support": "Support"
+    "support": "Support",
+    "supporters": "{count} supporters"
   },
   "table": {
     "issue": "Issue",
@@ -245,12 +260,11 @@
     "sample": "Illustration"
   },
   "report": {
-    "title": "A better neighborhood starts with you",
+    "title": "Report an issue",
     "steps": {
-      "photo": "Photos",
-      "details": "More detail",
-      "review": "Review & report",
-      "location": "Location"
+      "details": "Details",
+      "location": "Location",
+      "confirm": "Confirm"
     },
     "anonymous": "Anonymous by default",
     "submit": "Submit report",
@@ -283,7 +297,8 @@
       "intro": "Add 1 to 3 clear photos. The category and title are read from them.",
       "inputLabel": "Add photos of the issue",
       "privacyTitle": "Your voice matters. Your identity stays private.",
-      "privacyText": "Only the municipality sees your photos. Still, avoid faces, license plates and personal information."
+      "privacyText": "Only the municipality sees your photos. Still, avoid faces, license plates and personal information.",
+      "title": "What’s the issue?"
     },
     "details": {
       "more": "What should the municipality know?",
@@ -338,8 +353,8 @@
     "workspaceLabel": "{role} workspace",
     "manager": {
       "eyebrow": "{city} / OPERATIONS CENTER",
-      "title": "Every issue. A step forward.",
-      "text": "Triage reports, coordinate departments, and track every fix.",
+      "title": "Issue management",
+      "text": "Manage and track the issues of your municipality.",
       "boardTitle": "Issue board",
       "boardText": "Drag cards between columns or use Move to on any device. Resolving an issue needs a photo of the repair."
     },
@@ -378,20 +393,21 @@
     "needsReview": "Needs a check",
     "closedTitle": "Closed without a repair",
     "closedShow": "Show",
-    "closedHide": "Hide"
+    "closedHide": "Hide",
+    "statsTitle": "Trend and categories"
   },
   "master": {
     "eyebrow": "MASTER ADMINISTRATOR / ALL MUNICIPALITIES",
-    "title": "A wider view. Better local outcomes.",
-    "text": "Compare municipal workloads and see where attention is needed.",
+    "title": "Dashboard",
+    "text": "Every municipality on the platform, at a glance.",
     "scope": "{count} municipalities",
     "metrics": {
       "total": {
-        "label": "Total reports",
+        "label": "Total issues",
         "caption": "Across all municipalities"
       },
       "open": {
-        "label": "Open workload",
+        "label": "Open issues",
         "caption": "Reported and in progress"
       },
       "resolved": {
@@ -401,9 +417,12 @@
       "rate": {
         "label": "Resolution rate",
         "caption": "Resolved / total reports"
+      },
+      "municipalities": {
+        "label": "Municipalities"
       }
     },
-    "performanceTitle": "Municipality performance",
+    "performanceTitle": "Issues by municipality",
     "performanceText": "All-time snapshot of reports currently assigned to each municipality. No reports means no rate, rather than 0% performance.",
     "find": "Find a municipality",
     "findPlaceholder": "Search municipalities",
@@ -432,7 +451,10 @@
     "attentionTitle": "Needs attention",
     "attentionText": "Open high-priority reports. Select a report to read its history and evidence.",
     "noUrgent": "No open high-priority reports in this scope.",
-    "unassigned": "Reports waiting because no municipality covers their place: {count}"
+    "unassigned": "Reports waiting because no municipality covers their place: {count}",
+    "trendTitle": "Issues trend",
+    "trendText": "Last 30 days",
+    "categoryTitle": "Issues by category"
   },
   "help": {
     "title": "A better neighborhood, together",
@@ -816,5 +838,57 @@
       "urgent": "Urgent and open",
       "median": "Typical time to resolve"
     }
+  },
+  "bottomNav": {
+    "overview": "Home",
+    "explore": "Explore",
+    "map": "Map",
+    "mine": "My reports",
+    "report": "Report",
+    "municipal": "Board",
+    "team": "Team",
+    "activity": "Activity",
+    "digest": "Reports",
+    "settings": "Settings",
+    "master": "Dashboard",
+    "municipalities": "Towns",
+    "account": "Account",
+    "supported": "Supported"
+  },
+  "theme": {
+    "useLight": "Switch to light mode",
+    "useDark": "Switch to dark mode"
+  },
+  "settings": {
+    "title": "Logo & colours",
+    "municipalityText": "How {city} looks to its residents and its team.",
+    "platformText": "How the platform looks on the sign-in page and to its administrators.",
+    "logo": "Logo",
+    "logoHint": "A square PNG with a see-through background works best. It is made smaller before it is sent.",
+    "uploadLogo": "Upload a logo",
+    "replaceLogo": "Replace the logo",
+    "removeLogo": "Remove",
+    "color": "Theme colour",
+    "colorHint": "Pick any colour, for example the main colour of your logo. Buttons, links and highlights use it, and text stays readable on light and dark pages.",
+    "readyColors": "Ready colours",
+    "pickColor": "Pick a colour",
+    "hex": "Colour code",
+    "hexError": "Write the colour as # and six characters, for example #1b5e3c.",
+    "saveColor": "Save colour",
+    "resetColor": "Back to the default green",
+    "preview": "Preview",
+    "previewHint": "This is how buttons and highlights will look.",
+    "colorSaved": "Colour saved",
+    "logoSaved": "Logo saved",
+    "logoRemoved": "Logo removed"
+  },
+  "chart": {
+    "reported": "Reported",
+    "resolved": "Resolved",
+    "trendLabel": "Issues reported and resolved per day, last {days} days",
+    "categoryLabel": "Issues by category",
+    "others": "Others",
+    "total": "Total",
+    "empty": "Nothing to show yet."
   }
 }
