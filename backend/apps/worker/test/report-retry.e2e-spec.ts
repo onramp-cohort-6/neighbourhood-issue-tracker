@@ -20,12 +20,14 @@ import {
 } from '@nit/db';
 import { QUEUES, redisConnection } from '@nit/shared';
 import { Queue, QueueEvents, Worker } from 'bullmq';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI } from '../src/ai/fake-civic-ai.js';
 import { HttpCivicAI } from '../src/ai/http-civic-ai.js';
 import { ENV, parseEnv, type Env } from '../src/config/env.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
+import { MunicipalitiesRepository } from '../src/municipalities/municipalities.repository.js';
 import { ReportProcessingProcessor } from '../src/processors/report-processing.processor.js';
+import { ReanalysisService } from '../src/reports/reanalysis.service.js';
 import { ReportPipeline } from '../src/reports/report-pipeline.js';
 
 const { report, issueIndex } = mainSchema;
@@ -106,6 +108,8 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
             }),
         },
         ReportPipeline,
+        ReanalysisService,
+        MunicipalitiesRepository,
         ReportProcessingProcessor,
         ...queues.map((queue) => ({ provide: getQueueToken(queue.name), useValue: queue })),
       ],
@@ -228,5 +232,29 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
     expect(result.issue).toMatchObject({ category: 'other', needsReview: true });
     expect(failure(result.history)?.data).toMatchObject({ cause: 'status 422 BUSY' });
     expect(result.report).toMatchObject({ status: 'routed', attempts: 1 });
+  });
+
+  it('runs the hourly job that analyses again, in every municipality, and asks for the index', async () => {
+    // The sweep itself has its own tests; here it is kept from the development data.
+    const sweep = vi
+      .spyOn(moduleRef.get(ReanalysisService), 'sweep')
+      .mockResolvedValue({ analysed: 1, failed: 0 });
+    const municipalities = await moduleRef.get(MunicipalitiesRepository).activeIds();
+    // Asked for, not counted in the queue: requests within a second of each other are one job.
+    const asked = vi.spyOn(queues[1] as Queue, 'add');
+
+    const job = await reports.add('reanalyse', { reanalyse: true }, JOB_OPTIONS);
+    const result = await job.waitUntilFinished(events, 25_000);
+
+    expect(sweep).toHaveBeenCalledTimes(municipalities.length);
+    expect(result).toEqual({
+      analysed: municipalities.length,
+      failed: 0,
+      failedMunicipalities: [],
+    });
+    expect(asked.mock.calls.map(([, data]) => data.municipalityId).sort()).toEqual(
+      [...municipalities].sort(),
+    );
+    vi.restoreAllMocks();
   });
 });

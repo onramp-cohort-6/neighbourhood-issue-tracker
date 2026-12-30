@@ -22,6 +22,8 @@ export const JOB_PAYLOADS = {
     z.object({ reportId: idSchema('report') }),
     /** Re-enqueues reports stuck in `received` (e.g. the enqueue after intake failed). */
     z.object({ sweep: z.literal(true) }),
+    /** Asks the AI again about issues it could not analyse at intake, in every municipality. */
+    z.object({ reanalyse: z.literal(true) }),
   ]),
   [QUEUES.indexSync]: z.union([
     /** Copies one municipality's pending changes into the issue index. */
@@ -121,6 +123,11 @@ export function photoDeduplication(path: string): { id: string; ttl: number } {
 export const JOB_SCHEDULES = {
   indexSyncSweep: { queue: QUEUES.indexSync, everyMs: 30_000, data: { sweep: true } },
   reportSweep: { queue: QUEUES.reportProcessing, everyMs: 120_000, data: { sweep: true } },
+  reanalysisSweep: {
+    queue: QUEUES.reportProcessing,
+    everyMs: 3600_000,
+    data: { reanalyse: true },
+  },
   cleanup: { queue: QUEUES.cleanup, everyMs: 24 * 3600_000, data: {} },
   translationSweep: { queue: QUEUES.translation, everyMs: 3600_000, data: { sweep: true } },
   mediaSweep: { queue: QUEUES.media, everyMs: 24 * 3600_000, data: { sweep: true } },
@@ -141,6 +148,15 @@ export const JOB_SCHEDULES = {
  * again each time it is twice as old as the time before.
  */
 export const REPORT_STUCK_AFTER_SECONDS = 120;
+
+/**
+ * The hourly sweep that asks the AI again about issues it could not analyse at intake:
+ * how far back it goes, how many it takes per municipality in one run, and how many
+ * failures of its own an issue gets before it is left to staff for good.
+ */
+export const REANALYSIS_MAX_AGE_DAYS = 7;
+export const REANALYSIS_BATCH = 10;
+export const REANALYSIS_MAX_TRIES = 3;
 
 /** Published outbox rows, expired sessions and followers of closed issues go after this long. */
 export const RETENTION_DAYS = { outbox: 7, sessions: 7, followers: 30 } as const;

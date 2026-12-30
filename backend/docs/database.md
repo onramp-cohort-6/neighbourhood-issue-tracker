@@ -205,17 +205,31 @@ day does not end it. `report.attempts` counts these jobs. After 12 of them, the 
 (`last_error` says why), the worker logs one error line, and it is counted in
 `reports_given_up` (`GET /v1/metrics`) and in `givenUpReports` (`GET /v1/admin/overview`).
 
+**Analysing again.** An issue made while the AI could not be asked is `other`, has no team
+and waits in the review list, with a `CLASSIFICATION_FAILED` entry in its history. Every
+hour the worker asks the AI again about the ten oldest of each municipality: still
+`reported` and flagged, at most seven days old, and not touched by staff. A success fills
+in the category, severity, title, description, hazards, vector and, when the issue has
+none, the team, and adds a `classified` entry with `reanalysed: true`. It only fills in: a
+likely duplicate becomes a `POSSIBLE_DUPLICATE` suggestion and "not a civic issue" keeps
+the issue in the review list; nothing is merged or rejected this late. The answer is
+dropped when the issue changed while the AI was asked (`issue.version`). A failure of the
+issue's own (a photo that cannot be used, a bad answer, no answer in time) is counted in
+`tries` on the `CLASSIFICATION_FAILED` entry, three at most; when the whole service is
+down, busy or out of budget the run stops for that municipality and counts nothing.
+
 ## Jobs
 
-| Queue               | Job                  | When                     | Does                                            |
-| ------------------- | -------------------- | ------------------------ | ----------------------------------------------- |
-| `report-processing` | `{ reportId }`       | After intake             | The pipeline above                              |
-| `report-processing` | `{ sweep: true }`    | Every 2 minutes          | Re-queues stuck reports whose next job is due   |
-| `index-sync`        | `{ municipalityId }` | After every issue change | Copies the outbox to the index                  |
-| `index-sync`        | `{ sweep: true }`    | Every 30 seconds         | Queues a sync for every active municipality     |
-| `cleanup`           | `{}`                 | Daily                    | Deletes published outbox rows and dead sessions |
-| `notifications`     | One status change    | From the outbox          | Emails the followers of the issue               |
-| `digest`            | `{}` or one ID       | Mondays 08:00, Beirut    | Stores the week's digest, emails the managers   |
+| Queue               | Job                   | When                     | Does                                            |
+| ------------------- | --------------------- | ------------------------ | ----------------------------------------------- |
+| `report-processing` | `{ reportId }`        | After intake             | The pipeline above                              |
+| `report-processing` | `{ sweep: true }`     | Every 2 minutes          | Re-queues stuck reports whose next job is due   |
+| `report-processing` | `{ reanalyse: true }` | Every hour               | Asks the AI again about issues it missed        |
+| `index-sync`        | `{ municipalityId }`  | After every issue change | Copies the outbox to the index                  |
+| `index-sync`        | `{ sweep: true }`     | Every 30 seconds         | Queues a sync for every active municipality     |
+| `cleanup`           | `{}`                  | Daily                    | Deletes published outbox rows and dead sessions |
+| `notifications`     | One status change     | From the outbox          | Emails the followers of the issue               |
+| `digest`            | `{}` or one ID        | Mondays 08:00, Beirut    | Stores the week's digest, emails the managers   |
 
 Every payload has a zod schema in `packages/shared/src/jobs.ts`. The API checks it
 before adding a job and the worker checks it again (`JobProcessor`); a malformed job
