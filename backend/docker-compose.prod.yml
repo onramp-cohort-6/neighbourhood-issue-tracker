@@ -116,9 +116,10 @@ services:
     depends_on:
       setup: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-      # Started first, but the worker never waits for it: when the AI service is down,
-      # reports are still routed and marked for review.
-      ai: { condition: service_started }
+      # The worker waits for the AI service to answer, so that its first reports are not
+      # analysed by nobody. `required: false`: when the AI service does not come up, the
+      # worker starts all the same, and reports are still routed and marked for review.
+      ai: { condition: service_healthy, required: false }
     environment:
       CIVIC_AI_URL: http://ai:8000
       # The AI service downloads photos from the API inside this network, not through
@@ -126,8 +127,9 @@ services:
       CIVIC_AI_PHOTO_BASE_URL: http://api:3000
       # Below this confidence staff review what the AI chose (see .env.production.example).
       AI_REVIEW_BELOW_CONFIDENCE: ${AI_REVIEW_BELOW_CONFIDENCE:-0.9}
-    # A job may be waiting on the AI service (up to 20 s) when the worker is stopped.
-    stop_grace_period: 30s
+    # A report may be half-way through its three questions to the AI service (up to 20 s
+    # each) when the worker is stopped: it is given the time to finish.
+    stop_grace_period: 75s
 
   # The AI service (ai/, owned by the AI team). Reachable only from this network.
   # AI_PROVIDER=stub answers with fixed rules; openrouter uses a model (needs the key).
@@ -137,14 +139,25 @@ services:
       dockerfile: ai/Dockerfile
     image: nit-ai
     restart: unless-stopped
+    # OPENROUTER_API_KEY, in a file of its own: `.env.production` is given whole to the
+    # API, the worker and the setup step, and none of them should hold the model key.
+    # Not needed while AI_PROVIDER is stub.
+    env_file:
+      - path: .env.ai.production
+        required: false
     environment:
       NODE_ENV: production
       CIVIC_AI_TOKEN: ${CIVIC_AI_TOKEN:?set CIVIC_AI_TOKEN in .env.production}
       AI_PROVIDER: ${AI_PROVIDER:-stub}
       PHOTO_ALLOWED_ORIGINS: http://api:3000
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENROUTER_REASONING_EFFORT: ${OPENROUTER_REASONING_EFFORT:-}
+      # Empty: analyses carry no vector, and duplicates are found by distance and
+      # category alone.
+      OPENROUTER_EMBEDDING_MODEL: ${OPENROUTER_EMBEDDING_MODEL:-}
+      # One worker can have ten calls open at once: four reports, two translation jobs of
+      # two calls each, one check of a repair, one digest. A call past the limit gets 503.
+      AI_MAX_CONCURRENT_REQUESTS: ${AI_MAX_CONCURRENT_REQUESTS:-12}
       AI_DAILY_BUDGET_USD: ${AI_DAILY_BUDGET_USD:-2}
       # The questions beyond analysing a report. Off: the backend carries on without them.
       FEATURE_MATCH_DUPLICATE: ${FEATURE_MATCH_DUPLICATE:-true}
@@ -152,6 +165,18 @@ services:
       FEATURE_SUGGEST_CATEGORY: ${FEATURE_SUGGEST_CATEGORY:-true}
       FEATURE_SUMMARIZE_DIGEST: ${FEATURE_SUMMARIZE_DIGEST:-true}
       LOG_LEVEL: ${AI_LOG_LEVEL:-info}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 12
     # Same limits as ai/docker-compose.yml: the service writes nothing to disk.
     read_only: true
     tmpfs:
