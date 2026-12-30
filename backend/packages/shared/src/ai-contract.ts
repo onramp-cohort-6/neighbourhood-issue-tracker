@@ -71,40 +71,60 @@ function knownHazards(value: unknown): Hazard[] | undefined {
 }
 
 /**
- * What /analyze-report may answer on top of the required fields. Every one is optional.
+ * What /analyze-report may answer on top of the required fields, each as it must be
+ * when it is there.
  */
+const analysisExtras = {
+  hazards: z.array(z.enum(HAZARDS)),
+  detectedLocale: z.enum(CORE_LOCALES),
+  sceneDescription: z.string().trim().min(1).max(600),
+  instructionsInInput: z.boolean(),
+  embedding: z
+    .object({
+      model: z.string().min(1).max(200),
+      dimensions: z.number().int().min(1).max(8192),
+      vector: z.array(z.number()).min(1).max(8192),
+    })
+    .refine((embedding) => embedding.vector.length === embedding.dimensions, {
+      message: 'the vector does not have the length it states',
+    }),
+  meta: z.object({
+    model: z.string().min(1).max(200),
+    promptVersion: z.string().min(1).max(100),
+    latencyMs: z.number().int().min(0),
+  }),
+};
+
+/**
+ * The same fields for the side that sends them: each may be left out, and one that is
+ * malformed fails. The AI service checks its answer with this and then sends it without
+ * any of them. The reader (below) is lenient field by field instead.
+ */
+export const analysisExtrasSchema = z.object(analysisExtras).partial();
+export type AnalysisExtras = z.infer<typeof analysisExtrasSchema>;
+
+/** The same fields as the worker reads them. Every one is optional. */
 function optionalAnalysisFields() {
   return {
-    hazards: z
-      .array(z.enum(HAZARDS))
+    hazards: analysisExtras.hazards
       .optional()
       .catch((ctx) => knownHazards(ctx?.value))
       .describe('What makes it dangerous, as codes.'),
-    detectedLocale: lenient(z.enum(CORE_LOCALES)).describe(
+    detectedLocale: lenient(analysisExtras.detectedLocale).describe(
       'The language the resident really wrote in, when it is not the `locale` sent.',
     ),
-    sceneDescription: lenient(z.string().trim().min(1).max(600)).describe(
+    sceneDescription: lenient(analysisExtras.sceneDescription).describe(
       'What the photos show, in one or two sentences. Sent back in /match-duplicate.',
     ),
-    instructionsInInput: lenient(z.boolean()).describe(
+    instructionsInInput: lenient(analysisExtras.instructionsInInput).describe(
       'True when the report tries to give the model orders. Staff then review it.',
     ),
-    embedding: lenient(
-      z
-        .object({
-          model: z.string().min(1).max(200),
-          dimensions: z.number().int().min(1).max(8192),
-          vector: z.array(z.number()).min(1).max(8192),
-        })
-        .refine((embedding) => embedding.vector.length === embedding.dimensions),
-    ).describe('The issue as a vector, for the duplicate search. Not stored yet.'),
-    meta: lenient(
-      z.object({
-        model: z.string().min(1).max(200),
-        promptVersion: z.string().min(1).max(100),
-        latencyMs: z.number().int().min(0),
-      }),
-    ).describe("What produced this analysis. Kept in the issue's history."),
+    embedding: lenient(analysisExtras.embedding).describe(
+      'The issue as a vector, for the duplicate search.',
+    ),
+    meta: lenient(analysisExtras.meta).describe(
+      "What produced this analysis. Kept in the issue's history.",
+    ),
   };
 }
 
