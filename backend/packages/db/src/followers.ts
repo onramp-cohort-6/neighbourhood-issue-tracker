@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { CoreLocale, IssueStatus } from '@nit/shared';
-import { and, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { MainDb } from './client.js';
 import { newId } from './ids.js';
 import { issueFollower, issueIndex } from './main/schema.js';
@@ -11,8 +11,9 @@ const OPEN: IssueStatus[] = ['reported', 'acknowledged', 'in_progress'];
 /**
  * FOLLOWERS OF AN ISSUE (main database)
  *
- * The unsubscribe token of a follower is derived from its ID with a server secret, so the
- * worker can put the same link in every email while the database holds only a hash of it.
+ * The token of a follower is derived from its ID with a server secret, so the worker can put
+ * the same link in every email while the database holds only a hash of it. The same token
+ * confirms the follow (when a confirmation is asked for) and ends it.
  */
 export function followerToken(secret: string, followerId: string): string {
   return createHmac('sha256', secret).update(`follow:${followerId}`).digest('base64url');
@@ -30,17 +31,28 @@ export async function openIssueMunicipality(db: MainDb, issueId: string): Promis
   return row?.municipalityId ?? null;
 }
 
-/** Adds a follower. An address that already follows the issue stays as it is. */
+/**
+ * Adds a follower: `confirmed` at once, or waiting for the address to confirm. An address
+ * that already follows the issue keeps its language and its confirmation; one that was
+ * waiting counts from now if `confirmed`. Returns the follow the address now has.
+ */
 export async function addFollower(
   db: MainDb,
   secret: string,
   input: { municipalityId: string; issueId: string; email: string; locale: CoreLocale },
-): Promise<void> {
+  confirmed = true,
+): Promise<{ id: string; confirmed: boolean }> {
   const id = newId('follower');
-  await db
+  const tokenHash = hashToken(followerToken(secret, id));
+  const [row] = await db
     .insert(issueFollower)
-    .values({ id, ...input, tokenHash: hashToken(followerToken(secret, id)) })
-    .onConflictDoNothing({ target: [issueFollower.issueId, issueFollower.email] });
+    .values({ id, ...input, tokenHash, confirmedAt: confirmed ? new Date() : null })
+    .onConflictDoUpdate({
+      target: [issueFollower.issueId, issueFollower.email],
+      set: { confirmedAt: sql`coalesce(${issueFollower.confirmedAt}, excluded.confirmed_at)` },
+    })
+    .returning({ id: issueFollower.id, confirmedAt: issueFollower.confirmedAt });
+  return { id: row!.id, confirmed: row!.confirmedAt !== null };
 }
 
 /** Removes the one follow an unsubscribe token belongs to, if there is one. */
@@ -48,12 +60,42 @@ export async function removeFollowerByToken(db: MainDb, token: string): Promise<
   await db.delete(issueFollower).where(eq(issueFollower.tokenHash, hashToken(token)));
 }
 
-/** The followers of an issue not yet emailed about the change `changeId`. */
+/** Confirms the one follow a token belongs to, if it waits for that. */
+export async function confirmFollowerByToken(db: MainDb, token: string): Promise<void> {
+  await db
+    .update(issueFollower)
+    .set({ confirmedAt: new Date() })
+    .where(and(eq(issueFollower.tokenHash, hashToken(token)), isNull(issueFollower.confirmedAt)));
+}
+
+/** A follower that still waits for its confirmation; undefined once confirmed or gone. */
+export async function unconfirmedFollower(db: MainDb, id: string) {
+  const [row] = await db
+    .select({
+      id: issueFollower.id,
+      municipalityId: issueFollower.municipalityId,
+      issueId: issueFollower.issueId,
+      email: issueFollower.email,
+      locale: issueFollower.locale,
+    })
+    .from(issueFollower)
+    .where(and(eq(issueFollower.id, id), isNull(issueFollower.confirmedAt)))
+    .limit(1);
+  return row;
+}
+
+/** The confirmed followers of an issue not yet emailed about the change `changeId`. */
 export function followersToNotify(db: MainDb, issueId: string, changeId: number) {
   return db
     .select({ id: issueFollower.id, email: issueFollower.email, locale: issueFollower.locale })
     .from(issueFollower)
-    .where(and(eq(issueFollower.issueId, issueId), lt(issueFollower.notifiedChange, changeId)))
+    .where(
+      and(
+        eq(issueFollower.issueId, issueId),
+        isNotNull(issueFollower.confirmedAt),
+        lt(issueFollower.notifiedChange, changeId),
+      ),
+    )
     .orderBy(issueFollower.id);
 }
 
@@ -105,7 +147,15 @@ export async function deleteStaleFollowers(db: MainDb, before: Date): Promise<nu
   return result.rowCount ?? 0;
 }
 
-/** Every follower of the issues of one municipality, for the weekly "still there?" email. */
+/** The daily cleanup: addresses added before `before` that never confirmed the follow. */
+export async function deleteUnconfirmedFollowers(db: MainDb, before: Date): Promise<number> {
+  const result = await db
+    .delete(issueFollower)
+    .where(and(isNull(issueFollower.confirmedAt), lt(issueFollower.createdAt, before)));
+  return result.rowCount ?? 0;
+}
+
+/** Every confirmed follower in one municipality, for the weekly "still there?" email. */
 export function followersIn(db: MainDb, municipalityId: string) {
   return db
     .select({
@@ -115,5 +165,7 @@ export function followersIn(db: MainDb, municipalityId: string) {
       locale: issueFollower.locale,
     })
     .from(issueFollower)
-    .where(eq(issueFollower.municipalityId, municipalityId));
+    .where(
+      and(eq(issueFollower.municipalityId, municipalityId), isNotNull(issueFollower.confirmedAt)),
+    );
 }

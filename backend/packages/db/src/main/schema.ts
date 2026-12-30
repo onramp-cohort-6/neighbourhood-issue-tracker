@@ -277,6 +277,11 @@ export const issueFollower = pgTable(
     tokenHash: text('token_hash').notNull(),
     /** The outbox row of the last change emailed, so a job run twice sends nothing twice. */
     notifiedChange: bigint('notified_change', { mode: 'number' }).notNull().default(0),
+    /**
+     * When the address confirmed the follow, or when it was added if no confirmation was
+     * asked for. Null: nothing but the confirmation email is sent to it.
+     */
+    confirmedAt: timestampColumn('confirmed_at'),
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
   },
   (t) => [

@@ -63,9 +63,10 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Logo and colour               | `branding` on each item of `GET /v1/municipalities`; the platform's own in `GET /v1/branding`                                                                    |
 | Settings: logo and colour     | `PATCH /v1/staff/branding`, `PUT` and `DELETE /v1/staff/branding/logo`; the admin uses `/v1/admin/branding`                                                      |
 | Charts on the dashboards      | `byCategory` and `trend` on `GET /v1/issues/stats`                                                                                                               |
-| Issue details: email me       | `POST /v1/issues/{issueId}/followers` with `email` and `locale`                                                                                                  |
+| Issue details: email me       | `POST /v1/issues/{issueId}/followers` with `email` and `locale`; when the answer has `confirmationNeeded: true`, say "open the link in the email we sent you"    |
 | Issue details: still there?   | `POST /v1/issues/{issueId}/still-there` with `answer`, shown when `stillThere.due` is true                                                                       |
 | Unsubscribe page (`?token=`)  | `POST /v1/followers/unsubscribe` with the `token` of the link                                                                                                    |
+| Confirm page (`?token=`)      | `POST /v1/followers/confirm` with the `token` of the link; the page is at the address in `FOLLOW_CONFIRM_URL`                                                    |
 | Report: which municipality    | `GET /v1/geo/resolve` for the confirmed pin                                                                                                                      |
 | Report: similar issues        | `GET /v1/map/nearby` for the pin and category                                                                                                                    |
 | Report: category              | `POST /v1/reports/category-suggestion` with the text typed, and `lat`, `lng` once the pin is set: preselect `category`, and show `team.name` as where it will go |

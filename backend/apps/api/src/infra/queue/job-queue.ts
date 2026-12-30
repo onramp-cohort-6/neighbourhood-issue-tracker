@@ -17,7 +17,8 @@ type EnqueuedQueue =
   | typeof QUEUES.indexSync
   | typeof QUEUES.translation
   | typeof QUEUES.verification
-  | typeof QUEUES.media;
+  | typeof QUEUES.media
+  | typeof QUEUES.notifications;
 
 /**
  * Typed, checked enqueueing. A payload that does not match its queue's schema is a
@@ -34,6 +35,7 @@ export class JobQueue {
     @InjectQueue(QUEUES.translation) translation: Queue,
     @InjectQueue(QUEUES.verification) verification: Queue,
     @InjectQueue(QUEUES.media) media: Queue,
+    @InjectQueue(QUEUES.notifications) notifications: Queue,
   ) {
     this.queues = {
       [QUEUES.reportProcessing]: reportProcessing,
@@ -41,6 +43,7 @@ export class JobQueue {
       [QUEUES.translation]: translation,
       [QUEUES.verification]: verification,
       [QUEUES.media]: media,
+      [QUEUES.notifications]: notifications,
     };
   }
 
@@ -83,6 +86,14 @@ export class JobQueue {
         this.addBestEffort(QUEUES.media, { path }, { deduplication: photoDeduplication(path) }),
       ),
     );
+  }
+
+  /**
+   * Asks the worker to email a follower the link that confirms the follow. Throws when the
+   * job cannot be queued: no sweep sends this email later, so the caller must hear of it.
+   */
+  async requestFollowConfirmation(followerId: string): Promise<void> {
+    await this.add(QUEUES.notifications, { confirmFollower: followerId });
   }
 
   /** Asks the worker to copy a municipality's issue changes to the index. */

@@ -37,6 +37,14 @@ const envSchema = z
     /** Links in emails to followers: the page of one issue, and the page that ends a follow. */
     PUBLIC_ISSUE_URL: link('{issueId}', 'http://localhost:3001/resident?issue={issueId}'),
     UNSUBSCRIBE_URL: link('{token}', 'http://localhost:3001/unsubscribe?token={token}'),
+    /**
+     * Same as the API's: the page that confirms a follow, for the link of the confirmation
+     * email. Unset: no confirmation is asked for, and a confirmation job fails.
+     */
+    FOLLOW_CONFIRM_URL: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().includes('{token}').optional(),
+    ),
     /** Same as the API's: followers are asked about an open issue this many days old. */
     STILL_THERE_AFTER_DAYS: z.coerce.number().int().min(1).max(365).default(14),
     ...mailEnvShape,

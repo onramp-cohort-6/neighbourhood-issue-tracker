@@ -148,6 +148,14 @@ emails each follower whose `notified_change` is older and then sets it, so a ret
 those who got nothing. Followers are deleted after the email of a final status (rejected,
 duplicate, can't fix), and by the daily cleanup 30 days after any other closing.
 
+`confirmed_at` says since when the address counts. With `FOLLOW_CONFIRM_URL` unset it is set
+when the row is added. With it set, a new row has none: the API queues a `notifications` job
+(`confirmFollower`), the worker emails the address a link with the follower's token, and
+`POST /v1/followers/confirm` sets the column. Until then neither a status change nor the
+weekly question is emailed to the address. An address gets at most 3 confirmation emails a
+day, counted in Redis under a hash of the address, whatever the device and the issue; one
+that has not confirmed after 7 days is deleted by the daily cleanup.
+
 ## "Is it still there?"
 
 An open issue is due for a check `STILL_THERE_AFTER_DAYS` (14) days after it was reported or
@@ -303,16 +311,16 @@ and what the AI said (`ai`: confidence, verdict, model, prompt) to managers only
 
 ## Jobs
 
-| Queue               | Job                   | When                     | Does                                            |
-| ------------------- | --------------------- | ------------------------ | ----------------------------------------------- |
-| `report-processing` | `{ reportId }`        | After intake             | The pipeline above                              |
-| `report-processing` | `{ sweep: true }`     | Every 2 minutes          | Re-queues stuck reports whose next job is due   |
-| `report-processing` | `{ reanalyse: true }` | Every hour               | Asks the AI again about issues it missed        |
-| `index-sync`        | `{ municipalityId }`  | After every issue change | Copies the outbox to the index                  |
-| `index-sync`        | `{ sweep: true }`     | Every 30 seconds         | Queues a sync for every active municipality     |
-| `cleanup`           | `{}`                  | Daily                    | Deletes published outbox rows and dead sessions |
-| `notifications`     | One status change     | From the outbox          | Emails the followers of the issue               |
-| `digest`            | `{}` or one ID        | Mondays 08:00, Beirut    | Stores the week's digest, emails the managers   |
+| Queue               | Job                   | When                     | Does                                                                                     |
+| ------------------- | --------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
+| `report-processing` | `{ reportId }`        | After intake             | The pipeline above                                                                       |
+| `report-processing` | `{ sweep: true }`     | Every 2 minutes          | Re-queues stuck reports whose next job is due                                            |
+| `report-processing` | `{ reanalyse: true }` | Every hour               | Asks the AI again about issues it missed                                                 |
+| `index-sync`        | `{ municipalityId }`  | After every issue change | Copies the outbox to the index                                                           |
+| `index-sync`        | `{ sweep: true }`     | Every 30 seconds         | Queues a sync for every active municipality                                              |
+| `cleanup`           | `{}`                  | Daily                    | Deletes published outbox rows, dead sessions and addresses that never confirmed a follow |
+| `notifications`     | One status change     | From the outbox          | Emails the followers of the issue                                                        |
+| `digest`            | `{}` or one ID        | Mondays 08:00, Beirut    | Stores the week's digest, emails the managers                                            |
 
 Every payload has a zod schema in `packages/shared/src/jobs.ts`. The API checks it
 before adding a job and the worker checks it again (`JobProcessor`); a malformed job

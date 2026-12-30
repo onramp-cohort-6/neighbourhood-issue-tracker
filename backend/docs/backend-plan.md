@@ -200,9 +200,10 @@ there, the backend answers from its fixed rules and nothing fails.
   they can see is a row in the municipality's outbox, then a job on the `notifications` queue,
   then one email per follower in their language. Addresses stay in the main database, are never
   logged or returned, and go when the issue is closed: [database.md](database.md#followers).
-- Left out: `followEmail` with `POST /v1/reports` (the app follows once "My reports" shows the
-  `issueId`), a confirmation email before the first update, and moving the followers of a
-  merged duplicate to the issue it was merged into.
+- Added since: `followEmail` with `POST /v1/reports`, and the followers of a merged duplicate
+  move to the issue it was merged into.
+- Added in `backend/follow-confirm`: a confirmation email before the first update, behind
+  `FOLLOW_CONFIRM_URL` (empty until the resident app has the page).
 
 ## Done — `backend/weekly-digest`
 

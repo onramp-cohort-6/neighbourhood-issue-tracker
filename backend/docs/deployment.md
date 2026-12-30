@@ -174,6 +174,11 @@ matter most:
   issue in a day (`SUPPORTS_PER_ADDRESS_PER_ISSUE_PER_DAY`, 10).
 - **`PUBLIC_API_URL`**: the public HTTPS address of the API, used in the photo links the
   API hands out.
+- **`FOLLOW_CONFIRM_URL`**: the page of the resident app that confirms a follow, with
+  `{token}`. While it is empty, any device can put any address on the updates of an issue
+  (20 requests a day per device). Set it once the app has the page: an address then gets
+  one confirmation email, and updates only after its link is opened. The API and the worker
+  read it from the same file; a worker without it fails the confirmation jobs.
 - **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set
   `CIVIC_AI_TOKEN` (same `openssl rand -hex 32`) and `AI_PROVIDER`. With `stub` it answers
   with fixed rules at no cost; with `openrouter` it also needs `OPENROUTER_MODEL`, and

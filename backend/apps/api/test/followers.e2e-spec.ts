@@ -167,7 +167,8 @@ describe('Following an issue by email (e2e)', () => {
     const email = address('Layla');
     const first = await follow(id, { email, locale: 'fr' }).expect(202);
     const second = await follow(id, { email: email.toUpperCase(), locale: 'en' }).expect(202);
-    expect([first.body, second.body]).toEqual([{ accepted: true }, { accepted: true }]);
+    const accepted = { accepted: true, confirmationNeeded: false };
+    expect([first.body, second.body]).toEqual([accepted, accepted]);
     const rows = await followersOf(id);
     expect(rows).toMatchObject([
       { municipalityId: MUNICIPALITY, email: email.toLowerCase(), locale: 'fr', notifiedChange: 0 },
