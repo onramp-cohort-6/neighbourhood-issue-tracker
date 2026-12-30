@@ -47,43 +47,44 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 
 ## Screens and endpoints
 
-| Screen                        | Endpoint                                                                                                                               |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| First start of the app        | `POST /v1/devices` once; keep the ID and send it as `X-Device-Id`                                                                      |
-| Municipality picker           | `GET /v1/municipalities`                                                                                                               |
-| Home: the four numbers        | `GET /v1/issues/stats?municipalityId=`                                                                                                 |
-| Home: recent progress         | `GET /v1/issues?status=resolved&limit=3`                                                                                               |
-| Explore: cards and table      | `GET /v1/issues` with `search`, `category`, `status`, `sort`                                                                           |
-| Map                           | `GET /v1/map/issues?bbox=` for the visible area                                                                                        |
-| My reports                    | `GET /v1/reports/mine`; open one with its `issueId`, unless `heldBack` is true: it is being checked and has no public page yet         |
-| Supported                     | `GET /v1/issues?ids=` with the IDs the app remembers (the server cannot tell who supported what)                                       |
-| Support button, on and off    | `POST` and `DELETE /v1/issues/{issueId}/support`                                                                                       |
-| Issue details                 | `GET /v1/issues/{issueId}`                                                                                                             |
-| Report form: email me         | `followEmail` on `POST /v1/reports`: the sender follows the issue the report becomes                                                   |
-| Logo and colour               | `branding` on each item of `GET /v1/municipalities`; the platform's own in `GET /v1/branding`                                          |
-| Settings: logo and colour     | `PATCH /v1/staff/branding`, `PUT` and `DELETE /v1/staff/branding/logo`; the admin uses `/v1/admin/branding`                            |
-| Charts on the dashboards      | `byCategory` and `trend` on `GET /v1/issues/stats`                                                                                     |
-| Issue details: email me       | `POST /v1/issues/{issueId}/followers` with `email` and `locale`                                                                        |
-| Issue details: still there?   | `POST /v1/issues/{issueId}/still-there` with `answer`, shown when `stillThere.due` is true                                             |
-| Unsubscribe page (`?token=`)  | `POST /v1/followers/unsubscribe` with the `token` of the link                                                                          |
-| Report: which municipality    | `GET /v1/geo/resolve` for the confirmed pin                                                                                            |
-| Report: similar issues        | `GET /v1/map/nearby` for the pin and category                                                                                          |
-| Report: send                  | `POST /v1/reports`; `GET /v1/devices/me/report-quota` for what is left today                                                           |
-| Staff sign-in                 | `POST /v1/auth/sign-in`, `/refresh`, `/sign-out`                                                                                       |
-| Board, task list, viewer list | `GET /v1/staff/issues` with `search`, `fieldRoleId`, `severity`, `sort=priority`                                                       |
-| Board: numbers                | `GET /v1/staff/dashboard/summary`: counts, resolution rate and time, recent activity                                                   |
-| Board: last week in short     | `GET /v1/staff/digests?limit=1` (managers and viewers)                                                                                 |
-| Board: departments            | `GET /v1/staff/field-roles`                                                                                                            |
-| Review: status                | `POST /v1/staff/issues/{issueId}/status`; show only `allowedTransitions`                                                               |
-| Review: resolve with a photo  | `POST /v1/staff/issues/{issueId}/resolve`                                                                                              |
-| Review: title and description | `PATCH /v1/staff/issues/{issueId}/texts` with only the languages rewritten; `machineTranslated` says which languages the AI wrote      |
-| Review: priority              | `PATCH /v1/staff/issues/{issueId}/classification` (`severity`)                                                                         |
-| Review: not public yet        | `heldBack: true` on a staff issue: residents do not see it until staff change anything on it (confirming the classification is enough) |
-| Review: team                  | `PATCH /v1/staff/issues/{issueId}/assignment`                                                                                          |
-| Review: route elsewhere       | `POST /v1/staff/issues/{issueId}/transfer`                                                                                             |
-| Review: merge duplicates      | `POST /v1/staff/issues/{issueId}/merge`                                                                                                |
-| Master admin: table           | `GET /v1/admin/overview` (`total`, `byStatus`, `urgent`; the rate is `resolved / total`)                                               |
-| Master admin: needs attention | `GET /v1/issues?severity=high,critical&status=reported,acknowledged,in_progress`                                                       |
+| Screen                        | Endpoint                                                                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First start of the app        | `POST /v1/devices` once; keep the ID and send it as `X-Device-Id`                                                                                                |
+| Municipality picker           | `GET /v1/municipalities`                                                                                                                                         |
+| Home: the four numbers        | `GET /v1/issues/stats?municipalityId=`                                                                                                                           |
+| Home: recent progress         | `GET /v1/issues?status=resolved&limit=3`                                                                                                                         |
+| Explore: cards and table      | `GET /v1/issues` with `search`, `category`, `status`, `sort`                                                                                                     |
+| Map                           | `GET /v1/map/issues?bbox=` for the visible area                                                                                                                  |
+| My reports                    | `GET /v1/reports/mine`; open one with its `issueId`, unless `heldBack` is true: it is being checked and has no public page yet                                   |
+| Supported                     | `GET /v1/issues?ids=` with the IDs the app remembers (the server cannot tell who supported what)                                                                 |
+| Support button, on and off    | `POST` and `DELETE /v1/issues/{issueId}/support`                                                                                                                 |
+| Issue details                 | `GET /v1/issues/{issueId}`                                                                                                                                       |
+| Report form: email me         | `followEmail` on `POST /v1/reports`: the sender follows the issue the report becomes                                                                             |
+| Logo and colour               | `branding` on each item of `GET /v1/municipalities`; the platform's own in `GET /v1/branding`                                                                    |
+| Settings: logo and colour     | `PATCH /v1/staff/branding`, `PUT` and `DELETE /v1/staff/branding/logo`; the admin uses `/v1/admin/branding`                                                      |
+| Charts on the dashboards      | `byCategory` and `trend` on `GET /v1/issues/stats`                                                                                                               |
+| Issue details: email me       | `POST /v1/issues/{issueId}/followers` with `email` and `locale`                                                                                                  |
+| Issue details: still there?   | `POST /v1/issues/{issueId}/still-there` with `answer`, shown when `stillThere.due` is true                                                                       |
+| Unsubscribe page (`?token=`)  | `POST /v1/followers/unsubscribe` with the `token` of the link                                                                                                    |
+| Report: which municipality    | `GET /v1/geo/resolve` for the confirmed pin                                                                                                                      |
+| Report: similar issues        | `GET /v1/map/nearby` for the pin and category                                                                                                                    |
+| Report: category              | `POST /v1/reports/category-suggestion` with the text typed, and `lat`, `lng` once the pin is set: preselect `category`, and show `team.name` as where it will go |
+| Report: send                  | `POST /v1/reports`, with `category` when the resident kept or chose one; `GET /v1/devices/me/report-quota` for what is left today                                |
+| Staff sign-in                 | `POST /v1/auth/sign-in`, `/refresh`, `/sign-out`                                                                                                                 |
+| Board, task list, viewer list | `GET /v1/staff/issues` with `search`, `fieldRoleId`, `severity`, `sort=priority`                                                                                 |
+| Board: numbers                | `GET /v1/staff/dashboard/summary`: counts, resolution rate and time, recent activity                                                                             |
+| Board: last week in short     | `GET /v1/staff/digests?limit=1` (managers and viewers)                                                                                                           |
+| Board: departments            | `GET /v1/staff/field-roles`                                                                                                                                      |
+| Review: status                | `POST /v1/staff/issues/{issueId}/status`; show only `allowedTransitions`                                                                                         |
+| Review: resolve with a photo  | `POST /v1/staff/issues/{issueId}/resolve`                                                                                                                        |
+| Review: title and description | `PATCH /v1/staff/issues/{issueId}/texts` with only the languages rewritten; `machineTranslated` says which languages the AI wrote                                |
+| Review: priority              | `PATCH /v1/staff/issues/{issueId}/classification` (`severity`)                                                                                                   |
+| Review: not public yet        | `heldBack: true` on a staff issue: residents do not see it until staff change anything on it (confirming the classification is enough)                           |
+| Review: team                  | `PATCH /v1/staff/issues/{issueId}/assignment`                                                                                                                    |
+| Review: route elsewhere       | `POST /v1/staff/issues/{issueId}/transfer`                                                                                                                       |
+| Review: merge duplicates      | `POST /v1/staff/issues/{issueId}/merge`                                                                                                                          |
+| Master admin: table           | `GET /v1/admin/overview` (`total`, `byStatus`, `urgent`; the rate is `resolved / total`)                                                                         |
+| Master admin: needs attention | `GET /v1/issues?severity=high,critical&status=reported,acknowledged,in_progress`                                                                                 |
 
 Every change by staff sends the `version` it last read. On `VERSION_CONFLICT`, reload the issue:
 someone else changed it first.

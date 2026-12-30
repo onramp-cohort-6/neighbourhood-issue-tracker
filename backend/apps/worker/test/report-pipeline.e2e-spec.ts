@@ -100,6 +100,7 @@ describe('Report pipeline and index sync (e2e)', () => {
     municipalityId?: string | null;
     separate?: boolean;
     followEmail?: string;
+    category?: IssueCategory;
   }): Promise<string> {
     const id = newId('report');
     await mainDb.insert(report).values({
@@ -109,6 +110,7 @@ describe('Report pipeline and index sync (e2e)', () => {
       municipalityId: input.municipalityId === undefined ? MUNICIPALITY : input.municipalityId,
       location: geoPoint(input.point),
       description: input.description ?? null,
+      category: input.category ?? null,
       locale: 'en',
       photos: [{ path: `test/${id}.jpg`, contentType: 'image/jpeg', bytes: 1 }],
       separate: input.separate ?? false,
@@ -145,6 +147,54 @@ describe('Report pipeline and index sync (e2e)', () => {
 
     const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
     expect(stored).toMatchObject({ status: 'routed', issueId, attempts: 1, lastError: null });
+  });
+
+  const issueOf = async (outcome: unknown) =>
+    (
+      await tenantDb
+        .select()
+        .from(issue)
+        .where(eq(issue.id, (outcome as { issueId: string }).issueId))
+    )[0];
+
+  it("keeps the category the resident chose next to the AI's, which decides", async () => {
+    const chosen = await run(
+      await submit({
+        point: await freePoint('pothole'),
+        description: 'Huge pothole here',
+        category: 'streetlight',
+      }),
+    );
+    const none = await run(
+      await submit({ point: await freePoint('pothole'), description: 'Huge pothole here' }),
+    );
+
+    expect(await issueOf(chosen)).toMatchObject({
+      category: 'pothole',
+      residentCategory: 'streetlight',
+    });
+    expect(await issueOf(none)).toMatchObject({ category: 'pothole', residentCategory: null });
+  });
+
+  it("files it under the resident's category when the AI could not be asked", async () => {
+    const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+    const spy = vi
+      .spyOn(ai, 'analyzeReport')
+      .mockResolvedValue({ ok: false, reason: 'status 422 PHOTO_UNUSABLE' });
+    const chosen = await run(
+      await submit({ point: await freePoint('garbage'), category: 'garbage' }),
+    );
+    const none = await run(await submit({ point: await freePoint('other') }));
+    spy.mockRestore();
+
+    // Still for a person to check, and still not shown to residents.
+    expect(await issueOf(chosen)).toMatchObject({
+      category: 'garbage',
+      residentCategory: 'garbage',
+      needsReview: true,
+      heldBack: true,
+    });
+    expect(await issueOf(none)).toMatchObject({ category: 'other', residentCategory: null });
   });
 
   it('keeps the hazards the AI saw, scores them, and flags a report that gives orders', async () => {

@@ -234,6 +234,11 @@ false`: nothing is hidden after the fact.
    report only when the AI was sure and the report gave it no orders; otherwise the issue
    is created with `needsReview` and a person decides.
 
+   The report may carry the category the resident chose on the form (`report.category`).
+   It is kept on the issue as `resident_category` and shown to staff next to the AI's; the
+   AI's decides. Only while the analysis failed does the issue take the resident's category
+   in place of `other`, still flagged and held back.
+
    An issue nothing vouches for is also created **held back** (`held_back`): residents do
    not see it until someone has checked it. See "What residents see" below.
 

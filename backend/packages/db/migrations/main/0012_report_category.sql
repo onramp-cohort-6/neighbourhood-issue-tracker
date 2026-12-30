@@ -1,0 +1,2 @@
+ALTER TABLE "report" ADD COLUMN "category" text;--> statement-breakpoint
+ALTER TABLE "report" ADD CONSTRAINT "report_category_valid" CHECK ("report"."category" in ('pothole', 'road_damage', 'streetlight', 'garbage', 'water_leak', 'sewage', 'sidewalk', 'traffic_sign', 'fallen_tree', 'graffiti', 'stray_animals', 'other'));

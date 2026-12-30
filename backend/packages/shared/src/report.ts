@@ -63,6 +63,15 @@ export const submitReportFieldsSchema = z
           'Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected.',
         example: 'resident@example.org',
       }),
+    category: z
+      .preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.enum(ISSUE_CATEGORIES).optional(),
+      )
+      .meta({
+        description:
+          'Optional: the category the resident chose or confirmed on the form. Staff see it next to the one the AI decides from the photos; it never replaces that one, except while the AI could not be asked.',
+      }),
   })
   .strict();
 export type SubmitReportFields = z.output<typeof submitReportFieldsSchema>;
@@ -124,8 +133,18 @@ export const categorySuggestionBodySchema = z
       .enum(CORE_LOCALES)
       .default('ar')
       .meta({ description: "The app's language. The text may be in another one." }),
+    lat: z.number().min(-90).max(90).optional().meta({
+      description:
+        'Where the pin is, with `lng`: the answer then names the team that would handle it.',
+    }),
+    lng: z.number().min(-180).max(180).optional(),
   })
-  .strict();
+  .strict()
+  .refine((body) => (body.lat === undefined) === (body.lng === undefined), {
+    message: 'Send lat and lng together',
+    params: { code: 'REQUIRED' },
+    path: ['lng'],
+  });
 export type CategorySuggestionBody = z.output<typeof categorySuggestionBodySchema>;
 
 export const categorySuggestionSchema = z.object({
@@ -134,5 +153,11 @@ export const categorySuggestionSchema = z.object({
     .nullable()
     .describe('The category to preselect, or null: the text does not say enough.'),
   confidence: z.number().min(0).max(1).describe('How sure the suggestion is, 0 to 1.'),
+  team: z
+    .object({ name: localizedTextSchema })
+    .nullable()
+    .describe(
+      'The team that handles this category where the pin is, to show as "this goes to ...". Null without `lat` and `lng`, outside every municipality, without a category, or when not exactly one team handles it. A hint: the team is decided after the report is sent.',
+    ),
 });
 export type CategorySuggestion = z.infer<typeof categorySuggestionSchema>;

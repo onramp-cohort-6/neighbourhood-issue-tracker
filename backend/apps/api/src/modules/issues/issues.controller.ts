@@ -85,6 +85,7 @@ const SUMMARY_EXAMPLE = {
 const DETAIL_EXAMPLE = {
   ...SUMMARY_EXAMPLE,
   description: { ar: 'حفرة كبيرة قرب الفرن', en: 'Big pothole near the bakery' },
+  residentCategory: 'pothole',
   machineTranslated: { title: ['ar', 'en'], description: ['en'] },
   allowedTransitions: ['in_progress', 'rejected', 'duplicate'],
   resolvedAt: null,

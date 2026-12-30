@@ -222,6 +222,8 @@ export interface NewIssueFromReport {
   needsReview: boolean;
   /** True: residents do not see it until a person has, or a later analysis clears it. */
   heldBack?: boolean;
+  /** What the resident chose on the report form. */
+  residentCategory?: IssueCategory | null;
   reportedAt: Date;
   photos: readonly { path: string; contentType: PhotoContentType; bytes: number }[];
   /** Hazard codes the AI saw. They raise the priority. */
@@ -285,6 +287,7 @@ export async function createIssueFromReport(
     fieldRoleId: input.fieldRoleId,
     needsReview: input.needsReview,
     heldBack: input.heldBack ?? false,
+    residentCategory: input.residentCategory ?? null,
     hazards: [...(input.hazards ?? [])],
     embedding: embedding ? [...embedding.vector] : null,
     embeddingModel: embedding?.model ?? null,

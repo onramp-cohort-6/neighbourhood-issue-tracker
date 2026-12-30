@@ -532,6 +532,7 @@ export class IssuesService {
       priorityReasons: priority.reasons,
       hazards: row.hazards,
       description: Object.keys(description).length > 0 ? description : null,
+      residentCategory: row.residentCategory,
       machineTranslated: { title: row.titleMt, description: row.descriptionMt },
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
