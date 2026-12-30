@@ -47,6 +47,8 @@ import { ENV, type Env } from '../config/env.js';
 @Injectable()
 export class HttpCivicAI implements CivicAI, Translator {
   private readonly logger = new Logger(HttpCivicAI.name);
+  /** Optional endpoints already said to be switched off, so each is said once. */
+  private readonly notOffered = new Set<string>();
 
   constructor(@Inject(ENV) private readonly env: Env) {}
 
@@ -199,16 +201,26 @@ export class HttpCivicAI implements CivicAI, Translator {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(CIVIC_AI_TIMEOUT_MS),
       });
-      // An optional endpoint the service does not offer: expected, so not worth a warning.
-      if (response.status === 404 && OPTIONAL.has(endpoint))
+      // An optional endpoint the service does not offer: the worker does without. Said
+      // once, so a switch nobody meant to leave off is seen in the log and not by its effects.
+      if (response.status === 404 && endpoint in SWITCH_OF) {
+        if (!this.notOffered.has(endpoint)) {
+          this.notOffered.add(endpoint);
+          this.logger.warn(
+            `AI ${endpoint} is not offered (status 404): the worker goes on without it. If that is not meant, set ${SWITCH_OF[endpoint]}=true on the AI service.`,
+          );
+        }
         return { ok: false, reason: 'not offered', mayPass: false };
+      }
       if (response.status === 401) {
         // A wrong setting, not a bad moment: every call fails until someone fixes it.
         this.logger.error(`AI ${endpoint} refused the token (status 401): check CIVIC_AI_TOKEN`);
         return { ok: false, reason: 'status 401', mayPass: false };
       }
       if (!response.ok) {
-        return this.fail(endpoint, `status ${response.status}`, PASSING.has(response.status));
+        const code = await errorCodeOf(response);
+        const reason = code ? `status ${response.status} ${code}` : `status ${response.status}`;
+        return this.fail(endpoint, reason, PASSING.has(response.status));
       }
       const parsed = schema.safeParse(await response.json());
       if (!parsed.success) {
@@ -217,7 +229,7 @@ export class HttpCivicAI implements CivicAI, Translator {
       return { ok: true, value: parsed.data };
     } catch (error) {
       // The service could not be reached, or did not answer in time.
-      return this.fail(endpoint, error instanceof Error ? error.name : 'error', true);
+      return this.fail(endpoint, failureOf(error), true);
     }
   }
 
@@ -238,7 +250,39 @@ const PASSING = new Set([429, 502, 503, 504]);
 
 /** The contract takes three photo links at most per report and per issue. */
 const PHOTOS_PER_SIDE = 3;
-const OPTIONAL = new Set<string>(Object.values(AI_OPTIONAL_ENDPOINTS));
+/** The AI service's setting that switches each optional endpoint on. */
+const SWITCH_OF: Record<string, string> = {
+  [AI_OPTIONAL_ENDPOINTS.matchDuplicate]: 'FEATURE_MATCH_DUPLICATE',
+  [AI_OPTIONAL_ENDPOINTS.verifyResolution]: 'FEATURE_VERIFY_RESOLUTION',
+  [AI_OPTIONAL_ENDPOINTS.suggestCategory]: 'FEATURE_SUGGEST_CATEGORY',
+  [AI_OPTIONAL_ENDPOINTS.summarizeDigest]: 'FEATURE_SUMMARIZE_DIGEST',
+};
+
+/**
+ * The service's own error code (`BUDGET_REACHED`, `BUSY`) from its error body. Only a
+ * code is taken: nothing else of a body is repeated in a log or kept in a history.
+ */
+async function errorCodeOf(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { error?: { code?: unknown } } | null;
+    const code = body?.error?.code;
+    return typeof code === 'string' && /^[A-Z][A-Z_]{1,39}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Why a call never got an answer: the error's name, and for a network error what the
+ * system said (`TypeError ECONNREFUSED`), which the name alone hides.
+ */
+export function failureOf(error: unknown): string {
+  if (!(error instanceof Error)) return 'error';
+  const code = (error.cause as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,39}$/.test(code)
+    ? `${error.name} ${code}`
+    : error.name;
+}
 
 function withSlash(base: string): string {
   return base.endsWith('/') ? base : `${base}/`;
