@@ -1,7 +1,4 @@
-import type {
-  VerifyResolutionRequest,
-  VerifyResolutionResponse,
-} from '../contract/verify-resolution.js';
+import type { VerifyResolutionRequest, VerifyResolutionResponse } from '@nit/shared';
 import { ProviderError } from '../ports/llm-provider.js';
 import type { ResolutionVerifier } from '../ports/resolution-verifier.js';
 import {

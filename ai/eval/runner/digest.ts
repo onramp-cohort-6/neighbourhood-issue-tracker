@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
-import { CORE_LOCALES, type CoreLocale } from '@nit/shared';
-import { z } from 'zod';
 import {
-  summarizeDigestRequestSchema,
-  summarizeDigestResponseSchema,
+  CORE_LOCALES,
+  type CoreLocale,
   type SummarizeDigestRequest,
   type SummarizeDigestResponse,
-} from '../../src/contract/summarize-digest.js';
+  summarizeDigestRequestSchema,
+  summarizeDigestResponseSchema,
+} from '@nit/shared';
+import { z } from 'zod';
 import { allowedNumbers, isQuietPeriod } from '../../src/domain/digest-figures.js';
 import { numbersIn, ungroundedNumbers } from '../../src/domain/number-grounding.js';
 import type { DigestWriter } from '../../src/ports/digest-writer.js';

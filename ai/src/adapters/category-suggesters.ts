@@ -1,7 +1,4 @@
-import type {
-  SuggestCategoryRequest,
-  SuggestCategoryResponse,
-} from '../contract/suggest-category.js';
+import type { SuggestCategoryRequest, SuggestCategoryResponse } from '@nit/shared';
 import { categoryFromKeywords } from '../domain/category-keywords.js';
 import type { CategorySuggester } from '../ports/category-suggester.js';
 import { ProviderError } from '../ports/llm-provider.js';

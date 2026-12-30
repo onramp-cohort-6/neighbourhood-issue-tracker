@@ -1,9 +1,9 @@
-import { CORE_LOCALES } from '@nit/shared';
+import {
+  CORE_LOCALES,
+  type SummarizeDigestRequest,
+  type SummarizeDigestResponse,
+} from '@nit/shared';
 import { numbersIn } from './number-grounding.js';
-import type {
-  SummarizeDigestRequest,
-  SummarizeDigestResponse,
-} from '../contract/summarize-digest.js';
 
 /**
  * THE FIGURES OF A DIGEST

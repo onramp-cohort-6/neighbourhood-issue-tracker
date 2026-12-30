@@ -1,4 +1,4 @@
-import type { MatchDuplicateRequest, MatchDuplicateResponse } from '../contract/match-duplicate.js';
+import type { MatchDuplicateRequest, MatchDuplicateResponse } from '@nit/shared';
 import { rankCandidates, type RankingOptions } from '../domain/duplicate-score.js';
 import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
 

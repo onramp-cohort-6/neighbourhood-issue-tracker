@@ -274,11 +274,15 @@ Response: `headline`, `summary` and up to five `highlights`, each a text and the
 
 ## Keeping the two sides in step
 
-`packages/shared/src/ai-contract.spec.ts` holds these schemas against `ai/openapi.json`,
-the file the AI service generates from its own schemas. The test fails when an endpoint
-is missing on either side, when the backend sends a field the service does not know,
-when the service stops answering a field the backend requires, or when the two sides list
-different codes (categories, hazards, verdicts).
+There is one copy of every schema: the AI service in this repository imports them from
+`packages/shared` and checks each request and answer with them, as the worker does. Its
+description, `ai/openapi.json`, is generated from them (`pnpm openapi` in `ai/`).
+
+`packages/shared/src/ai-contract.spec.ts` holds the schemas against that file. The test
+fails when the file is older than the schemas: an endpoint missing on either side, a field
+the backend sends that the file does not know, a field the backend requires that the file
+no longer answers, or different codes (categories, hazards, verdicts). A service written
+in another language is held to the same file.
 
 ## Testing your service against the backend
 

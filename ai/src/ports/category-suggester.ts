@@ -1,7 +1,4 @@
-import type {
-  SuggestCategoryRequest,
-  SuggestCategoryResponse,
-} from '../contract/suggest-category.js';
+import type { SuggestCategoryRequest, SuggestCategoryResponse } from '@nit/shared';
 
 /**
  * WHO SUGGESTS A CATEGORY FROM A DESCRIPTION

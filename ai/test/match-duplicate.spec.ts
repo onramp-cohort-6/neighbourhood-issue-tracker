@@ -1,7 +1,9 @@
 import {
-  matchDuplicateRequestSchema as backendRequestSchema,
-  matchDuplicateResponseSchema as backendResponseSchema,
+  type MatchDuplicateRequest,
+  matchDuplicateRequestSchema,
+  matchDuplicateResponseSchema,
 } from '@nit/shared';
+import type { DuplicateCandidate } from '../src/ports/duplicate-matcher.js';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import { ModelDuplicateMatcher } from '../src/adapters/model-duplicate-matcher.js';
@@ -9,11 +11,6 @@ import type { PhotoLoader } from '../src/adapters/photo-loader.js';
 import { RuleDuplicateMatcher } from '../src/adapters/rule-duplicate-matcher.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
-import {
-  matchDuplicateResponseSchema,
-  type DuplicateCandidate,
-  type MatchDuplicateRequest,
-} from '../src/contract/match-duplicate.js';
 import { PhotoError } from '../src/media/photo-error.js';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { Comparison } from '../src/prompts/match-duplicate.v1.js';
@@ -487,7 +484,7 @@ describe('the duplicate endpoint and the largest request the backend may send', 
   };
 
   it('is a request the backend would send', () => {
-    expect(backendRequestSchema.safeParse(largest).success).toBe(true);
+    expect(matchDuplicateRequestSchema.safeParse(largest).success).toBe(true);
   });
 
   it('is answered without a model, with a verdict the backend accepts', async () => {
@@ -495,7 +492,7 @@ describe('the duplicate endpoint and the largest request the backend may send', 
     const answer = await ask(largest);
 
     expect(answer.statusCode).toBe(200);
-    expect(backendResponseSchema.parse(answer.json()).verdict).toBe('unsure');
+    expect(matchDuplicateResponseSchema.parse(answer.json()).verdict).toBe('unsure');
   });
 
   it('is put to the model with each title cut short', async () => {
