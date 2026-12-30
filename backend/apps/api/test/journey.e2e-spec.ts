@@ -3,6 +3,7 @@ import { getQueueToken } from '@nestjs/bullmq';
 import {
   TenantDbProvider,
   eq,
+  findDuplicateCandidate,
   mainSchema,
   municipalitySchema,
   syncIssueIndex,
@@ -68,10 +69,28 @@ describe('A report from resident to resolution (e2e)', () => {
 
   const sync = () => syncIssueIndex({ mainDb, tenantDb: db, municipalityId: MUNICIPALITY });
 
+  /**
+   * A random spot with no open pothole near it. The demo municipality fills up with
+   * issues from other runs, and a report next to one would join it instead of starting
+   * its own.
+   */
+  async function freePoint() {
+    for (let tries = 0; tries < 50; tries += 1) {
+      const location = {
+        lat: 33.962 + Math.random() * 0.035,
+        lng: 35.602 + Math.random() * 0.055,
+      };
+      if ((await findDuplicateCandidate(db, { category: 'pothole', location })) === null) {
+        return location;
+      }
+    }
+    throw new Error('No spot without an open pothole in the demo municipality');
+  }
+
   it('carries a report all the way through', async () => {
     // 1. The resident sends a report from a fresh device.
     const device = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
-    const point = { lat: 33.962 + Math.random() * 0.035, lng: 35.602 + Math.random() * 0.055 };
+    const point = await freePoint();
     const receipt = await request(http)
       .post('/v1/reports')
       .set('X-Device-Id', device)
