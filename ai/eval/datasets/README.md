@@ -12,7 +12,7 @@ incident in both splits.
 | `image`       | Path under `eval/images/` (not in git), or `null` for a text-only case        |
 | `description` | What the resident wrote, or `null`                                            |
 | `locale`      | The app language of the report                                                |
-| `expected`    | `valid`, `category`, `severity`: the label a person gave                      |
+| `expected`    | `valid`, `category`, `severity`, `hazards`: the label a person gave           |
 | `source`      | Where the case comes from                                                     |
 | `licence`     | The terms it may be used under                                                |
 
@@ -33,21 +33,26 @@ non-issues, in Arabic, Arabizi, French and English, split evenly.
 
 It is not a measure of quality. It has no photos, it is tiny, and it was written by someone
 who knew the stub's keywords, so the stub scores well on it. Maroun Saade reviewed the labels on
-2026-12-22 and changed none. Its use is to prove the harness
+2026-12-22 and changed none. The hazards of each case were added by Claude on 2026-12-30 and
+are not reviewed yet. Its use is to prove the harness
 runs and to give a floor a real model must beat. The first real dataset (work item AI-06)
 replaces it for every number that is reported.
 
 ## `classification-photos-v1.jsonl`
 
-38 photographs from Wikimedia Commons, each with its page, licence and author recorded.
-28 show a civic issue and 10 do not. 20 are in the tuning split and 18 are held out.
+44 photographs from Wikimedia Commons, each with its page, licence and author recorded.
+34 show a civic issue and 10 do not. 23 are in the tuning split and 21 are held out.
+Every case lists its hazards (`LABELLING.md` has the rules).
 
 Each case may also carry `imageUrl` (where the picture can be downloaded again),
 `imageSha256` (the hash it must have), `author`, and `labelledBy` (who decided the label).
 
 Get the pictures with `pnpm eval:images`: it downloads the missing ones into `eval/images/`
 and checks every hash. `eval/runner/find-commons.ts` is how the candidates were found; 67 were
-downloaded and 28 dropped for being off-topic, ambiguous, or showing no visible problem.
+downloaded and 28 dropped for being off-topic, ambiguous, or showing no visible problem. On
+2026-12-30 its `critical` group added 16 more from three Commons categories (downed power
+lines, flooded roads, flooded streets; the search itself was refusing requests that day), of
+which six were kept: the set had no case of `critical` severity before.
 
 What this set is not:
 
@@ -58,8 +63,13 @@ What this set is not:
   others the first choice differed, and the existing label was kept after Claude compared
   it with the guide. Severity is a judgement: trust "within one level" more than "exact".
 - **Changed by that review.** Results recorded before it are on the old labels and 39 photos.
+- **Hazards and six photos not reviewed yet.** The hazards of every case and the whole label
+  of the six `photo-critical-*` cases were proposed by Claude on 2026-12-30. `labelledBy` says
+  "not yet reviewed" on each until a person has checked it. Results recorded before that day
+  are on 38 photos without hazards.
 - **Not balanced.** Potholes 6, road damage 4, sidewalks 4, other 3, and two each for
-  garbage, water leaks, traffic signs and fallen trees. One street light, one stray animal,
+  garbage, water leaks, traffic signs and fallen trees, before the six critical cases (four
+  of them floods or downed lines labelled `other`). One street light, one stray animal,
   one graffiti (held out, so none to tune on), and **no sewage photo at all**.
 - **Not Lebanese.** The photos come from many countries. Streets, signs and waste look
   different in Lebanon, so photos from the pilot municipalities are still needed.

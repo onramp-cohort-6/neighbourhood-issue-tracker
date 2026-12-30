@@ -83,6 +83,40 @@ Severity is a judgement, and two careful people will often differ by one level. 
 the evaluation reports "within one level" next to "exact". If you hesitate between two
 levels, choose the lower one unless a person could be hurt.
 
+## `hazards`: what makes it dangerous
+
+List every code that applies, in any order, and an empty list when none does. A non-issue
+has none. The codes and the words in brackets are those the model is given; the rest of each
+line is for people.
+
+| Code                | List it when                                                                                                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `traffic_hazard`    | (danger to vehicles) A hole or break in a traffic lane deep enough to damage a wheel or throw a rider, something lying on the roadway, a stop sign or traffic light gone |
+| `pedestrian_hazard` | (danger to people on foot) Broken or lifted paving, a hole where people walk, animals that attack or roam in a pack                                                      |
+| `electrical`        | Exposed wires, live parts open to the touch, anything fallen on electricity lines. A light that is only out is not one                                                   |
+| `flooding`          | Water standing or running over a road or pavement, or entering a building. A wet patch is not one                                                                        |
+| `fire_risk`         | Something burning, or likely to catch fire: burning waste, sparks, fuel                                                                                                  |
+| `health_sanitation` | Sewage, household waste left to rot, a dead animal, stagnant dirty water. A little dry litter is not one                                                                 |
+| `structural`        | (something may collapse) A road sinking or hollow underneath, a leaning wall or pole, a damaged bridge or building                                                       |
+| `blocked_access`    | (a road, entrance or sidewalk cannot be used) It is closed off across its width. Narrowed but passable is not blocked                                                    |
+
+- List a hazard when harm is likely as things stand, not when it is only conceivable. A
+  shallow pothole or surface cracking that a car drives over is not a traffic hazard.
+- Judge from what is visible or stated, as for severity. A cone or a barrier next to the
+  problem does not remove the hazard.
+- Hazards and severity are two judgements. Do not add a hazard to justify a severity, and do
+  not raise a severity because a hazard applies.
+- If you hesitate over one hazard, leave that hazard out and keep the case.
+
+Four of the codes are treated as able to kill: `traffic_hazard`, `electrical`, `fire_risk`
+and `structural` (`LIFE_SAFETY_HAZARDS` in the backend). An issue that carries one of them,
+or is `critical`, arrives at the top of the staff list. The evaluation counts how many
+issues the model's answers would lift there, and how many of those the labels agree with.
+
+The hazards of the two classification sets were proposed by Claude on 2026-12-30, from the
+pictures and the texts. A case whose `labelledBy` says "hazards by Claude, not yet reviewed"
+has not been checked by a person: review it as below and replace that note with your name.
+
 ## Reviewing labels someone else chose
 
 The two classification sets were reviewed this way on 2026-12-22. Do the same for new cases.
