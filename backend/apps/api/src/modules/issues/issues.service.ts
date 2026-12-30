@@ -14,6 +14,7 @@ import {
   type ChangeStatusBody,
   type ClassifyBody,
   type MergeBody,
+  type DashboardActivity,
   type DashboardSummary,
   type IssueDetail,
   type IssueListQuery,
@@ -350,7 +351,12 @@ export class IssuesService {
 
   async summary(caller: StaffPrincipal): Promise<DashboardSummary> {
     const { db, scope } = await this.context(caller);
-    const { byStatus, byCategory, bySeverity, totals } = await this.repo.summary(db, scope);
+    const { byStatus, byCategory, bySeverity, totals, activity } = await this.repo.summary(
+      db,
+      scope,
+    );
+    const oneDecimal = (hours: number | null | undefined) =>
+      hours === null || hours === undefined ? null : Math.round(Number(hours) * 10) / 10;
     const zeroes = <K extends string>(keys: readonly K[]) =>
       Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
     return {
@@ -368,10 +374,23 @@ export class IssuesService {
       },
       needsReview: totals?.needsReview ?? 0,
       resolvedLast30Days: totals?.resolved30 ?? 0,
-      medianHoursToResolve:
-        totals?.medianHours === null || totals?.medianHours === undefined
-          ? null
-          : Math.round(Number(totals.medianHours) * 10) / 10,
+      medianHoursToResolve: oneDecimal(totals?.medianHours),
+      averageHoursToResolve: oneDecimal(totals?.averageHours),
+      resolutionRate: totals?.reportedLately
+        ? Math.round((totals.resolvedOfThose / totals.reportedLately) * 1000) / 1000
+        : null,
+      recentActivity: activity.map((entry) => ({
+        id: entry.id,
+        type: entry.type as DashboardActivity['type'],
+        issueId: entry.issueId,
+        refCode: entry.refCode,
+        title: localizedFrom(entry, 'title'),
+        category: entry.category,
+        fromStatus: entry.fromStatus,
+        toStatus: entry.toStatus,
+        actorType: entry.actorType,
+        at: entry.at.toISOString(),
+      })) as DashboardActivity[],
     };
   }
 

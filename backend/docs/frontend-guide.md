@@ -71,7 +71,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Report: send                  | `POST /v1/reports`; `GET /v1/devices/me/report-quota` for what is left today                                |
 | Staff sign-in                 | `POST /v1/auth/sign-in`, `/refresh`, `/sign-out`                                                            |
 | Board, task list, viewer list | `GET /v1/staff/issues` with `search`, `fieldRoleId`, `severity`, `sort=priority`                            |
-| Board: numbers                | `GET /v1/staff/dashboard/summary`                                                                           |
+| Board: numbers                | `GET /v1/staff/dashboard/summary`: counts, resolution rate and time, recent activity                        |
 | Board: last week in short     | `GET /v1/staff/digests?limit=1` (managers and viewers)                                                      |
 | Board: departments            | `GET /v1/staff/field-roles`                                                                                 |
 | Review: status                | `POST /v1/staff/issues/{issueId}/status`; show only `allowedTransitions`                                    |
