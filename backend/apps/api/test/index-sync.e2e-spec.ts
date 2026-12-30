@@ -12,8 +12,12 @@ import {
   type MainDb,
   type MunicipalityDb,
 } from '@nit/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { QUEUES, indexSyncJobOptions, redisConnection } from '@nit/shared';
+import { Queue, Worker } from 'bullmq';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ENV, type Env } from '../src/config/env.js';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
+import { JobQueue } from '../src/infra/queue/job-queue.js';
 import { startApp } from './support/app.js';
 
 const { issueIndex } = mainSchema;
@@ -24,6 +28,7 @@ describe('Issue index sync (e2e)', () => {
   let app: INestApplication;
   let mainDb: MainDb;
   let db: MunicipalityDb;
+  let queue: Queue;
   const run = Date.now().toString(36);
   const good = `iss_e2egood${run}`;
   const bad = `iss_e2ebad${run}`;
@@ -49,12 +54,52 @@ describe('Issue index sync (e2e)', () => {
     app = await startApp();
     mainDb = app.get(MAIN_DB);
     db = await app.get(TenantDbProvider).forMunicipality(MUNICIPALITY);
+    const connection = redisConnection(app.get<Env>(ENV).REDIS_URL);
+    queue = new Queue(QUEUES.indexSync, { connection });
   });
 
   afterAll(async () => {
     await db.delete(outbox).where(inArray(outbox.aggregateId, [good, bad]));
     await mainDb.delete(issueIndex).where(inArray(issueIndex.issueId, [good, bad]));
+    await queue.close();
     await app.close();
+  });
+
+  it('queues a burst of sync requests as one job', async () => {
+    // No worker runs here, and no other test asks for a sync of this municipality.
+    const municipalityId = `mun_sync_test_${run}`;
+    const jobs = app.get(JobQueue);
+    await jobs.requestIndexSync(municipalityId);
+    await jobs.requestIndexSync(municipalityId);
+    const queued = (await queue.getJobs(['waiting', 'delayed'])).filter(
+      (job) => job.data.municipalityId === municipalityId,
+    );
+    expect(queued).toHaveLength(1);
+    await queued[0]!.remove();
+  });
+
+  it('gives a change its own sync when the one before has already started', async () => {
+    // A queue and a worker of this test's own, with the options every sync job is added with.
+    const name = `index-sync-test-${run}`;
+    const connection = redisConnection(app.get<Env>(ENV).REDIS_URL);
+    const scratch = new Queue(name, { connection });
+    const started: number[] = [];
+    const worker = new Worker(name, async (job) => void started.push(job.data.n as number), {
+      connection,
+    });
+    try {
+      const options = indexSyncJobOptions(`mun_sync_test_${run}`);
+      await scratch.add('sync', { n: 1 }, options);
+      await vi.waitFor(() => expect(started).toEqual([1]), { timeout: 5_000, interval: 20 });
+      // The first sync has read what was saved until now. A change saved from here on must
+      // not be told "a sync is already on its way": it waited for the 30 s sweep.
+      await scratch.add('sync', { n: 2 }, options);
+      await vi.waitFor(() => expect(started).toEqual([1, 2]), { timeout: 5_000, interval: 20 });
+    } finally {
+      await worker.close();
+      await scratch.obliterate({ force: true });
+      await scratch.close();
+    }
   });
 
   it('copies the rest of a batch when the index refuses one issue', async () => {

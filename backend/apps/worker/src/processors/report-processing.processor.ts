@@ -1,7 +1,7 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import { withRequestId } from '@nit/logging';
-import { QUEUES, indexSyncDeduplication, translationJobId, type JobPayload } from '@nit/shared';
+import { QUEUES, indexSyncJobOptions, translationJobId, type JobPayload } from '@nit/shared';
 import type { Job, Queue } from 'bullmq';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
@@ -45,9 +45,11 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
       const sweep = await this.municipalities.forEachActive((db) => this.reanalysis.sweep(db));
       for (const { municipalityId, value } of sweep.results) {
         if (value.analysed === 0) continue;
-        await this.indexSync.add('sync', withRequestId({ municipalityId }), {
-          deduplication: indexSyncDeduplication(municipalityId),
-        });
+        await this.indexSync.add(
+          'sync',
+          withRequestId({ municipalityId }),
+          indexSyncJobOptions(municipalityId),
+        );
       }
       const total = (key: 'analysed' | 'failed') =>
         sweep.results.reduce((sum, { value }) => sum + value[key], 0);
@@ -87,9 +89,11 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
       );
     }
     if ('municipalityId' in outcome) {
-      await this.indexSync.add('sync', withRequestId({ municipalityId: outcome.municipalityId }), {
-        deduplication: indexSyncDeduplication(outcome.municipalityId),
-      });
+      await this.indexSync.add(
+        'sync',
+        withRequestId({ municipalityId: outcome.municipalityId }),
+        indexSyncJobOptions(outcome.municipalityId),
+      );
     }
     return outcome;
   }

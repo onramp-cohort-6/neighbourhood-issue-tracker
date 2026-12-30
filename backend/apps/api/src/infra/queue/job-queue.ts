@@ -4,7 +4,7 @@ import {
   FOLLOWER_EMAIL_JOB_OPTIONS,
   JOB_PAYLOADS,
   QUEUES,
-  indexSyncDeduplication,
+  indexSyncJobOptions,
   photoDeduplication,
   translationJobId,
   type JobPayload,
@@ -107,7 +107,7 @@ export class JobQueue {
     await this.addBestEffort(
       QUEUES.indexSync,
       { municipalityId },
-      { deduplication: indexSyncDeduplication(municipalityId) },
+      indexSyncJobOptions(municipalityId),
     );
   }
 
