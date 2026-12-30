@@ -62,6 +62,8 @@ export interface IssueSnapshot {
   lng: number;
   upvoteCount: number;
   needsReview: boolean;
+  /** Absent in a change written before the flag existed: not held. */
+  heldBack?: boolean;
   reportedAt: string;
   resolvedAt: string | null;
   updatedAt: string;
@@ -98,6 +100,7 @@ export async function loadIssueSnapshot(
       ...latLngOf(issue.location),
       upvoteCount: issue.upvoteCount,
       needsReview: issue.needsReview,
+      heldBack: issue.heldBack,
       reportedAt: issue.reportedAt,
       resolvedAt: issue.resolvedAt,
       updatedAt: issue.updatedAt,
@@ -169,9 +172,19 @@ export async function recordIssueChange(
       })),
     );
   }
-  // Staff moved the issue: what residents answered before says nothing about it now.
-  if (events.some((event) => event.type === 'status_changed' && event.actorType === 'staff')) {
-    await tx.update(issue).set({ stillThereYes: 0, stillThereNo: 0 }).where(eq(issue.id, issueId));
+  const byStaff = events.filter((event) => event.actorType === 'staff');
+  if (byStaff.length > 0) {
+    await tx
+      .update(issue)
+      .set({
+        // A person has seen it: it no longer waits for one before residents may.
+        heldBack: false,
+        // Staff moved the issue: what residents answered before says nothing about it now.
+        ...(byStaff.some((event) => event.type === 'status_changed')
+          ? { stillThereYes: 0, stillThereNo: 0 }
+          : {}),
+      })
+      .where(eq(issue.id, issueId));
   }
   // Whatever changed (an upvote, a severity) may have moved the issue in the queue.
   await refreshIssuePriority(tx, issueId);
@@ -206,6 +219,8 @@ export interface NewIssueFromReport {
   location: { lat: number; lng: number };
   fieldRoleId: string | null;
   needsReview: boolean;
+  /** True: residents do not see it until a person has, or a later analysis clears it. */
+  heldBack?: boolean;
   reportedAt: Date;
   photos: readonly { path: string; contentType: PhotoContentType; bytes: number }[];
   /** Hazard codes the AI saw. They raise the priority. */
@@ -268,6 +283,7 @@ export async function createIssueFromReport(
     location: geoPoint(input.location),
     fieldRoleId: input.fieldRoleId,
     needsReview: input.needsReview,
+    heldBack: input.heldBack ?? false,
     hazards: [...(input.hazards ?? [])],
     embedding: embedding ? [...embedding.vector] : null,
     embeddingModel: embedding?.model ?? null,

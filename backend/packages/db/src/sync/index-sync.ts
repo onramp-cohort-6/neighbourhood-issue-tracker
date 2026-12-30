@@ -1,4 +1,5 @@
-import { and, asc, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { PUBLIC_STATUSES } from '@nit/shared';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { MainDb, MunicipalityDb } from '../client.js';
 import {
   ISSUE_CHANGED_TOPIC,
@@ -9,6 +10,15 @@ import {
 import { geoPoint } from '../keyset.js';
 import { issueIndex } from '../main/schema.js';
 import { issue, outbox } from '../municipality/schema.js';
+
+/**
+ * What residents may see of the index: an issue in a public status that is not held back
+ * until someone has checked it. Every public read uses this one condition.
+ */
+export const IS_PUBLIC_ISSUE = and(
+  inArray(issueIndex.status, [...PUBLIC_STATUSES]),
+  eq(issueIndex.heldBack, false),
+)!;
 
 /**
  * SYNC: MUNICIPALITY DATABASE -> MAIN DATABASE ISSUE INDEX
@@ -166,6 +176,7 @@ async function upsertIndex(
         location: geoPoint(snapshot),
         upvoteCount: snapshot.upvoteCount,
         needsReview: snapshot.needsReview,
+        heldBack: snapshot.heldBack ?? false,
         reportedAt: new Date(snapshot.reportedAt),
         resolvedAt: snapshot.resolvedAt ? new Date(snapshot.resolvedAt) : null,
         updatedAt: new Date(snapshot.updatedAt),
@@ -186,6 +197,7 @@ async function upsertIndex(
         location: excluded('location'),
         upvoteCount: excluded('upvote_count'),
         needsReview: excluded('needs_review'),
+        heldBack: excluded('held_back'),
         reportedAt: excluded('reported_at'),
         resolvedAt: excluded('resolved_at'),
         updatedAt: excluded('updated_at'),
@@ -219,7 +231,7 @@ export async function republishAllIssues(tenantDb: MunicipalityDb): Promise<numb
       'severity', i.severity,
       'title', jsonb_build_object('en', i.title_en, 'ar', i.title_ar, 'fr', i.title_fr, 'i18n', i.title_i18n),
       'lat', ST_Y(i.location::geometry), 'lng', ST_X(i.location::geometry),
-      'upvoteCount', i.upvote_count, 'needsReview', i.needs_review,
+      'upvoteCount', i.upvote_count, 'needsReview', i.needs_review, 'heldBack', i.held_back,
       'reportedAt', to_char(i.reported_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
       'resolvedAt', to_char(i.resolved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
       'updatedAt', to_char(i.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),

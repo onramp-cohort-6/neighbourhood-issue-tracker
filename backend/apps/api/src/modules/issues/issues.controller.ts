@@ -74,6 +74,7 @@ const SUMMARY_EXAMPLE = {
   fieldRoleId: 'rol_01jf3k8q2m7x9v4t6r1p0s5n8c',
   assigneeId: null,
   needsReview: false,
+  heldBack: false,
   version: 3,
   reportedAt: '2026-12-10T08:15:00.000Z',
   updatedAt: '2026-12-11T09:00:00.000Z',

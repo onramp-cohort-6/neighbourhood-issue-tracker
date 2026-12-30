@@ -306,6 +306,8 @@ export const issueIndex = pgTable(
     location: geographyPoint('location').notNull(),
     upvoteCount: integer('upvote_count').notNull().default(0),
     needsReview: flag('needs_review', false),
+    /** Not shown to residents yet, whatever its status. See `issue.held_back`. */
+    heldBack: flag('held_back', false),
     reportedAt: timestampColumn('reported_at').notNull(),
     resolvedAt: timestampColumn('resolved_at'),
     updatedAt: timestampColumn('updated_at').notNull(),

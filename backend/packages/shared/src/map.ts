@@ -16,7 +16,10 @@ import { stillThereSchema } from './still-there.js';
  */
 export const MAP_MAX_ITEMS = 500;
 
-/** Statuses shown on the public map. Rejected and merged reports are never public. */
+/**
+ * Statuses shown on the public map. Rejected and merged reports are never public, and an
+ * issue in one of these is not either while it is held back (`IS_PUBLIC_ISSUE` in @nit/db).
+ */
 export const PUBLIC_STATUSES = ['reported', 'acknowledged', 'in_progress', 'resolved'] as const;
 
 export const mapQuerySchema = z

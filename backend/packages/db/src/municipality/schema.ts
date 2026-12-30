@@ -142,6 +142,12 @@ export const issue = pgTable(
     /** The AI could not classify it; staff should check category and severity. */
     needsReview: flag('needs_review', false),
     /**
+     * Not shown to residents yet: nobody has checked it (its analysis failed, the report
+     * gave the AI orders, or the AI saw no civic issue). Cleared by a later analysis that
+     * finds a civic issue, or by any change a staff member makes; never set again.
+     */
+    heldBack: flag('held_back', false),
+    /**
      * The issue as a vector, from the AI's analysis of the report that created it, and the
      * model that made it. Null without AI. Compared by cosine distance in the duplicate
      * check, only with vectors of the same model.

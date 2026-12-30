@@ -4,6 +4,7 @@ import { and, eq, inArray, lt, notInArray, sql } from 'drizzle-orm';
 import type { MainDb } from './client.js';
 import { newId } from './ids.js';
 import { issueFollower, issueIndex } from './main/schema.js';
+import { IS_PUBLIC_ISSUE } from './sync/index-sync.js';
 
 const OPEN: IssueStatus[] = ['reported', 'acknowledged', 'in_progress'];
 
@@ -24,7 +25,7 @@ export async function openIssueMunicipality(db: MainDb, issueId: string): Promis
   const [row] = await db
     .select({ municipalityId: issueIndex.municipalityId })
     .from(issueIndex)
-    .where(and(eq(issueIndex.issueId, issueId), inArray(issueIndex.status, OPEN)))
+    .where(and(eq(issueIndex.issueId, issueId), IS_PUBLIC_ISSUE, inArray(issueIndex.status, OPEN)))
     .limit(1);
   return row?.municipalityId ?? null;
 }

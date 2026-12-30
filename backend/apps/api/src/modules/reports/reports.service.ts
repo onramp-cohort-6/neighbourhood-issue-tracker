@@ -108,6 +108,7 @@ export class ReportsService {
         status: row.status,
         issueStatus: row.issueStatus,
         issueId: row.issueId,
+        heldBack: row.heldBack ?? false,
         title: reportTitle(row),
         municipalityId: row.municipalityId,
         submittedAt: row.createdAt.toISOString(),

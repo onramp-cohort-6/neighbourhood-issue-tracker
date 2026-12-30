@@ -135,7 +135,12 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect(outcome).toMatchObject({ result: 'created', municipalityId: MUNICIPALITY });
     const issueId = (outcome as { issueId: string }).issueId;
     const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
-    expect(row).toMatchObject({ status: 'reported', category: 'pothole', needsReview: false });
+    expect(row).toMatchObject({
+      status: 'reported',
+      category: 'pothole',
+      needsReview: false,
+      heldBack: false,
+    });
     expect(row?.fieldRoleId).not.toBeNull();
 
     const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
@@ -179,7 +184,8 @@ describe('Report pipeline and index sync (e2e)', () => {
 
     const orderedId = (ordered as { issueId: string }).issueId;
     const [flagged] = await tenantDb.select().from(issue).where(eq(issue.id, orderedId));
-    expect(flagged).toMatchObject({ needsReview: true, status: 'reported' });
+    // Flagged, and not shown to residents until a person has looked.
+    expect(flagged).toMatchObject({ needsReview: true, heldBack: true, status: 'reported' });
     const [, classified] = await tenantDb
       .select()
       .from(issueEvent)
@@ -214,6 +220,8 @@ describe('Report pipeline and index sync (e2e)', () => {
 
     expect(below).toMatchObject({ status: 'reported', category: 'graffiti', needsReview: true });
     expect(at).toMatchObject({ status: 'reported', category: 'graffiti', needsReview: false });
+    // Not sure of the category is a reason to check it, not to hide a real issue.
+    expect([below?.heldBack, at?.heldBack]).toEqual([false, false]);
   });
 
   it('stores the vector of the analysis and sends its similarity to nearby issues', async () => {
@@ -870,7 +878,12 @@ describe('Report pipeline and index sync (e2e)', () => {
       const { outcome, issue: row, events } = await analysed({ confidence });
 
       expect(outcome).toMatchObject({ result: 'created' });
-      expect(row).toMatchObject({ status: 'reported', needsReview: true, fieldRoleId: null });
+      expect(row).toMatchObject({
+        status: 'reported',
+        needsReview: true,
+        heldBack: true,
+        fieldRoleId: null,
+      });
       expect(events.some((event) => event.toStatus === 'rejected')).toBe(false);
       expect(events[1]).toMatchObject({ type: 'classified' });
       expect(events[1]?.data).toMatchObject({
@@ -892,7 +905,7 @@ describe('Report pipeline and index sync (e2e)', () => {
       });
 
       expect(outcome).toMatchObject({ result: 'created' });
-      expect(row).toMatchObject({ status: 'reported', needsReview: true });
+      expect(row).toMatchObject({ status: 'reported', needsReview: true, heldBack: true });
       expect(events[1]).toMatchObject({ type: 'classified' });
       expect(events[1]?.data).toMatchObject({ reason: 'INSTRUCTIONS_IN_INPUT', valid: false });
     });

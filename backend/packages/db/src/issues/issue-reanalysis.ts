@@ -112,6 +112,8 @@ export interface LateAnalysis {
   /** Null: the team is left as it is. */
   fieldRoleId: string | null;
   needsReview: boolean;
+  /** False: the AI has checked it now, and residents may see it. */
+  heldBack: boolean;
   events: readonly NewIssueEvent[];
 }
 
@@ -148,6 +150,7 @@ export async function applyLateAnalysis(tx: MunicipalityTx, input: LateAnalysis)
       embeddingModel: embedding?.model ?? null,
       ...(input.fieldRoleId ? { fieldRoleId: input.fieldRoleId } : {}),
       needsReview: input.needsReview,
+      heldBack: input.heldBack,
       version: sql`${issue.version} + 1`,
       updatedAt: sql`now()`,
     })

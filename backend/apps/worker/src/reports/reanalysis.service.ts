@@ -156,6 +156,7 @@ export class ReanalysisService {
         embedding: analysis.valid ? (analysis.embedding ?? null) : null,
         fieldRoleId: routing?.fieldRoleId ?? null,
         needsReview: !analysis.valid || suspicious || unsure,
+        heldBack: !analysis.valid || suspicious,
         events,
       }),
     );

@@ -69,6 +69,7 @@ function toSummary(row: IssueSummaryRow): IssueSummary {
     fieldRoleId: row.fieldRoleId,
     assigneeId: row.assigneeId,
     needsReview: row.needsReview,
+    heldBack: row.heldBack,
     version: row.version,
     reportedAt: row.reportedAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

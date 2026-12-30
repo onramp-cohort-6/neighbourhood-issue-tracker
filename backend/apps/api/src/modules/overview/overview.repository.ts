@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  IS_PUBLIC_ISSUE,
   afterCursor,
   and,
   asc,
@@ -53,7 +54,7 @@ const PUBLIC_COLUMNS = {
 };
 const OPEN = ISSUE_STATUSES.filter(isOpen);
 const PUBLIC_OPEN = PUBLIC_STATUSES.filter(isOpen);
-const IS_PUBLIC = inArray(issueIndex.status, [...PUBLIC_STATUSES]);
+const IS_PUBLIC = IS_PUBLIC_ISSUE;
 
 /** 0 for the mildest severity, 3 for critical. */
 const SEVERITY_RANK = sql<number>`array_position(array[${sql.raw(
@@ -96,7 +97,7 @@ export class OverviewRepository {
       .from(issueIndex)
       .where(
         and(
-          // Repeats the index predicate so the planner can use the partial index.
+          // Starts with the index predicate so the planner can use the partial index.
           IS_PUBLIC,
           query.status ? inArray(issueIndex.status, query.status) : undefined,
           sql`${issueIndex.location} && ST_MakeEnvelope(${minLng}, ${minLat}, ${maxLng}, ${maxLat}, 4326)::geography`,
@@ -167,7 +168,7 @@ export class OverviewRepository {
       .groupBy(day);
   }
 
-  /** One issue the public may see (never rejected or duplicate), or null. */
+  /** One issue the public may see (never rejected, duplicate or held back), or null. */
   async findPublic(issueId: string) {
     const [row] = await this.db
       .select({ ...PUBLIC_COLUMNS, resolvedAt: issueIndex.resolvedAt })

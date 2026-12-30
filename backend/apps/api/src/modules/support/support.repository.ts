@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, inArray, mainSchema, type MainDb } from '@nit/db';
-import { PUBLIC_STATUSES } from '@nit/shared';
+import { IS_PUBLIC_ISSUE, and, eq, mainSchema, type MainDb } from '@nit/db';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { issueIndex, report } = mainSchema;
@@ -14,7 +13,7 @@ export class SupportRepository {
     const [row] = await this.db
       .select({ municipalityId: issueIndex.municipalityId })
       .from(issueIndex)
-      .where(and(eq(issueIndex.issueId, issueId), inArray(issueIndex.status, [...PUBLIC_STATUSES])))
+      .where(and(eq(issueIndex.issueId, issueId), IS_PUBLIC_ISSUE))
       .limit(1);
     return row?.municipalityId ?? null;
   }
