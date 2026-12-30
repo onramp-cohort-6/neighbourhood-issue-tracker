@@ -1,5 +1,5 @@
 import type { Boundary, LocalizedText } from '@nit/shared';
-import { eq, sql, type SQL } from 'drizzle-orm';
+import { eq, or, sql, type SQL } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import {
   createMunicipalityDb,
@@ -8,7 +8,7 @@ import {
   type SecretResolver,
 } from './client.js';
 import { toLocalizedColumns } from './localized.js';
-import { municipality, type DbRef } from './main/schema.js';
+import { municipality, type DbRef, type MunicipalityStatus } from './main/schema.js';
 import { migrateMunicipality } from './migrate.js';
 import { TENANT_META_MUNICIPALITY_ID, tenantMeta } from './municipality/schema.js';
 
@@ -65,6 +65,68 @@ export async function isValidBoundary(
     sql`select ST_IsValid(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(boundary)}), 4326)) as valid`,
   );
   return result.rows[0]?.valid === true;
+}
+
+/** What an outline would do for a municipality, worked out without storing anything. */
+export interface BoundaryCheck {
+  municipality: { id: string; slug: string; status: MunicipalityStatus; hasBoundary: boolean };
+  /** False when the outline crosses itself; the area and the count are then zero. */
+  valid: boolean;
+  areaKm2: number;
+  /** Reports no municipality covered, at places this outline covers. */
+  waitingReports: number;
+}
+
+/** Checks an outline for the municipality with this ID or slug. Null: no such municipality. */
+export async function checkBoundaryFor(
+  mainDb: MainDb,
+  idOrSlug: string,
+  boundary: Boundary,
+): Promise<BoundaryCheck | null> {
+  const [found] = await mainDb
+    .select({
+      id: municipality.id,
+      slug: municipality.slug,
+      status: municipality.status,
+      hasBoundary: sql<boolean>`${municipality.boundary} is not null`,
+    })
+    .from(municipality)
+    .where(or(eq(municipality.id, idOrSlug), eq(municipality.slug, idOrSlug)))
+    .limit(1);
+  if (!found) return null;
+  if (!(await isValidBoundary(mainDb, boundary))) {
+    return { municipality: found, valid: false, areaKm2: 0, waitingReports: 0 };
+  }
+  const result = await mainDb.execute<{ area_km2: number; waiting: number }>(sql`
+    with outline as (select ${boundarySql(boundary)} as shape)
+    select
+      (ST_Area(outline.shape) / 1000000)::float8 as area_km2,
+      (
+        select count(*)::int
+        from report r
+        where r.status = 'unassigned' and ST_Covers(outline.shape, r.location)
+      ) as waiting
+    from outline
+  `);
+  const row = result.rows[0];
+  return {
+    municipality: found,
+    valid: true,
+    areaKm2: Number(row?.area_km2 ?? 0),
+    waitingReports: Number(row?.waiting ?? 0),
+  };
+}
+
+/** Stores the outline. Reports are routed by it from the next request on. */
+export async function storeBoundary(
+  mainDb: MainDb,
+  municipalityId: string,
+  boundary: Boundary,
+): Promise<void> {
+  await mainDb
+    .update(municipality)
+    .set({ boundary: boundarySql(boundary), updatedAt: sql`now()` })
+    .where(eq(municipality.id, municipalityId));
 }
 
 export interface ProvisionInput {
