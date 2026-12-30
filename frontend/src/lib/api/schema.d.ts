@@ -397,7 +397,7 @@ export interface paths {
         };
         /**
          * List the municipalities on the platform
-         * @description Every municipality that is live (status `active`), with its name in each language.
+         * @description Every municipality that is live (status `active`), with its name in each language and its logo and colour.
          *
          *     **When to use:** To show which municipalities are covered, or to fill a municipality picker. Not needed for reporting: use `GET /v1/geo/resolve` to find the municipality for a location.
          *
@@ -419,6 +419,270 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The logo and colour of the platform
+         * @description How the platform itself looks, where no municipality is chosen. Each municipality has its own in `GET /v1/municipalities`.
+         *
+         *     **When to use:** On the sign-in page and in the admin dashboard.
+         *
+         *     **Used by:** Resident app, Staff dashboard, Master admin dashboard
+         *
+         *     **Access:** Public. No login and no device ID needed.
+         *
+         *     ### Validation
+         *
+         *     No input to validate.
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        get: operations["BrandingController_platform"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set the colour of your municipality
+         * @description Residents and staff of the municipality see the app in this colour. Any colour is accepted: the apps choose readable text for it.
+         *
+         *     **When to use:** On the settings screen of a municipality.
+         *
+         *     **Used by:** Staff dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Municipality manager. Any other role gets `FORBIDDEN`.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `themeColor` | body | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^#[0-9a-fA-F]{6}$ → `INVALID_FORMAT` | Null goes back to the default colour. |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        patch: operations["BrandingController_setColor"];
+        trace?: never;
+    };
+    "/v1/staff/branding/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the logo of your municipality
+         * @description Replaces the logo residents and staff of the municipality see.
+         *
+         *     **When to use:** On the settings screen of a municipality.
+         *
+         *     **Used by:** Staff dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Municipality manager. Any other role gets `FORBIDDEN`.
+         *
+         *     **Notes:**
+         *     - Send `multipart/form-data` with the image in `photos`. Shrink it first: a logo is shown small.
+         *     - The previous logo is deleted. SVG is not accepted.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `photos` | body | yes | required → `REQUIRED`<br>type file[] → `INVALID_TYPE`<br>required → `REQUIRED`<br>min 1 files → `TOO_SMALL`<br>max 1 files → `TOO_BIG` | image/jpeg, image/png, image/webp; up to 1 MB each. |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 413 | `FILE_TOO_LARGE` | A file is over 1 MB. `details.maxBytes` has the limit. |
+         *     | 415 | `UNSUPPORTED_FILE_TYPE` | A file is not image/jpeg, image/png, image/webp (checked from its content, not its name). |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        put: operations["BrandingController_setLogo"];
+        post?: never;
+        /**
+         * Remove the logo of your municipality
+         * @description Goes back to the default mark. Calling again changes nothing.
+         *
+         *     **When to use:** On the settings screen of a municipality.
+         *
+         *     **Used by:** Staff dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Municipality manager. Any other role gets `FORBIDDEN`.
+         *
+         *     ### Validation
+         *
+         *     No input to validate.
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        delete: operations["BrandingController_removeLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set the colour of the platform
+         * @description The colour of the sign-in page and the admin dashboard.
+         *
+         *     **When to use:** On the settings screen of the admin dashboard.
+         *
+         *     **Used by:** Master admin dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Master admin. Any other role gets `FORBIDDEN`.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `themeColor` | body | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^#[0-9a-fA-F]{6}$ → `INVALID_FORMAT` | Null goes back to the default colour. |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        patch: operations["BrandingController_setPlatformColor"];
+        trace?: never;
+    };
+    "/v1/admin/branding/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the logo of the platform
+         * @description Replaces the logo of the sign-in page and the admin dashboard.
+         *
+         *     **When to use:** On the settings screen of the admin dashboard.
+         *
+         *     **Used by:** Master admin dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Master admin. Any other role gets `FORBIDDEN`.
+         *
+         *     **Notes:**
+         *     - Send `multipart/form-data` with the image in `photos`. Shrink it first: a logo is shown small.
+         *     - The previous logo is deleted. SVG is not accepted.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `photos` | body | yes | required → `REQUIRED`<br>type file[] → `INVALID_TYPE`<br>required → `REQUIRED`<br>min 1 files → `TOO_SMALL`<br>max 1 files → `TOO_BIG` | image/jpeg, image/png, image/webp; up to 1 MB each. |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 413 | `FILE_TOO_LARGE` | A file is over 1 MB. `details.maxBytes` has the limit. |
+         *     | 415 | `UNSUPPORTED_FILE_TYPE` | A file is not image/jpeg, image/png, image/webp (checked from its content, not its name). |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        put: operations["BrandingController_setPlatformLogo"];
+        post?: never;
+        /**
+         * Remove the logo of the platform
+         * @description Goes back to the default mark. Calling again changes nothing.
+         *
+         *     **When to use:** On the settings screen of the admin dashboard.
+         *
+         *     **Used by:** Master admin dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Master admin. Any other role gets `FORBIDDEN`.
+         *
+         *     ### Validation
+         *
+         *     No input to validate.
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        delete: operations["BrandingController_removePlatformLogo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1619,9 +1883,9 @@ export interface paths {
         };
         /**
          * How many public issues are there?
-         * @description Public issues by status, and their upvotes together, for one municipality or all of them.
+         * @description Public issues by status and by category, their upvotes together, and how many were reported and resolved on each of the last 30 days; for one municipality or all of them.
          *
-         *     **When to use:** The numbers at the top of the resident app home.
+         *     **When to use:** The numbers and charts of the resident app home and of the dashboards.
          *
          *     **Used by:** Resident app
          *
@@ -3348,6 +3612,10 @@ export interface operations {
                      *           "name": {
                      *             "en": "Demo Municipality",
                      *             "ar": "بلدية تجريبية"
+                     *           },
+                     *           "branding": {
+                     *             "themeColor": "#1b5e3c",
+                     *             "logoUrl": null
                      *           }
                      *         }
                      *       ]
@@ -3374,7 +3642,886 @@ export interface operations {
                             } & {
                                 [key: string]: string;
                             };
+                            /** @description Its logo and colour, chosen by its manager. */
+                            branding: {
+                                /** @description `#rrggbb`, or null: use the default colour of the app. */
+                                themeColor: string | null;
+                                /** @description A signed link to the logo, to use as-is in an <img> tag; it works for one hour. Null: show the default mark. */
+                                logoUrl: string | null;
+                            };
                         }[];
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    BrandingController_platform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The platform branding. Both fields are null until the admin sets them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "themeColor": "#1b5e3c",
+                     *       "logoUrl": "/v1/media/branding/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8b.png?exp=1766400000&sig=…"
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description `#rrggbb`, or null: use the default colour of the app. */
+                        themeColor: string | null;
+                        /** @description A signed link to the logo, to use as-is in an <img> tag; it works for one hour. Null: show the default mark. */
+                        logoUrl: string | null;
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    BrandingController_setColor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Null goes back to the default colour.
+                     * @example #1b5e3c
+                     */
+                    themeColor: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The branding after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "themeColor": "#1b5e3c",
+                     *       "logoUrl": "/v1/media/branding/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8b.png?exp=1766400000&sig=…"
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description `#rrggbb`, or null: use the default colour of the app. */
+                        themeColor: string | null;
+                        /** @description A signed link to the logo, to use as-is in an <img> tag; it works for one hour. Null: show the default mark. */
+                        logoUrl: string | null;
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    BrandingController_setLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description image/jpeg, image/png, image/webp; up to 1 MB each. */
+                    photos: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The branding with the new logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "themeColor": "#1b5e3c",
+                     *       "logoUrl": "/v1/media/branding/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8b.png?exp=1766400000&sig=…"
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description `#rrggbb`, or null: use the default colour of the app. */
+                        themeColor: string | null;
+                        /** @description A signed link to the logo, to use as-is in an <img> tag; it works for one hour. Null: show the default mark. */
+                        logoUrl: string | null;
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FILE_TOO_LARGE` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNSUPPORTED_FILE_TYPE` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    BrandingController_removeLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branding without a logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "themeColor": "#1b5e3c",
+                     *       "logoUrl": "/v1/media/branding/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8b.png?exp=1766400000&sig=…"
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description `#rrggbb`, or null: use the default colour of the app. */
+                        themeColor: string | null;
+                        /** @description A signed link to the logo, to use as-is in an <img> tag; it works for one hour. Null: show the default mark. */
+                        logoUrl: string | null;
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    BrandingController_setPlatformColor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Null goes back to the default colour.
+                     * @example #1b5e3c
+                     */
+                    themeColor: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The platform branding after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "themeColor": "#1b5e3c",
+                     *       "logoUrl": "/v1/media/branding/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8b.png?exp=1766400000&sig=…"
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description `#rrggbb`, or null: use the default colour of the app. */
+                        themeColor: string | null;
+                        /** @description A signed link to the logo, to use as-is in an <img> tag; it works for one hour. Null: show the default mark. */
+                        logoUrl: string | null;
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    BrandingController_setPlatformLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description image/jpeg, image/png, image/webp; up to 1 MB each. */
+                    photos: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The platform branding with the new logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "themeColor": "#1b5e3c",
+                     *       "logoUrl": "/v1/media/branding/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8b.png?exp=1766400000&sig=…"
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description `#rrggbb`, or null: use the default colour of the app. */
+                        themeColor: string | null;
+                        /** @description A signed link to the logo, to use as-is in an <img> tag; it works for one hour. Null: show the default mark. */
+                        logoUrl: string | null;
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FILE_TOO_LARGE` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNSUPPORTED_FILE_TYPE` */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    BrandingController_removePlatformLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The platform branding without a logo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "themeColor": "#1b5e3c",
+                     *       "logoUrl": "/v1/media/branding/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8b.png?exp=1766400000&sig=…"
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description `#rrggbb`, or null: use the default colour of the app. */
+                        themeColor: string | null;
+                        /** @description A signed link to the logo, to use as-is in an <img> tag; it works for one hour. Null: show the default mark. */
+                        logoUrl: string | null;
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
                     };
                 };
             };
@@ -8975,7 +10122,24 @@ export interface operations {
                      *         "in_progress": 9,
                      *         "resolved": 23
                      *       },
-                     *       "upvotes": 131
+                     *       "upvotes": 131,
+                     *       "byCategory": [
+                     *         {
+                     *           "category": "pothole",
+                     *           "count": 17
+                     *         },
+                     *         {
+                     *           "category": "streetlight",
+                     *           "count": 9
+                     *         }
+                     *       ],
+                     *       "trend": [
+                     *         {
+                     *           "date": "2026-12-30",
+                     *           "reported": 4,
+                     *           "resolved": 2
+                     *         }
+                     *       ]
                      *     }
                      */
                     "application/json": {
@@ -8990,6 +10154,21 @@ export interface operations {
                         };
                         /** @description The `upvoteCount` of all of them together. */
                         upvotes: number;
+                        /** @description Public issues per category, the largest first. Categories with none are left out. */
+                        byCategory: {
+                            /** @enum {string} */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other";
+                            count: number;
+                        }[];
+                        /** @description The last 30 days, oldest first, today last. Every day is present. */
+                        trend: {
+                            /** @description A day in Lebanon, `YYYY-MM-DD`. */
+                            date: string;
+                            /** @description Public issues reported that day. */
+                            reported: number;
+                            /** @description Issues resolved that day. */
+                            resolved: number;
+                        }[];
                     };
                 };
             };
