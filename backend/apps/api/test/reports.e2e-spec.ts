@@ -199,6 +199,24 @@ describe('Report intake (e2e)', () => {
     );
   });
 
+  it('takes an address to follow the issue with, and refuses one that is not an email', async () => {
+    const place = { lat: '33.98', lng: '35.63' };
+    const bad = await send(await newDevice(), { ...place, followEmail: 'nobody' }, [JPEG]);
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.details.fields[0]).toMatchObject({ path: 'followEmail' });
+
+    const good = await send(await newDevice(), { ...place, followEmail: ' Lina@Example.org' }, [
+      JPEG,
+    ]).expect(202);
+    const [row] = await mainDb
+      .select({ followEmail: report.followEmail })
+      .from(report)
+      .where(eq(report.id, good.body.reportId as string));
+    expect(row).toEqual({ followEmail: 'lina@example.org' });
+    // The receipt never repeats the address.
+    expect(JSON.stringify(good.body)).not.toContain('lina@');
+  });
+
   it('suggests a category from what the resident typed, a limited number of times a minute', async () => {
     const deviceId = await newDevice();
     const suggest = (description: string) =>

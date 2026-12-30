@@ -30,7 +30,7 @@ import { parseEnv } from '../src/config/env.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
 import { ReportPipeline } from '../src/reports/report-pipeline.js';
 
-const { report, issueIndex } = mainSchema;
+const { report, issueIndex, issueFollower } = mainSchema;
 const { issue, issueEvent, issueMedia, issueReport, outbox } = municipalitySchema;
 const MUNICIPALITY = 'mun_demo';
 
@@ -95,6 +95,7 @@ describe('Report pipeline and index sync (e2e)', () => {
     description?: string;
     municipalityId?: string | null;
     separate?: boolean;
+    followEmail?: string;
   }): Promise<string> {
     const id = newId('report');
     await mainDb.insert(report).values({
@@ -107,6 +108,7 @@ describe('Report pipeline and index sync (e2e)', () => {
       locale: 'en',
       photos: [{ path: `test/${id}.jpg`, contentType: 'image/jpeg', bytes: 1 }],
       separate: input.separate ?? false,
+      followEmail: input.followEmail ?? null,
     });
     reportIds.push(id);
     return id;
@@ -565,6 +567,46 @@ describe('Report pipeline and index sync (e2e)', () => {
       result: 'skipped',
       reason: 'already_processed',
     });
+  });
+
+  it('makes the resident a follower of the issue the report becomes, then forgets the address', async () => {
+    const point = await freePoint('pothole');
+    const stamp = Date.now().toString(36);
+    const [first, second, spam] = [
+      `first-${stamp}@pipeline.test`,
+      `second-${stamp}@pipeline.test`,
+      `spam-${stamp}@pipeline.test`,
+    ];
+    const followers = (issueId: string) =>
+      mainDb
+        .select({ email: issueFollower.email, locale: issueFollower.locale })
+        .from(issueFollower)
+        .where(eq(issueFollower.issueId, issueId))
+        .orderBy(issueFollower.email);
+
+    const firstReport = await submit({ point, description: 'Deep pothole', followEmail: first });
+    const created = (await run(firstReport)) as { issueId: string };
+    // A second report of the same problem is merged: its sender follows the same issue.
+    const merged = await run(
+      await submit({ point: north(point, 20), description: 'Pothole', followEmail: second }),
+    );
+    expect(merged).toMatchObject({ result: 'upvoted', issueId: created.issueId });
+    expect(await followers(created.issueId)).toEqual([
+      { email: first, locale: 'en' },
+      { email: second, locale: 'en' },
+    ]);
+    const [stored] = await mainDb
+      .select({ followEmail: report.followEmail })
+      .from(report)
+      .where(eq(report.id, firstReport));
+    expect(stored).toEqual({ followEmail: null });
+
+    // A report that is not a civic issue has nothing to follow.
+    const rejected = (await run(
+      await submit({ point: randomPointInDemo(), description: 'spam spam', followEmail: spam }),
+    )) as { issueId: string };
+    expect(await followers(rejected.issueId)).toEqual([]);
+    await mainDb.delete(issueFollower).where(eq(issueFollower.issueId, created.issueId));
   });
 
   it('records a report the AI rejects as a rejected issue with its reason', async () => {

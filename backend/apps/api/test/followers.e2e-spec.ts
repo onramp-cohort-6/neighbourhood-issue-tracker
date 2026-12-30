@@ -141,6 +141,11 @@ describe('Following an issue by email (e2e)', () => {
       .set(manager)
       .send({ to, version: detail.body.version as number, ...(note ? { note } : {}) })
       .expect(200);
+    return noticeOf(issueId, to);
+  }
+
+  /** The `notifications` job of the newest status change of an issue. */
+  async function noticeOf(issueId: string, to: IssueStatus) {
     const [change] = await db
       .select()
       .from(outbox)
@@ -242,6 +247,38 @@ describe('Following an issue by email (e2e)', () => {
     expect(mailer.sent.map((mail) => mail.to)).toEqual([stays]);
     expect(mailer.sent[0]?.text).not.toContain('/resident?issue=');
     expect(await followersOf(id)).toHaveLength(0);
+  });
+
+  it('moves the followers of a merged issue to the one that stays open', async () => {
+    const [closed, kept] = [await newIssue(), await newIssue()];
+    const [both, onlyClosed] = [address('both'), address('only-closed')];
+    await follow(closed, { email: both, locale: 'en' }).expect(202);
+    await follow(closed, { email: onlyClosed, locale: 'fr' }).expect(202);
+    await follow(kept, { email: both, locale: 'ar' }).expect(202);
+
+    const detail = await request(http).get(`/v1/staff/issues/${closed}`).set(manager).expect(200);
+    await request(http)
+      .post(`/v1/staff/issues/${closed}/merge`)
+      .set(manager)
+      .send({ intoIssueId: kept, version: detail.body.version as number })
+      .expect(200);
+    // Both are told about the merge; the one already following the kept issue is not doubled.
+    expect(await notices.handle(await noticeOf(closed, 'duplicate'))).toEqual({
+      sent: 2,
+      removed: 1,
+      moved: 1,
+    });
+    expect(await followersOf(closed)).toHaveLength(0);
+    const now = (await followersOf(kept)).map((row) => [row.email, row.locale]).sort();
+    expect(now).toEqual(
+      [
+        [both, 'ar'],
+        [onlyClosed, 'fr'],
+      ].sort(),
+    );
+
+    // The next change of the kept issue reaches both.
+    expect(await notices.handle(await staffMove(kept, 'acknowledged'))).toMatchObject({ sent: 2 });
   });
 
   it('forgets the followers of an issue closed a month ago, and no others', async () => {

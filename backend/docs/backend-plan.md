@@ -230,10 +230,9 @@ there, the backend answers from its fixed rules and nothing fails.
 
 Each line is one branch and one pull request.
 
-| #   | Branch                       | Delivers                                                                            | Needs from          |
-| --- | ---------------------------- | ----------------------------------------------------------------------------------- | ------------------- |
-| 1   | `backend/follow-with-report` | `followEmail` on `POST /v1/reports`, and followers of a merged duplicate move along | Nobody              |
-| 2   | `backend/push-notifications` | The same status and "still there?" messages as push notifications                   | Team: push provider |
+| #   | Branch                       | Delivers                                                          | Needs from          |
+| --- | ---------------------------- | ----------------------------------------------------------------- | ------------------- |
+| 1   | `backend/push-notifications` | The same status and "still there?" messages as push notifications | Team: push provider |
 
 The endpoints were built ahead of the final frontend, with Swagger as the contract. They now
 fit the first screens; the open differences are in [frontend-guide.md](frontend-guide.md).

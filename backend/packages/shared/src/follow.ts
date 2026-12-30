@@ -31,7 +31,7 @@ export function endsFollowing(status: IssueStatus): boolean {
 /** Follow requests one device may send in 24 hours. */
 export const FOLLOWS_PER_DAY = 20;
 
-const followEmailSchema = z
+export const followEmailSchema = z
   .string()
   .trim()
   .toLowerCase()

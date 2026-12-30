@@ -321,6 +321,10 @@ sequenceDiagram
   Its photos are kept with that ticket (12 report photos at most). A report sent with
   `separate=true` (the resident saw the issues nearby and said this is another one) is never
   merged: it becomes its own ticket, flagged for review with the nearby one as a suggestion.
+- **Following from the report form.** `followEmail` on a report makes its sender a follower of
+  the ticket the report becomes, a merged one included. The address stays on the report only
+  until it is processed, and is dropped when the report is rejected. When staff merge two
+  tickets, the followers of the closed one are told and move to the one that stays open.
 - **Routing to a field officer.** The AI matches the classified issue against the municipality's
   role descriptions; staff can reassign.
 

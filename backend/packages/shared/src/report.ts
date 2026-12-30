@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_CATEGORIES } from './issue.js';
+import { followEmailSchema } from './follow.js';
 import { ISSUE_STATUSES } from './issue-status.js';
 import { CORE_LOCALES, SUPPORTED_LOCALES, localizedTextSchema } from './locale.js';
 import { municipalitySummarySchema, type MunicipalitySummary } from './municipality.js';
@@ -54,6 +55,13 @@ export const submitReportFieldsSchema = z
       .meta({
         description:
           'Send `true` when the resident was shown the open issues nearby and says this is a different one. The report then always becomes an issue of its own; staff see the nearby issue as a possible duplicate.',
+      }),
+    followEmail: z
+      .preprocess((value) => (value === '' ? undefined : value), followEmailSchema.optional())
+      .meta({
+        description:
+          'Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected.',
+        example: 'resident@example.org',
       }),
   })
   .strict();

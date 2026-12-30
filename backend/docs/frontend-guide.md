@@ -59,6 +59,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Supported                     | `GET /v1/issues?ids=` with the IDs the app remembers (the server cannot tell who supported what) |
 | Support button, on and off    | `POST` and `DELETE /v1/issues/{issueId}/support`                                                 |
 | Issue details                 | `GET /v1/issues/{issueId}`                                                                       |
+| Report form: email me         | `followEmail` on `POST /v1/reports`: the sender follows the issue the report becomes             |
 | Issue details: email me       | `POST /v1/issues/{issueId}/followers` with `email` and `locale`                                  |
 | Issue details: still there?   | `POST /v1/issues/{issueId}/still-there` with `answer`, shown when `stillThere.due` is true       |
 | Unsubscribe page (`?token=`)  | `POST /v1/followers/unsubscribe` with the `token` of the link                                    |

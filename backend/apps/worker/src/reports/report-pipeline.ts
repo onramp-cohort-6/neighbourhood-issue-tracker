@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   TenantDbProvider,
+  addFollower,
   addReportToIssue,
   and,
   asc,
@@ -24,12 +25,14 @@ import {
 import {
   CIVIC_AI_TIMEOUT_MS,
   CORE_LOCALES,
+  DEFAULT_LOCALE,
   DUPLICATE_AUTO_CONFIDENCE,
   DUPLICATE_MAX_CANDIDATES,
   UNCLASSIFIED_TITLE,
   REPORT_MAX_ATTEMPTS,
   REPORT_STUCK_AFTER_SECONDS,
   type CivicAI,
+  type CoreLocale,
   type DuplicateMatch,
   type FieldRoleCandidate,
   type IssueCategory,
@@ -72,6 +75,7 @@ type ReportRow = Pick<
   | 'locale'
   | 'photos'
   | 'separate'
+  | 'followEmail'
   | 'status'
   | 'createdAt'
 > & { lat: number; lng: number };
@@ -110,7 +114,8 @@ export class ReportPipeline {
     @Inject(MAIN_DB) private readonly mainDb: MainDb,
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(CIVIC_AI) private readonly ai: CivicAI,
-    @Inject(ENV) private readonly env: Pick<Env, 'AI_REVIEW_BELOW_CONFIDENCE'>,
+    @Inject(ENV)
+    private readonly env: Pick<Env, 'AI_REVIEW_BELOW_CONFIDENCE' | 'MEDIA_URL_SECRET'>,
   ) {}
 
   async process(reportId: string): Promise<PipelineOutcome> {
@@ -134,10 +139,17 @@ export class ReportPipeline {
 
       const tenantDb = await this.tenants.forMunicipality(row.municipalityId);
       const outcome = await this.route(row, row.municipalityId, tenantDb);
+      await this.follow(row, outcome);
 
       await this.mainDb
         .update(report)
-        .set({ status: 'routed', issueId: outcome.issueId, routedAt: sql`now()`, lastError: null })
+        .set({
+          status: 'routed',
+          issueId: outcome.issueId,
+          routedAt: sql`now()`,
+          lastError: null,
+          followEmail: null,
+        })
         .where(eq(report.id, reportId));
       return outcome;
     } catch (error) {
@@ -302,6 +314,24 @@ export class ReportPipeline {
         issueId,
         municipalityId,
       };
+    });
+  }
+
+  /**
+   * The resident asked to follow what the report becomes. Before the report is marked
+   * routed, so a crash in between is retried; adding the same address twice changes nothing.
+   */
+  private async follow(row: ReportRow, outcome: PipelineOutcome): Promise<void> {
+    if (!row.followEmail) return;
+    if (outcome.result !== 'created' && outcome.result !== 'upvoted') return;
+    const locale = (CORE_LOCALES as readonly string[]).includes(row.locale)
+      ? (row.locale as CoreLocale)
+      : DEFAULT_LOCALE;
+    await addFollower(this.mainDb, this.env.MEDIA_URL_SECRET, {
+      municipalityId: outcome.municipalityId,
+      issueId: outcome.issueId,
+      email: row.followEmail,
+      locale,
     });
   }
 
@@ -476,6 +506,7 @@ export class ReportPipeline {
         locale: report.locale,
         photos: report.photos,
         separate: report.separate,
+        followEmail: report.followEmail,
         status: report.status,
         createdAt: report.createdAt,
         ...latLngOf(report.location),

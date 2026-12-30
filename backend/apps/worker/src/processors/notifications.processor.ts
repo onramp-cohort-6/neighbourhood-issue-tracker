@@ -2,13 +2,16 @@ import { Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import {
   TenantDbProvider,
+  and,
   claimIssuesToAsk,
+  desc,
   eq,
   followerToken,
   followersIn,
   followersToNotify,
   localizedFrom,
   markNotified,
+  moveFollowers,
   municipalitySchema,
   removeFollowersOf,
   type MainDb,
@@ -21,7 +24,7 @@ import { JobProcessor } from '../jobs/job-processor.js';
 import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
 import { statusEmail, stillThereEmail } from '../notifications/follower-emails.js';
 
-const { issue } = municipalitySchema;
+const { issue, issueEvent } = municipalitySchema;
 
 /**
  * Emails the followers of an issue about one status change (a job from the outbox).
@@ -49,10 +52,10 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
     super(QUEUES.notifications);
   }
 
-  /** `removed`: followers deleted because the issue is closed for good. */
+  /** `removed`: followers deleted because the issue is closed for good; `moved`: after a merge. */
   async handle(
     notice: JobPayload<typeof QUEUES.notifications>,
-  ): Promise<{ sent: number; removed?: number; notSent?: number }> {
+  ): Promise<{ sent: number; removed?: number; moved?: number; notSent?: number }> {
     if ('sweep' in notice) return this.askFollowers();
     const followers = await followersToNotify(this.mainDb, notice.issueId, notice.changeId);
     if (followers.length === 0) return { sent: 0, removed: 0 };
@@ -77,10 +80,25 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
     }
     // The job is tried again for those who got nothing; nobody is deleted before that.
     if (failed > 0) throw new Error(`${failed} of ${followers.length} emails not sent`);
-    const removed = endsFollowing(notice.status)
-      ? await removeFollowersOf(this.mainDb, notice.issueId)
-      : 0;
-    return { sent: followers.length, removed };
+    if (!endsFollowing(notice.status)) return { sent: followers.length, removed: 0 };
+    // Merged into another issue: the followers go on with the one that stays open.
+    if (notice.status === 'duplicate') {
+      const [merge] = await db
+        .select({ data: issueEvent.data })
+        .from(issueEvent)
+        .where(and(eq(issueEvent.issueId, row.id), eq(issueEvent.toStatus, 'duplicate')))
+        .orderBy(desc(issueEvent.id))
+        .limit(1);
+      const kept = merge?.data.duplicateOf;
+      if (typeof kept === 'string') {
+        const moved = await moveFollowers(this.mainDb, notice.issueId, kept);
+        return { sent: followers.length, removed: followers.length - moved, moved };
+      }
+    }
+    return {
+      sent: followers.length,
+      removed: await removeFollowersOf(this.mainDb, notice.issueId),
+    };
   }
 
   /** The weekly sweep, in every active municipality. */

@@ -64,6 +64,13 @@
       "when": 1798556522049,
       "tag": "0008_charming_toxin",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798566238238,
+      "tag": "0009_overjoyed_doctor_spectrum",
+      "breakpoints": true
     }
   ]
 }
