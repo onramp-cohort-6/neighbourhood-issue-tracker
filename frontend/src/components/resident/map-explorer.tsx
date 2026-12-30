@@ -22,7 +22,6 @@ export function MapExplorer({ municipalityId, cityName, onSelect }: Props) {
 
   return (
     <section className="issues-section">
-      <div className="section-header"><h2>{t("browser.map")}</h2></div>
       <FiltersBar filters={filters} onChange={setFilters} compact/>
       <div className="panel full-map">
         <NeighborhoodMap issues={issues ?? []} fitTo={home.data?.pages[0].items} cityName={cityName} onSelect={onSelect} onMove={setBbox} large/>

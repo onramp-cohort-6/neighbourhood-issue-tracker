@@ -26,7 +26,6 @@ export function MyReports({ onSelect, onReport }: { onSelect: (issueId: string) 
   }
   return (
     <section className="issues-section">
-      <div className="section-header"><h2>{t("browser.mine")}</h2></div>
       <QueryState isPending={query.isLoading} error={query.error} onRetry={() => void query.refetch()}/>
       {reports.length > 0 && (
         <div className="panel issue-table-panel">

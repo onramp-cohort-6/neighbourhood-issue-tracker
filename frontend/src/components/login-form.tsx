@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { LoginStory } from "@/components/login-story";
 import { Icon } from "@/components/ui/icon";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { LanguageSwitcher } from "@/components/ui/language-switcher";
 import { PasswordInput } from "@/components/ui/password-input";
+import { useBranding } from "@/hooks/use-branding";
 import { useMunicipalities } from "@/hooks/use-municipalities";
 import { useSession } from "@/hooks/use-session";
 import { useI18n } from "@/i18n/provider";
@@ -24,6 +26,7 @@ export function LoginForm() {
   const [chosen, setChosen] = useState("");
   const [storageOff, setStorageOff] = useState(false);
   const municipalityId = chosen || items[0]?.id || "";
+  const branding = useBranding();
 
   // Runs after signing in here, and for someone who already was.
   useEffect(() => { if (session) router.replace(href(destination(roleOf(session)))); }, [session, router, href]);
@@ -40,10 +43,9 @@ export function LoginForm() {
 
   return (
     <main className="login-page">
-      <LoginStory/>
+      <LoginStory logoUrl={branding.logoUrl}/>
       <section className="login-panel">
-        <LanguageSwitcher/>
-        <span className="stat-icon green"><Icon name="shield" size={26}/></span>
+        <div className="login-tools"><LanguageSwitcher/><ThemeToggle/></div>
         <h2>{t("login.heading")}</h2>
         <p className="muted">{t("login.staffIntro")}</p>
 
@@ -53,7 +55,7 @@ export function LoginForm() {
           </label>
           <label>{t("login.password")}<PasswordInput value={password} onChange={setPassword} autoComplete="current-password"/></label>
           {failure && <p className="form-error" role="alert">{failure}</p>}
-          <button className="button primary" type="submit" disabled={signIn.isPending}>{t(signIn.isPending ? "login.signingIn" : "login.submit")}{!signIn.isPending && <Icon name="logout" size={18}/>}</button>
+          <button className="button primary" type="submit" disabled={signIn.isPending}>{t(signIn.isPending ? "login.signingIn" : "login.submit")}{!signIn.isPending && <Icon name="arrow" size={18}/>}</button>
         </form>
 
         <div className="login-divider">{t("login.or")}</div>

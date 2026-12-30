@@ -13,9 +13,9 @@ export const hasActiveFilters = (filters: IssueFilters) => Boolean(filters.searc
 const sortOrders: PublicSort[] = ["newest", "most_upvoted", "severity"];
 
 /** `compact` leaves out search and order, which mean nothing on a map. */
-type Props = { filters: IssueFilters; onChange: (filters: IssueFilters) => void; compact?: boolean };
+type Props = { filters: IssueFilters; onChange: (filters: IssueFilters) => void; compact?: boolean; children?: React.ReactNode };
 
-export function FiltersBar({ filters, onChange, compact = false }: Props) {
+export function FiltersBar({ filters, onChange, compact = false, children }: Props) {
   const t = useT();
   const set = <K extends keyof IssueFilters>(key: K, value: IssueFilters[K]) => onChange({ ...filters, [key]: value });
 
@@ -25,7 +25,7 @@ export function FiltersBar({ filters, onChange, compact = false }: Props) {
         <label className="search-field">
           <Icon name="search" size={18}/>
           <input aria-label={t("filters.searchLabel")} placeholder={t("filters.searchPlaceholder")} maxLength={100} value={filters.search} onChange={event => set("search", event.target.value)}/>
-          {filters.search && <button aria-label={t("filters.clearSearch")} onClick={() => set("search", "")}><Icon name="close" size={15}/></button>}
+          {filters.search && <button type="button" aria-label={t("filters.clearSearch")} onClick={() => set("search", "")}><Icon name="close" size={15}/></button>}
         </label>
       )}
       <select aria-label={t("filters.byCategory")} value={filters.category} onChange={event => set("category", event.target.value as Category | "all")}>
@@ -37,13 +37,11 @@ export function FiltersBar({ filters, onChange, compact = false }: Props) {
         {publicStatuses.map(item => <option key={item} value={item}>{t(`status.${item}`)}</option>)}
       </select>
       {!compact && (
-        <label className="sort-field">
-          <span>{t("filters.sortBy")}</span>
-          <select aria-label={t("filters.sortLabel")} value={filters.sort} onChange={event => set("sort", event.target.value as PublicSort)}>
-            {sortOrders.map(item => <option key={item} value={item}>{t(`filters.sort.${item}`)}</option>)}
-          </select>
-        </label>
+        <select aria-label={t("filters.sortLabel")} value={filters.sort} onChange={event => set("sort", event.target.value as PublicSort)}>
+          {sortOrders.map(item => <option key={item} value={item}>{t(`filters.sort.${item}`)}</option>)}
+        </select>
       )}
+      {children}
     </div>
   );
 }

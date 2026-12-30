@@ -25,19 +25,25 @@ export function WorkCard({ issue, teamName, dragging, mode, moves, busy, onSelec
   const { t, pick, formatNumber, formatDate } = useI18n();
   return (
     <article className={`work-card ${dragging ? "is-dragging" : ""}`} draggable={mode === "manager" && !busy} onDragStart={onDragStart} onDragEnd={onDragEnd}>
-      <div className="work-card-meta"><span dir="ltr">{issue.refCode}</span><span className={`work-priority priority-${issue.severity}`}>{t("detail.priority", { priority: t(`severity.${issue.severity}`) })}</span></div>
-      <button className="work-card-title" onClick={onSelect}>{pick(issue.title)}<span className="sr-only"> — {t("work.openReport")}</span></button>
-      {issue.needsReview && <p className="work-flag"><Icon name="help" size={14}/>{t("work.needsReview")}</p>}
-      <p className="work-location"><Icon name="people" size={14}/>{t("report.review.supporters", { count: formatNumber(supportersOf(issue)) })} · {formatDate(issue.reportedAt)}</p>
-      <div className="work-category"><Icon name={categoryIcons[issue.category]} size={15}/>{t(`category.${issue.category}`)}</div>
-      <div className="work-assignment"><Icon name="building" size={16}/>{teamName}{issue.status === "acknowledged" && <StatusBadge status={issue.status}/>}</div>
+      <div className="work-card-meta">
+        <span dir="ltr">{issue.refCode}</span>
+        {issue.needsReview && <span className="chip warn"><Icon name="help" size={13}/>{t("work.needsReview")}</span>}
+        {issue.status === "acknowledged" && <StatusBadge status={issue.status}/>}
+      </div>
+      <button type="button" className="work-card-title" onClick={onSelect}>{pick(issue.title)}<span className="sr-only"> — {t("work.openReport")}</span></button>
+      <p className="work-line"><Icon name={categoryIcons[issue.category]} size={15}/>{t(`category.${issue.category}`)} · {formatDate(issue.reportedAt)}</p>
+      <p className="work-line"><Icon name="building" size={15}/>{teamName}</p>
+      <div className="work-card-foot">
+        <span className={`chip ${issue.severity === "critical" || issue.severity === "high" ? "danger" : issue.severity === "medium" ? "warn" : "ok"}`}>{t(`severity.${issue.severity}`)}</span>
+        <span className="work-line"><Icon name="people" size={15}/>{formatNumber(supportersOf(issue))}</span>
+      </div>
       {mode === "manager" ? (
         <label className="work-move">{t("work.moveTo")}
           <select aria-label={t("work.statusFor", { id: issue.refCode })} value={issue.status} disabled={busy || moves.length === 0} onChange={event => onMove(event.target.value as Status)}>
             {[issue.status, ...moves].map(status => <option key={status} value={status}>{t(`status.${status}`)}</option>)}
           </select>
         </label>
-      ) : <button className="button secondary" onClick={onSelect}>{t(mode === "officer" ? "work.updateWork" : "work.viewReport")}</button>}
+      ) : <button type="button" className="button secondary compact block" onClick={onSelect}>{t(mode === "officer" ? "work.updateWork" : "work.viewReport")}</button>}
     </article>
   );
 }

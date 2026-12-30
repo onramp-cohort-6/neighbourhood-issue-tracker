@@ -1,36 +1,43 @@
 "use client";
 
-import { CityIllustration } from "@/components/map/illustrations";
+import { TownIllustration } from "@/components/map/illustrations";
 import { NeighborhoodMap } from "@/components/map/neighborhood-map";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useIssueList, useIssueStats } from "@/hooks/use-public-issues";
 import { useI18n } from "@/i18n/provider";
 import { errorText } from "@/lib/api/errors";
 import type { PublicIssue } from "@/lib/api/types";
-import { stageStatuses, statusClass, type Stage } from "@/lib/issues";
+import { categoryIcons, supportersOf } from "@/lib/issues";
+import { StatusBadge } from "./status-badge";
 
-const activityIcon: Record<Stage, IconName> = { resolved: "check", inProgress: "clock", reported: "pin" };
 const stats = [
-  { key: "reported", icon: "list", color: "green" },
+  { key: "reported", icon: "list", color: "" },
   { key: "inProgress", icon: "clock", color: "amber" },
-  { key: "resolved", icon: "circle", color: "mint" },
-  { key: "support", icon: "people", color: "purple" },
-] as const;
+  { key: "resolved", icon: "check", color: "mint" },
+  { key: "support", icon: "heart", color: "red" },
+] as const satisfies readonly { key: string; icon: IconName; color: string }[];
 
-const ACTIVITY_LIMIT = 3;
+const WINS = 3;
+const LATEST = 5;
 const noIssues: PublicIssue[] = [];
-const stageOf = (issue: PublicIssue): Stage =>
-  stageStatuses.resolved.includes(issue.status) ? "resolved" : stageStatuses.inProgress.includes(issue.status) ? "inProgress" : "reported";
 
-type Props = { municipalityId: string; cityName: string; onSelect: (id: string) => void; onOpenMap: () => void; onHelp: () => void };
+type Props = {
+  municipalityId: string;
+  cityName: string;
+  supported: string[];
+  onSupport: (id: string) => void;
+  onSelect: (id: string) => void;
+  onReport: () => void;
+  onOpenMap: () => void;
+  onViewAll: () => void;
+};
 
-export function Overview({ municipalityId, cityName, onSelect, onOpenMap, onHelp }: Props) {
-  const { t, tr, pick, formatNumber, formatDate } = useI18n();
+/** The resident's home: what the municipality looks like today, and the way in to reporting. */
+export function Overview({ municipalityId, cityName, supported, onSupport, onSelect, onReport, onOpenMap, onViewAll }: Props) {
+  const { t, pick, formatNumber, formatDate } = useI18n();
   const { data: numbers, error } = useIssueStats(municipalityId);
   const recent = useIssueList({ municipalityId, limit: 50 }).data?.pages[0].items ?? noIssues;
-  const resolved = useIssueList({ municipalityId, status: ["resolved"], limit: ACTIVITY_LIMIT }).data?.pages[0].items ?? noIssues;
-  // Show resolved work first, to celebrate progress.
-  const activity = [...resolved, ...recent.filter(issue => issue.status !== "resolved")].slice(0, ACTIVITY_LIMIT);
+  const wins = useIssueList({ municipalityId, status: ["resolved"], limit: WINS }).data?.pages[0].items ?? noIssues;
 
   const counts = numbers && {
     reported: numbers.total,
@@ -41,62 +48,78 @@ export function Overview({ municipalityId, cityName, onSelect, onOpenMap, onHelp
 
   return (
     <>
-      <section className="welcome-banner">
-        <div className="welcome-copy">
-          <span className="eyebrow">{t("overview.bannerEyebrow")}</span>
-          <h2 className="pre-line">{t("overview.bannerTitle")}</h2>
-          <p className="pre-line">{t("overview.bannerText")}</p>
-          <button className="text-button" onClick={onHelp}>{t("overview.seeHow")} <Icon name="help" size={16}/></button>
+      <section className="hero">
+        <div className="hero-copy">
+          <h1>{t("overview.welcome")} <span aria-hidden="true">👋</span></h1>
+          <p>{t("overview.welcomeText")}</p>
+          <button type="button" className="button primary" onClick={onReport}>{t("heading.report")} <Icon name="plus" size={18}/></button>
         </div>
-        <CityIllustration/>
-        <div className="banner-tag"><Icon name="shield" size={15}/>{t("overview.bannerTag")}</div>
+        <TownIllustration/>
       </section>
 
       {error && <div className="notice warning" role="alert">{errorText(error, t)}</div>}
       <section className="stats-grid" aria-label={t("overview.statsLabel")}>
         {stats.map(stat => (
           <article className="stat-card" key={stat.key}>
-            <div><span>{t(`overview.stats.${stat.key}.label`)}</span><strong>{counts ? formatNumber(counts[stat.key]) : "—"}</strong></div>
-            <span className={`stat-icon ${stat.color}`}><Icon name={stat.icon} size={22}/></span>
-            <small>{t(`overview.stats.${stat.key}.caption`)}</small>
+            <span className={`stat-icon ${stat.color}`}><Icon name={stat.icon} size={21}/></span>
+            <div><strong>{counts ? formatNumber(counts[stat.key]) : "—"}</strong><span>{t(`overview.stats.${stat.key}.label`)}</span></div>
           </article>
         ))}
       </section>
 
-      <div className="overview-middle">
-        <section className="panel map-panel">
-          <div className="section-header">
-            <div><h2>{t("overview.mapTitle")}</h2><p>{t("overview.mapSubtitle")}</p></div>
-            <button className="text-button" onClick={onOpenMap}>{t("overview.exploreMap")} <Icon name="map" size={16}/></button>
+      <div className="overview-grid">
+        <section className="panel">
+          <div className="panel-header">
+            <h2>{t("overview.mapTitle")}</h2>
+            <button type="button" className="text-button" onClick={onOpenMap}>{t("overview.exploreMap")} <Icon name="arrow" size={15}/></button>
           </div>
-          <NeighborhoodMap issues={recent} fitTo={recent} cityName={cityName} onSelect={onSelect}/>
+          <div className="panel-body"><NeighborhoodMap issues={recent} fitTo={recent} cityName={cityName} onSelect={onSelect}/></div>
         </section>
 
-        <section className="panel activity-panel">
-          <div className="section-header">
-            <div><h2>{t("overview.activityTitle")}</h2><p>{t("overview.activitySubtitle", { city: cityName })}</p></div>
-            <span className="activity-spark"><Icon name="spark"/></span>
-          </div>
-          <div className="activity-list">
-            {activity.map(issue => (
-              <button className="activity-item" key={issue.id} onClick={() => onSelect(issue.id)}>
-                <span className={`activity-icon ${statusClass[issue.status]}`}><Icon name={activityIcon[stageOf(issue)]} size={17}/></span>
+        <section className="panel">
+          <div className="panel-header"><h2>{t("overview.winsTitle")} <span aria-hidden="true">🏆</span></h2></div>
+          <div className="panel-body wins-list">
+            {wins.map(issue => (
+              <button type="button" className="win-item" key={issue.id} onClick={() => onSelect(issue.id)}>
+                <span className="thumb"><Icon name={categoryIcons[issue.category]} size={20}/></span>
                 <span>
-                  <strong>{t(`overview.activity.${stageOf(issue)}`)}</strong>
-                  <span>{pick(issue.title)}</span>
-                  <small>{t("overview.reportedOn", { date: formatDate(issue.reportedAt) })}</small>
+                  <strong>{pick(issue.title)}</strong>
+                  <small>{t("overview.winText", { category: t(`category.${issue.category}`) })}</small>
                 </span>
+                <time dateTime={issue.reportedAt}>{formatDate(issue.reportedAt)}</time>
               </button>
             ))}
-            {counts?.reported === 0 && <p className="muted">{t("overview.activityEmpty")}</p>}
-          </div>
-          <div className="community-footer">
-            <span className="neighbor-avatars"><i>R</i><i>M</i><i>J</i></span>
-            <p className="pre-line">{tr("overview.communityFooter", { city: cityName, strong: <strong key="s">{t("overview.communityStrong")}</strong> })}</p>
-            <Icon name="heart" size={20}/>
+            {wins.length === 0 && <p className="muted">{t("overview.winsEmpty")}</p>}
           </div>
         </section>
       </div>
+
+      <section className="panel">
+        <div className="panel-header">
+          <h2>{t("overview.latestTitle")}</h2>
+          <button type="button" className="text-button" onClick={onViewAll}>{t("browser.viewAll")} <Icon name="arrow" size={15}/></button>
+        </div>
+        <div className="panel-body issue-rows">
+          {recent.slice(0, LATEST).map(issue => {
+            const mine = supported.includes(issue.id);
+            return (
+              <div className="issue-row" key={issue.id}>
+                <button type="button" className="issue-row-main" onClick={() => onSelect(issue.id)}>
+                  <span className="thumb"><Icon name={categoryIcons[issue.category]} size={20}/></span>
+                  <span><strong>{pick(issue.title)}</strong><small>{t(`category.${issue.category}`)} · <span dir="ltr">{issue.refCode}</span></small></span>
+                </button>
+                <StatusBadge status={issue.status}/>
+                <time dateTime={issue.reportedAt}>{formatDate(issue.reportedAt)}</time>
+                <span className="issue-row-count"><Icon name="people" size={15}/>{formatNumber(supportersOf(issue))}</span>
+                <button type="button" className={`button compact ${mine ? "supported" : "secondary"}`} aria-pressed={mine} disabled={issue.status === "resolved" && !mine} onClick={() => onSupport(issue.id)}>
+                  {t(mine ? "issue.supported" : "issue.support")} <Icon name={mine ? "check" : "heart"} size={15}/>
+                </button>
+              </div>
+            );
+          })}
+          {numbers?.total === 0 && <p className="muted">{t("overview.activityEmpty")}</p>}
+        </div>
+      </section>
     </>
   );
 }

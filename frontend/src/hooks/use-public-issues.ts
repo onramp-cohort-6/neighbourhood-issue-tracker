@@ -34,9 +34,10 @@ export function useIssueList(query: IssueQuery, enabled = true) {
   });
 }
 
-export function useIssueStats(municipalityId: string) {
+/** The numbers of one municipality, or of the whole platform when none is given. */
+export function useIssueStats(municipalityId?: string) {
   return useQuery({
-    queryKey: ["issues", "stats", municipalityId],
+    queryKey: ["issues", "stats", municipalityId ?? "all"],
     queryFn: () => unwrap(publicApi.GET("/v1/issues/stats", { params: { query: { municipalityId } } })),
   });
 }
