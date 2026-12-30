@@ -2,7 +2,7 @@ import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import { withRequestId } from '@nit/logging';
 import { QUEUES, indexSyncDeduplication, translationJobId, type JobPayload } from '@nit/shared';
-import type { Queue } from 'bullmq';
+import type { Job, Queue } from 'bullmq';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { ReportPipeline, type PipelineOutcome } from '../reports/report-pipeline.js';
 
@@ -10,6 +10,10 @@ import { ReportPipeline, type PipelineOutcome } from '../reports/report-pipeline
  * Turns reports into issues (see ReportPipeline), then asks for the issue index to be
  * updated. The `{ sweep: true }` job, run every two minutes, re-enqueues reports
  * whose job was lost.
+ *
+ * While the job has attempts left, a report the AI could not analyse for a passing
+ * reason fails its attempt and is run again after the backoff. The last attempt always
+ * ends with an issue.
  */
 @Processor(QUEUES.reportProcessing, { concurrency: 4 })
 export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.reportProcessing> {
@@ -24,6 +28,7 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
 
   protected async handle(
     payload: JobPayload<typeof QUEUES.reportProcessing>,
+    job: Job,
   ): Promise<PipelineOutcome | { requeued: number }> {
     if ('sweep' in payload) {
       const stuck = await this.pipeline.findStuck();
@@ -38,7 +43,9 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
       return { requeued: stuck.length };
     }
 
-    const outcome = await this.pipeline.process(payload.reportId);
+    // `attemptsMade` counts the attempts that failed before this one.
+    const attemptsLeft = job.attemptsMade + 1 < (job.opts.attempts ?? 1);
+    const outcome = await this.pipeline.process(payload.reportId, { attemptsLeft });
     if (outcome.result === 'created') {
       await this.translation.add(
         'translate',

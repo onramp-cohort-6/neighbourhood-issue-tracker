@@ -66,6 +66,17 @@ export type PipelineOutcome =
   | { result: 'unassigned' }
   | { result: 'skipped'; reason: 'not_found' | 'already_processed' };
 
+/**
+ * The AI could not analyse the report, for a reason that may pass. Thrown while the job
+ * has attempts left, so the queue runs the report again after its backoff.
+ */
+export class AnalysisNotReadyError extends Error {
+  constructor(reason: string) {
+    super(`The AI could not analyse the report yet: ${reason}`);
+    this.name = 'AnalysisNotReadyError';
+  }
+}
+
 type ReportRow = Pick<
   Report,
   | 'id'
@@ -94,9 +105,12 @@ interface Judged {
  *
  *   1. load the report (main DB); stop if it was already processed
  *   2. no municipality covers it: leave it in the unassigned pool
- *   3. AI: valid? category, severity, title (never blocks: failure = needs review). "Not
- *      a civic issue" rejects the report only when the AI was sure and the report gave it
- *      no orders; otherwise a person decides (created `reported` with `needsReview`)
+ *   3. AI: valid? category, severity, title. "Not a civic issue" rejects the report only
+ *      when the AI was sure and the report gave it no orders; otherwise a person decides
+ *      (the issue is created `reported` with `needsReview`). A failure that may pass
+ *      (busy, down, too slow) ends this attempt while the job has more, so the report is
+ *      run again. On the last attempt, and for any other failure, the report goes on
+ *      without the AI: failure = needs review.
  *   4. is it an issue that is already open? The AI compares the report with the open
  *      issues within 150 m. Without an AI opinion: same category within 150 m.
  *   5. municipality DB, one transaction, category locked:
@@ -120,7 +134,14 @@ export class ReportPipeline {
     private readonly env: Pick<Env, 'AI_REVIEW_BELOW_CONFIDENCE' | 'MEDIA_URL_SECRET'>,
   ) {}
 
-  async process(reportId: string): Promise<PipelineOutcome> {
+  /**
+   * `attemptsLeft`: the job will be run again if this run throws. Without it (the
+   * default) the report always ends as an issue, with or without the AI.
+   */
+  async process(
+    reportId: string,
+    { attemptsLeft = false }: { attemptsLeft?: boolean } = {},
+  ): Promise<PipelineOutcome> {
     const row = await this.load(reportId);
     if (!row) return { result: 'skipped', reason: 'not_found' };
     if (row.status !== 'received') return { result: 'skipped', reason: 'already_processed' };
@@ -140,7 +161,7 @@ export class ReportPipeline {
       }
 
       const tenantDb = await this.tenants.forMunicipality(row.municipalityId);
-      const outcome = await this.route(row, row.municipalityId, tenantDb);
+      const outcome = await this.route(row, row.municipalityId, tenantDb, attemptsLeft);
       await this.follow(row, outcome);
 
       await this.mainDb
@@ -183,8 +204,12 @@ export class ReportPipeline {
     row: ReportRow,
     municipalityId: string,
     tenantDb: MunicipalityDb,
+    attemptsLeft: boolean,
   ): Promise<Extract<PipelineOutcome, { issueId: string }>> {
     const analysis = await this.analyze(row);
+    if (!analysis.ok && analysis.mayPass && attemptsLeft) {
+      throw new AnalysisNotReadyError(analysis.reason);
+    }
     const location = { lat: row.lat, lng: row.lng };
     const valid = analysis.ok && analysis.valid;
     // A report that tries to give the model orders may have steered its answer. It always
@@ -323,7 +348,13 @@ export class ReportPipeline {
                       ]
                     : []),
                 ]
-              : [{ type: 'note', actorType: 'system', data: { reason: 'CLASSIFICATION_FAILED' } }],
+              : [
+                  {
+                    type: 'note',
+                    actorType: 'system',
+                    data: { reason: 'CLASSIFICATION_FAILED', cause: analysis.reason },
+                  },
+                ],
       });
       return {
         result: rejected ? ('rejected' as const) : ('created' as const),
@@ -363,7 +394,7 @@ export class ReportPipeline {
           photoPaths: row.photos.map((photo) => photo.path),
           location: { lat: row.lat, lng: row.lng },
         }),
-        { ok: false, reason: `timed out after ${CIVIC_AI_TIMEOUT_MS} ms` },
+        { ok: false, reason: `timed out after ${CIVIC_AI_TIMEOUT_MS} ms`, mayPass: true },
       );
       if (!analysis.ok) this.logger.warn(`AI could not analyse ${row.id}: ${analysis.reason}`);
       return analysis;

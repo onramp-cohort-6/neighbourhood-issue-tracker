@@ -22,15 +22,17 @@ those schemas, so this page and that file always agree.
 
 The backend never waits on the AI to accept a report, and never loses one:
 
-| Failure                                                            | What the backend does                                                                                        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `/analyze-report` fails, times out or answers outside the contract | The issue is still created, with category `other` and `needsReview: true`, so staff see it.                  |
-| `/match-field-role` fails                                          | The issue is created unassigned; the manager assigns it.                                                     |
-| `/translate` fails, or leaves a language out                       | That language stays missing and is retried by the hourly sweep. Readers see the fallback language meanwhile. |
+| Failure                                                                                                       | What the backend does                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/analyze-report` is busy, down or too slow: a timeout, no connection, or status `429`, `502`, `503` or `504` | The report's job is run again after a backoff, three attempts in all. On the last one the row below applies.                                                                                                                            |
+| `/analyze-report` refuses the request or answers outside the contract (`400`, `401`, `422`, any other status) | The issue is still created, with category `other` and `needsReview: true`, so staff see it. Its history keeps the reason (`cause`: `status 422`, `TimeoutError`). A `401` is logged as an error: it is a wrong token, not a bad moment. |
+| `/match-field-role` fails                                                                                     | The issue is created unassigned; the manager assigns it.                                                                                                                                                                                |
+| `/translate` fails, or leaves a language out                                                                  | That language stays missing and is retried by the hourly sweep. Readers see the fallback language meanwhile.                                                                                                                            |
 
 ## `POST /analyze-report`
 
-What is in this report? Called once per new report.
+What is in this report? Called once per new report, and again when the call failed for a
+reason that may pass (see above).
 
 Request:
 
