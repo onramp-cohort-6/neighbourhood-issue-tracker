@@ -1,8 +1,8 @@
 import { Logger, type INestApplication } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
-import { eq, mainSchema, type MainDb } from '@nit/db';
+import { eq, geoPoint, mainSchema, newId, newRefCode, type MainDb } from '@nit/db';
 import { createLogger } from '@nit/logging';
-import { DEVICE_ID_HEADER, QUEUES } from '@nit/shared';
+import { DEVICE_ID_HEADER, QUEUES, REPORT_MAX_ATTEMPTS } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -138,6 +138,52 @@ describe('Request IDs and metrics (e2e)', () => {
     expect(text).toContain('queue_metrics_up 0');
     expect(text).not.toMatch(/^queue_jobs\{/m);
     expect(await metrics()).toContain('queue_metrics_up 1');
+  });
+
+  it('counts the reports that were given up on, for monitoring and on the admin overview', async () => {
+    const mainDb = app.get<MainDb>(MAIN_DB);
+    const admin = (await signIn(app, SEEDED.admin)).accessToken;
+    const onOverview = async () =>
+      (
+        await request(http)
+          .get('/v1/admin/overview')
+          .set('Authorization', `Bearer ${admin}`)
+          .expect(200)
+      ).body.givenUpReports as number;
+    const inMetrics = async () => Number(/^reports_given_up (\d+)$/m.exec(await metrics())?.[1]);
+
+    const before = await onOverview();
+    expect(await inMetrics()).toBe(before);
+
+    // A report still waiting after its last round.
+    const id = newId('report');
+    await mainDb.insert(report).values({
+      id,
+      refCode: newRefCode(),
+      deviceKey: `test-${id}`,
+      municipalityId: 'mun_demo',
+      location: geoPoint({ lat: 33.98, lng: 35.63 }),
+      locale: 'en',
+      photos: [{ path: `test/${id}.jpg`, contentType: 'image/jpeg', bytes: 1 }],
+      attempts: REPORT_MAX_ATTEMPTS,
+    });
+    try {
+      expect(await onOverview()).toBe(before + 1);
+      expect(await inMetrics()).toBe(before + 1);
+    } finally {
+      await mainDb.delete(report).where(eq(report.id, id));
+    }
+  });
+
+  it('still answers, without that count, when the main database cannot be read', async () => {
+    const spy = vi.spyOn(app.get<MainDb>(MAIN_DB), 'select').mockImplementationOnce(() => {
+      throw new Error('database down');
+    });
+    const text = await metrics();
+    spy.mockRestore();
+    expect(text).not.toMatch(/^reports_given_up \d/m);
+    expect(text).toContain('queue_metrics_up 1');
+    expect(await metrics()).toMatch(/^reports_given_up \d+$/m);
   });
 
   it('is closed to everyone without the metrics token, staff included', async () => {

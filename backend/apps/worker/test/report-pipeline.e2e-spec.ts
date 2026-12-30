@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
   ISSUE_CHANGED_TOPIC,
@@ -13,6 +14,7 @@ import {
   municipalitySchema,
   newId,
   newRefCode,
+  sql,
   syncIssueIndex,
   type MainDb,
   type MunicipalityDb,
@@ -21,6 +23,7 @@ import {
 import {
   DUPLICATE_AUTO_CONFIDENCE,
   EMBEDDING_DIMENSIONS,
+  REPORT_MAX_ATTEMPTS,
   type CivicAI,
   type IssueCategory,
 } from '@nit/shared';
@@ -742,6 +745,90 @@ describe('Report pipeline and index sync (e2e)', () => {
       expect(row).toMatchObject({ status: 'reported', needsReview: true });
       expect(events[1]).toMatchObject({ type: 'classified' });
       expect(events[1]?.data).toMatchObject({ reason: 'INSTRUCTIONS_IN_INPUT', valid: false });
+    });
+  });
+
+  describe('a report whose municipality database cannot be reached', () => {
+    const isSwept = async (reportId: string) =>
+      (await pipeline.findStuck()).some((row) => row.id === reportId);
+
+    /** Moves the report into the past: it was sent this long ago. */
+    const sentAgo = (reportId: string, minutes: number) =>
+      mainDb
+        .update(report)
+        .set({ createdAt: sql`now() - make_interval(mins => ${minutes})` })
+        .where(eq(report.id, reportId));
+
+    /** One job as BullMQ runs it: three attempts, each failing. */
+    async function failingJob(reportId: string) {
+      for (const attempt of [1, 2, 3]) {
+        await expect(pipeline.process(reportId, { attempt, of: 3 })).rejects.toThrow(
+          'ECONNREFUSED',
+        );
+      }
+    }
+
+    const outage = () =>
+      vi
+        .spyOn(moduleRef.get(TenantDbProvider), 'forMunicipality')
+        .mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:5432'));
+
+    it('is run again at growing intervals, so ten minutes of outage do not end it', async () => {
+      const reportId = await submit({
+        point: await freePoint('pothole'),
+        description: 'Huge pothole here',
+      });
+      const down = outage();
+      try {
+        await failingJob(reportId); // the job of the intake
+        await sentAgo(reportId, 1);
+        expect(await isSwept(reportId)).toBe(false);
+
+        await sentAgo(reportId, 3);
+        expect(await isSwept(reportId)).toBe(true);
+        await failingJob(reportId); // the sweep's first
+        expect(await isSwept(reportId)).toBe(false);
+
+        await sentAgo(reportId, 5);
+        expect(await isSwept(reportId)).toBe(true);
+        await failingJob(reportId); // its second
+        await sentAgo(reportId, 7);
+        expect(await isSwept(reportId)).toBe(false);
+      } finally {
+        down.mockRestore();
+      }
+
+      // The database is back, ten minutes after the report was sent.
+      await sentAgo(reportId, 10);
+      expect(await isSwept(reportId)).toBe(true);
+      expect(await run(reportId)).toMatchObject({ result: 'created' });
+      const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
+      // One per job, not one per attempt of a job.
+      expect(stored).toMatchObject({ status: 'routed', attempts: 4, lastError: null });
+    });
+
+    it('is given up on after the last round: said once as an error, and swept no more', async () => {
+      const reportId = await submit({ point: await freePoint('pothole') });
+      await mainDb
+        .update(report)
+        .set({ attempts: REPORT_MAX_ATTEMPTS - 1, createdAt: sql`now() - interval '3 days'` })
+        .where(eq(report.id, reportId));
+      expect(await isSwept(reportId)).toBe(true);
+
+      const down = outage();
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      try {
+        await failingJob(reportId);
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(String(error.mock.calls[0]?.[0])).toContain(reportId);
+      } finally {
+        down.mockRestore();
+        error.mockRestore();
+      }
+
+      expect(await isSwept(reportId)).toBe(false);
+      const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
+      expect(stored).toMatchObject({ status: 'received', attempts: REPORT_MAX_ATTEMPTS });
     });
   });
 });

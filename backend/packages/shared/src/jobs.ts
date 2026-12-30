@@ -92,8 +92,13 @@ export const DEFAULT_JOB_OPTIONS = {
   removeOnFail: { age: 14 * 24 * 3600, count: 5_000 },
 } as const;
 
-/** A report is given up on (left for a person to look at) after this many attempts. */
-export const REPORT_MAX_ATTEMPTS = 5;
+/**
+ * A report is given up on (left `received`, for a person to look at) after this many
+ * jobs. The sweep starts each job after twice as long as the one before (2, 4, 8 ...
+ * minutes after the report was sent), so the last one starts about 34 hours after it:
+ * an outage of a day does not end a report.
+ */
+export const REPORT_MAX_ATTEMPTS = 12;
 
 /**
  * Deduplication for "sync this municipality". Throttle mode: requests within one second
@@ -131,7 +136,10 @@ export const JOB_SCHEDULES = {
   },
 } as const;
 
-/** A report still `received` this long after intake is re-enqueued by the sweep. */
+/**
+ * A report still `received` this long after intake is re-enqueued by the sweep, and
+ * again each time it is twice as old as the time before.
+ */
 export const REPORT_STUCK_AFTER_SECONDS = 120;
 
 /** Published outbox rows, expired sessions and followers of closed issues go after this long. */

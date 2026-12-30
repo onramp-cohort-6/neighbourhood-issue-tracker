@@ -34,6 +34,7 @@ export * from './password.js';
 export * from './photo-backup.js';
 export * from './photo-bucket.js';
 export * from './provisioning.js';
+export * from './reports.js';
 export * from './search.js';
 export * from './strip-metadata.js';
 export * from './sync/index-sync.js';

@@ -120,4 +120,9 @@ export class ReportsService {
   countUnassigned(): Promise<number> {
     return this.reports.countUnassigned();
   }
+
+  /** Reports the worker gave up on: still waiting after their last job. */
+  countGivenUp(): Promise<number> {
+    return this.reports.countGivenUp();
+  }
 }

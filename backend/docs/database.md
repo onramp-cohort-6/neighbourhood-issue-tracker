@@ -199,14 +199,18 @@ sure the managers are emailed once.
 
 Running it twice is harmless: `issue_report.report_id` is unique, so a retry finds the
 issue it already created. A report still `received` after two minutes is re-queued by
-the sweep, up to five attempts; after that it waits for a person (`last_error` says why).
+the sweep, and again each time it is twice as old (4, 8, 16 ... minutes), so an outage of a
+day does not end it. `report.attempts` counts these jobs. After 12 of them, the last about
+34 hours after the report was sent, it is given up on: it stays `received` for a person
+(`last_error` says why), the worker logs one error line, and it is counted in
+`reports_given_up` (`GET /v1/metrics`) and in `givenUpReports` (`GET /v1/admin/overview`).
 
 ## Jobs
 
 | Queue               | Job                  | When                     | Does                                            |
 | ------------------- | -------------------- | ------------------------ | ----------------------------------------------- |
 | `report-processing` | `{ reportId }`       | After intake             | The pipeline above                              |
-| `report-processing` | `{ sweep: true }`    | Every 2 minutes          | Re-queues stuck reports                         |
+| `report-processing` | `{ sweep: true }`    | Every 2 minutes          | Re-queues stuck reports whose next job is due   |
 | `index-sync`        | `{ municipalityId }` | After every issue change | Copies the outbox to the index                  |
 | `index-sync`        | `{ sweep: true }`    | Every 30 seconds         | Queues a sync for every active municipality     |
 | `cleanup`           | `{}`                 | Daily                    | Deletes published outbox rows and dead sessions |
