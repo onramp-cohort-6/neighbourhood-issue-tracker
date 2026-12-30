@@ -24,6 +24,11 @@ import { addJob, demoMunicipality, job, main, shared, tenant } from './store.mjs
 import { calls as recorded, kindOf, trace } from './trace.mjs';
 
 const WAIT_MS = 60_000;
+/**
+ * How long to wait for a call the worker has yet to make: as long as the worker itself
+ * waits for the AI service, plus the time to pick the job up and to record the call.
+ */
+const AI_CALL_WAIT_MS = shared.CIVIC_AI_TIMEOUT_MS + 10_000;
 
 export async function until(what, ask, waitMs = WAIT_MS) {
   const giveUpAt = Date.now() + waitMs;
@@ -62,13 +67,24 @@ const pothole = () => ({
 
 /** One expectation: its name, whether it holds, and what was really seen. */
 const check = (name, ok, seen) => ({ name, ok: Boolean(ok), seen: seen ?? null });
-/** The recorder reports a call just after it ends, so give it a moment. */
-const asked = (reportId, endpoint) =>
+/**
+ * The recorded call. The recorder reports a call just after it ends, so a call that is
+ * over is given a moment; one the worker makes after the scenario's last step (the check
+ * of a repair) is waited for as long as it can take: pass AI_CALL_WAIT_MS.
+ */
+const asked = (reportId, endpoint, waitMs = 8000) =>
   until(
     `a recorded call to ${endpoint}`,
     async () => (await trace(reportId)).calls.find((call) => call.kind === endpoint),
-    8000,
+    waitMs,
   ).catch(() => null);
+/**
+ * Residents can only follow or answer about an issue on the public map, and the worker
+ * puts it there: at once most of the time, with its next sweep (30 s) when another change
+ * came within the same second.
+ */
+const isPublic = (issueId) =>
+  until('the issue to be public', async () => (await api('GET', `/issues/${issueId}`)).ok);
 const aiCheck = (endpoint, call) =>
   check(`the AI service answered ${endpoint}`, call?.status === 200, call?.status ?? 'not asked');
 
@@ -208,7 +224,9 @@ export const SCENARIOS = {
         const answer = await moveIssue(issue.id, step, { photos: [sampleOf('sidewalk')] });
         if (!answer.ok) throw new Error(`${step}: ${JSON.stringify(answer.body)}`);
       }
-      const call = await asked(row.id, '/verify-resolution');
+      // Asked by a job that starts when the issue is resolved, and it compares photos:
+      // 15.7 s was seen on this machine with a model.
+      const call = await asked(row.id, '/verify-resolution', AI_CALL_WAIT_MS);
       const events = () =>
         tenant(
           row.municipality_id,
@@ -349,11 +367,7 @@ export const SCENARIOS = {
       const followers = async () =>
         (await main('select count(*)::int as n from issue_follower where email = $1', [address]))[0]
           .n;
-      // Only an issue on the public map can be followed, and the worker puts it there.
-      await until(
-        'the issue to be public',
-        async () => (await api('GET', `/issues/${issue.id}`)).ok,
-      );
+      await isPublic(issue.id);
       // A device of its own: one device may follow only so often in a day.
       const followed = await api('POST', `/issues/${issue.id}/followers`, {
         headers: { 'X-Device-Id': (await mustApi('POST', '/devices')).deviceId },
@@ -407,6 +421,8 @@ export const SCENARIOS = {
           headers: { 'X-Device-Id': device },
           json: { answer: said },
         });
+      // Without this the first answer can come before the issue is public, and is refused.
+      await isPublic(issue.id);
       const enough = shared.STILL_THERE_NO_TO_FLAG;
       const devices = [];
       for (let index = 0; index < enough; index += 1) {
