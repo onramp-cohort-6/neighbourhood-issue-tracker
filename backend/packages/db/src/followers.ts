@@ -112,6 +112,17 @@ export async function markNotified(db: MainDb, id: string, token: string, change
   await db.update(issueFollower).set(done).where(eq(issueFollower.id, id));
 }
 
+/**
+ * Writes the hash of the token an email just carried, when that email is not about a
+ * change (the weekly question): its link works even after the secret was replaced.
+ */
+export async function rememberToken(db: MainDb, id: string, token: string): Promise<void> {
+  await db
+    .update(issueFollower)
+    .set({ tokenHash: hashToken(token) })
+    .where(eq(issueFollower.id, id));
+}
+
 export async function removeFollowersOf(db: MainDb, issueId: string): Promise<number> {
   const result = await db.delete(issueFollower).where(eq(issueFollower.issueId, issueId));
   return result.rowCount ?? 0;
