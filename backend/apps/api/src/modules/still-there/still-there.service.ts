@@ -13,6 +13,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { ENV, type Env } from '../../config/env.js';
 import { JobQueue } from '../../infra/queue/job-queue.js';
 import { FixedWindowCounter } from '../../infra/redis/fixed-window-counter.js';
+import { IssueActionLimitService } from '../devices/issue-action-limit.service.js';
 import { SupportRepository } from '../support/support.repository.js';
 
 /**
@@ -28,6 +29,7 @@ export class StillThereService {
     @Inject(FixedWindowCounter) private readonly counter: FixedWindowCounter,
     @Inject(JobQueue) private readonly jobs: JobQueue,
     @Inject(ENV) private readonly env: Pick<Env, 'STILL_THERE_AFTER_DAYS'>,
+    @Inject(IssueActionLimitService) private readonly limits: IssueActionLimitService,
   ) {}
 
   async answer(
@@ -52,14 +54,22 @@ export class StillThereService {
     const counted =
       (await this.counter.consume(key, 1, STILL_THERE_ANSWER_EVERY_DAYS * 86_400)) !== null;
     if (counted) {
+      // Not counted after all: the device may answer again.
+      const undo = async (error: unknown): Promise<never> => {
+        await this.counter.release(key);
+        throw error;
+      };
+      const today = await this.limits.consume('still_there', { deviceId, issueId }).catch(undo);
       const result = await db
         .transaction((tx) => answerStillThere(tx, { issueId, answer }))
-        // Not counted after all: the device may answer again.
         .catch(async (error: unknown) => {
-          await this.counter.release(key);
-          throw error;
+          await today.giveBack();
+          return undo(error);
         });
-      if (result === 'closed' || result === 'missing') throw closed();
+      if (result === 'closed' || result === 'missing') {
+        await today.giveBack();
+        throw closed();
+      }
       // The index carries `needsReview`.
       if (result === 'flagged') await this.jobs.requestIndexSync(municipalityId);
     }
