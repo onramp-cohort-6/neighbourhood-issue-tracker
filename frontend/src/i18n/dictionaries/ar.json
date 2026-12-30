@@ -29,7 +29,6 @@
     "eyebrow": "أفضل، معًا",
     "title": "عمل محلي.\nتقدّم مشترك.",
     "text": "مكان واحد للجيران والفرق البلدية وكل من يساعد كل بلدية على المضي قدمًا.",
-    "promise": "من شارع واحد إلى كل البلديات.",
     "heading": "تسجيل الدخول",
     "staffIntro": "للفرق البلدية ومديري المنصة. تُحدَّد بلديتك ودورك من حسابك.",
     "email": "البريد الإلكتروني للعمل",
@@ -91,20 +90,11 @@
     "settings": "الإعدادات"
   },
   "sidebar": {
-    "oversightScope": "نطاق الإشراف",
-    "assignedMunicipality": "البلدية المكلّف بها",
     "allMunicipalities": "كل البلديات",
     "municipalityCount": "{count} بلديات في أنحاء لبنان",
     "teamWorkspace": "مساحة عمل الفريق البلدي",
-    "yourMunicipality": "بلديتك",
     "yourMunicipalityLabel": "بلديتك",
-    "sectionOversight": "الإشراف البلدي",
-    "sectionOperations": "العمليات البلدية",
-    "sectionNeighborhood": "حيّك",
     "mainNavigation": "التنقل الرئيسي",
-    "togetherTitle": "خطوات صغيرة.\nأحياء أفضل.",
-    "togetherText": "بلاغك قادر على إحداث فرق حقيقي للجميع.",
-    "howItWorks": "كيف يعمل بلدي",
     "help": "مساعدة",
     "logout": "تسجيل الخروج",
     "sessionAnonymous": "مقيم مجهول الهوية",
@@ -114,12 +104,8 @@
     "signedInAs": "تسجيل الدخول باسم"
   },
   "topbar": {
-    "oversight": "الإشراف البلدي",
-    "staffRoot": "{city}",
-    "residentRoot": "حيّي",
     "inspection": "مراجعة {city}",
     "openNavigation": "فتح قائمة التنقل",
-    "lebanon": "لبنان",
     "youAreHere": "أنت هنا"
   },
   "shell": {
@@ -152,11 +138,6 @@
     }
   },
   "overview": {
-    "bannerEyebrow": "صورة اليوم. غدٌ أفضل.",
-    "bannerTitle": "أنت أدرى بحيّك.\nساعدنا في الاعتناء به.",
-    "bannerText": "من عمود إنارة معطّل إلى شارع أنظف،\nكل بلاغ خطوة في الاتجاه الصحيح.",
-    "seeHow": "اكتشف كيف يعمل",
-    "bannerTag": "بلا حساب. مجتمع فقط.",
     "statsLabel": "إحصاءات الحي",
     "stats": {
       "reported": {
@@ -177,19 +158,8 @@
       }
     },
     "mapTitle": "أحدث البلاغات على الخريطة",
-    "mapSubtitle": "مشكلات محلية. صورة مشتركة.",
     "exploreMap": "استكشاف الخريطة",
-    "activityTitle": "إنجازات صغيرة. تقدّم حقيقي.",
-    "activitySubtitle": "ما يجري في {city}",
-    "activity": {
-      "resolved": "مشكلة أخرى تمت معالجتها.",
-      "inProgress": "الإصلاح في الطريق.",
-      "reported": "جار رفع صوته."
-    },
     "activityEmpty": "لا توجد تحديثات هنا بعد. ابدأ ببلاغ.",
-    "communityFooter": "{city} أفضل،\n{strong}",
-    "communityStrong": "نبنيها معًا.",
-    "reportedOn": "بُلّغ عنها في {date}",
     "welcome": "أهلًا بك في بلدي",
     "welcomeText": "بلّغ عن المشاكل، ادعم جيرانك وتابع ما تنجزه بلديتك.",
     "winsTitle": "إنجازات صغيرة في بلديتنا",
@@ -198,12 +168,6 @@
     "latestTitle": "أحدث البلاغات في منطقتك"
   },
   "browser": {
-    "overview": "على رادار جيرانك",
-    "explore": "استكشف حيّك",
-    "map": "استكشف حيّك",
-    "mine": "بلاغاتك",
-    "supported": "البلاغات التي تدعمها",
-    "overviewSubtitle": "اطّلع على ما يهمّ الناس من حولك.",
     "viewAll": "عرض كل البلاغات",
     "cardView": "عرض البطاقات",
     "listView": "عرض القائمة",
@@ -219,7 +183,6 @@
     "allCategories": "كل الفئات",
     "byStatus": "تصفية حسب الحالة",
     "allStatuses": "كل الحالات",
-    "sortBy": "الترتيب حسب:",
     "sortLabel": "ترتيب البلاغات",
     "sort": {
       "newest": "الأحدث أولًا",
@@ -242,7 +205,7 @@
     "supportAction": "دعم: {title}",
     "supported": "تم الدعم",
     "support": "دعم",
-    "supporters": "{count} داعم"
+    "supporters": "الداعمون: {count}"
   },
   "table": {
     "issue": "البلاغ",
@@ -400,7 +363,6 @@
     "eyebrow": "المدير العام / كل البلديات",
     "title": "لوحة التحكم",
     "text": "كل بلديات المنصة في نظرة واحدة.",
-    "scope": "{count} بلديات",
     "metrics": {
       "total": {
         "label": "مجموع البلاغات",
@@ -478,9 +440,6 @@
     "privacyText": "تبقى هويتك مجهولة. البلدية وحدها ترى صورك ووصفك. يحتفظ هذا المتصفح بمعرّف عشوائي لتجد بلاغاتك مجددًا، ويؤدي مسح بيانات المتصفح إلى حذفه."
   },
   "footer": {
-    "tagline": "أفضل، معًا.",
-    "made": "صُنع لأحيائنا",
-    "lebanon": "لبنان",
     "privacy": "الخصوصية وآلية العمل"
   },
   "setup": {

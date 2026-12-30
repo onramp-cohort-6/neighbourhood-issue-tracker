@@ -9,5 +9,14 @@ export function Photo(props: React.ImgHTMLAttributes<HTMLImageElement> & { alt: 
   const t = useT();
   const [failed, setFailed] = useState<string | null>(null);
   if (props.src && failed === props.src) return <span className="photo-unavailable" role="img" aria-label={props.alt}>{t("detail.photoUnavailable")}</span>;
-  return <img {...props} alt={props.alt} onError={() => setFailed(typeof props.src === "string" ? props.src : null)}/>;
+  return (
+    <img
+      {...props}
+      alt={props.alt}
+      onError={event => {
+        setFailed(typeof props.src === "string" ? props.src : null);
+        props.onError?.(event);
+      }}
+    />
+  );
 }

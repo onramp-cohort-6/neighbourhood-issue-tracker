@@ -32,10 +32,10 @@ npm run typecheck  # needs one build or `npm run dev` first, for the route types
 | Role | Page | Can do |
 | --- | --- | --- |
 | Resident | `/resident` | Browse issues and the map, support an issue, send a report, follow their own reports; follow any open issue by email, say whether an old one is still there, stop the emails at `/unsubscribe` |
-| Municipality manager | `/municipal` | Board, status, category and priority, team, merging duplicates, transfer; staff and teams; the activity log; the weekly summary |
+| Municipality manager | `/municipal` | Board, status, category and priority, team, merging duplicates, transfer; staff and teams; the activity log; statistics and the weekly summary; the logo and colour of the municipality |
 | Field officer | `/municipal` | The issues of their team: status, category and priority, resolving with photos |
 | Viewer | `/municipal` | Read only |
-| Master administrator | `/master-admin` | Compare the municipalities, open the public issues of one of them; add a municipality, draw its area, name its manager |
+| Master administrator | `/master-admin` | Compare the municipalities, open the public issues of one of them; add a municipality, draw its area, name its manager; the logo and colour of the platform |
 | Invited staff | `/setup-password?token=` | Choose a password from an invitation or reset link |
 
 The API enforces these rules. Hiding a button here is only for convenience.
@@ -50,6 +50,17 @@ The API enforces these rules. Hiding a button here is only for convenience.
 - **Changes by staff** send the version that was last read. If someone else changed the issue first, the latest version is loaded and the person is asked to check it.
 - **Board columns:** `acknowledged` is shown under "In progress". Closed issues (rejected, duplicate, can't be fixed) are listed below the board.
 - **Map tiles** come from the public OpenStreetMap server, which suits development and light use only. Change the tile URL in `src/lib/geo.ts` before launch.
+
+## Design
+
+- **Colours live in one file:** `src/styles/tokens.css`. Every colour is a CSS variable with a light and a dark value. Do not write a colour anywhere else; use a variable, or mix one with `color-mix`.
+- **Light and dark:** any visitor switches with the button in the top bar. The choice is kept in `localStorage` (`baladi-theme`) and set on `<html data-theme>` by a small script before the page paints, so there is no flash. Without a choice the device's setting is used.
+- **Logo and colour per municipality:** a manager sets them under Settings, the master administrator sets the platform's. Residents see the municipality they chose, staff see their own, and the sign-in page and the administrator see the platform's.
+- **Any colour is allowed.** `src/lib/theme.ts` works out the text colour to put on it and a readable version of it for text on light and on dark pages. `useBranding()` puts the result on `<html>` as `--brand`, `--on-brand`, `--brand-ink-light` and `--brand-ink-dark`; all shades are mixed from those in CSS.
+- **Stylesheets** are in `src/styles/`: `tokens`, `base` (text and form controls), `ui` (buttons, pills, cards, tables, pop-ups), `shell` (sidebar, top bar, bottom bar), then one per area: `resident`, `staff`, `auth`.
+- **Screen sizes:** above 1100px the full sidebar; from 761px to 1100px a rail of icons; up to 760px a drawer, a bottom bar, two-by-two number cards and full-screen pop-ups.
+- **Charts** (`src/components/ui/charts.tsx`) are plain SVG, drawn with the same variables.
+- **Illustrations** (`src/components/map/illustrations.tsx`) take their colours from the theme too.
 
 ## Languages
 
