@@ -26,7 +26,7 @@ type Props = {
 };
 
 // The photo comes first: the category and the title are read from it.
-const stepKeys = ["photo", "location", "details", "review"] as const;
+const stepKeys = ["details", "location", "confirm"] as const;
 type StepKey = (typeof stepKeys)[number];
 const MIN_GUESS_LENGTH = 12;
 
@@ -34,7 +34,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const { t, tr, pick, locale } = useI18n();
   const queryClient = useQueryClient();
   const picker = usePhotos();
-  const [step, setStep] = useState<StepKey>("photo");
+  const [step, setStep] = useState<StepKey>("details");
   const [pin, setPin] = useState<Pin>();
   const [description, setDescription] = useState("");
   const [followEmail, setFollowEmail] = useState("");
@@ -91,7 +91,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const index = stepKeys.indexOf(step);
   function goTo(next: StepKey) { setProblem(""); send.reset(); setStep(next); }
   function next() {
-    if (step === "photo" && picker.photos.length === 0) return setProblem(t("report.errorPhoto"));
+    if (step === "details" && picker.photos.length === 0) return setProblem(t("report.errorPhoto"));
     if (step === "details" && followEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(followEmail.trim())) return setProblem(t("report.errorEmail"));
     if (step === "location" && !confirmed) return setProblem(t(pin ? "report.errorConfirmPin" : "report.errorLocation"));
     goTo(stepKeys[index + 1]);
@@ -106,48 +106,45 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const mustCheckSimilar = nearby.isLoading || (similar.length > 0 && !duplicateChecked);
   return (
     <Dialog title={t("report.title")} onClose={onClose} wide>
-      <div className="report-steps">
+      <ol className="stepper">
         {stepKeys.map((key, position) => (
-          <div key={key} className={index >= position ? "active" : ""} aria-current={key === step ? "step" : undefined}>
+          <li key={key} className={index > position ? "done" : index === position ? "active" : ""} aria-current={key === step ? "step" : undefined}>
             <span>{index > position ? <Icon name="check" size={14}/> : position + 1}</span>{t(`report.steps.${key}`)}
-          </div>
+          </li>
         ))}
-      </div>
+      </ol>
       <div className="dialog-body">
         {limitReached && <div className="notice warning" role="alert">{t("report.limitReached", { count: quota.data!.limit })}</div>}
-        {step === "photo" && (
-          <>
-            <p className="muted">{t("report.photo.intro")}</p>
-            <PhotoPicker picker={picker} label={t("report.photo.inputLabel")}/>
-            <div className="info-note"><Icon name="shield"/><div><strong>{t("report.photo.privacyTitle")}</strong><p>{t("report.photo.privacyText")}</p></div></div>
-          </>
-        )}
-        {step === "location" && <LocationStep pin={pin} center={center} coverage={coverage} onChange={movePin}/>}
         {step === "details" && (
           <div className="form-stack">
+            <div>
+              <h3>{t("report.photo.title")}</h3>
+              <p className="muted small">{t("report.photo.intro")}</p>
+            </div>
+            <PhotoPicker picker={picker} label={t("report.photo.inputLabel")}/>
             <label>{t("report.details.more")} <span className="optional">{t("common.optional")}</span>
-              <textarea rows={5} maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} placeholder={t("report.details.morePlaceholder")}/>
+              <textarea rows={4} maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} placeholder={t("report.details.morePlaceholder")}/>
             </label>
-            <p className="small muted">{t("report.details.hint")}</p>
             {guessed && <p className="category-guess" role="status"><Icon name="spark" size={16}/><span>{tr("report.details.guess", { category: <strong>{t(`category.${guessed}`)}</strong> })}</span></p>}
             <label>{t("report.details.follow")} <span className="optional">{t("common.optional")}</span>
               <input type="email" inputMode="email" autoComplete="email" maxLength={254} value={followEmail} onChange={event => setFollowEmail(event.target.value)} placeholder={t("follow.placeholder")}/>
             </label>
-            <p className="small muted">{t("report.details.followHint")}</p>
+            <div className="info-note"><Icon name="shield"/><div><strong>{t("report.photo.privacyTitle")}</strong><p>{t("report.photo.privacyText")}</p></div></div>
           </div>
         )}
-        {step === "review" && confirmed && (
+        {step === "location" && <LocationStep pin={pin} center={center} coverage={coverage} onChange={movePin}/>}
+        {step === "confirm" && confirmed && (
           <ReviewStep photos={picker.photos} description={description.trim()} pin={confirmed} coverage={coverage} similar={similar}
             duplicateChecked={duplicateChecked} onDuplicateChecked={setDuplicateChecked} onSupport={onSupport}/>
         )}
         {error && <p className="form-error" role="alert">{error}</p>}
       </div>
       <div className="dialog-footer">
-        <button className="button secondary" disabled={send.isPending} onClick={() => (index > 0 ? goTo(stepKeys[index - 1]) : onClose())}>{t(index > 0 ? "common.back" : "common.cancel")}</button>
+        <button type="button" className="button secondary" disabled={send.isPending} onClick={() => (index > 0 ? goTo(stepKeys[index - 1]) : onClose())}>{t(index > 0 ? "common.back" : "common.cancel")}</button>
         <span className="muted small">{t("report.anonymous")}</span>
-        {step === "review"
+        {step === "confirm"
           ? <button className="button primary" disabled={send.isPending || limitReached || mustCheckSimilar} onClick={() => send.mutate()}>{t(send.isPending ? "report.sending" : "report.submit")}</button>
-          : <button className="button primary" disabled={picker.preparing || limitReached} onClick={next}>{t("common.continue")}</button>}
+          : <button type="button" className="button primary" disabled={picker.preparing || limitReached} onClick={next}>{t("common.continue")} <Icon name="arrow" size={17}/></button>}
       </div>
     </Dialog>
   );

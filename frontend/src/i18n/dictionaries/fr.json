@@ -21,8 +21,9 @@
     "done": "Terminé"
   },
   "brand": {
-    "name": "baladi",
-    "tagline": "NOTRE QUARTIER. EN MIEUX."
+    "name": "Baladi",
+    "tagline": "Notre ville, ensemble",
+    "logoAlt": "Logo"
   },
   "login": {
     "eyebrow": "MIEUX, ENSEMBLE",
@@ -80,13 +81,14 @@
     "map": "Carte du quartier",
     "mine": "Mes signalements",
     "supported": "Problèmes soutenus",
-    "municipal": "Espace municipal",
-    "master": "Tableau de bord général",
+    "municipal": "Tableau des signalements",
+    "master": "Tableau de bord",
     "team": "Personnel et équipes",
     "activity": "Journal d’activité",
     "municipalities": "Municipalités",
     "account": "Mon compte",
-    "digest": "Résumé hebdomadaire"
+    "digest": "Rapports et statistiques",
+    "settings": "Paramètres"
   },
   "sidebar": {
     "oversightScope": "PÉRIMÈTRE DE SUPERVISION",
@@ -103,9 +105,13 @@
     "togetherTitle": "De petits gestes.\nDes quartiers meilleurs.",
     "togetherText": "Votre signalement peut vraiment changer les choses pour tout le monde.",
     "howItWorks": "Comment fonctionne Baladi",
-    "help": "Aide et informations",
+    "help": "Aide",
     "logout": "Se déconnecter",
-    "sessionAnonymous": "Habitant anonyme"
+    "sessionAnonymous": "Habitant anonyme",
+    "howTitle": "Comment fonctionne Baladi ?",
+    "howText": "Apprenez à signaler un problème et à suivre son traitement.",
+    "learnMore": "En savoir plus",
+    "signedInAs": "Connecté en tant que"
   },
   "topbar": {
     "oversight": "Supervision municipale",
@@ -113,7 +119,8 @@
     "residentRoot": "Mon quartier",
     "inspection": "Inspection : {city}",
     "openNavigation": "Ouvrir la navigation",
-    "lebanon": "Liban"
+    "lebanon": "Liban",
+    "youAreHere": "Vous êtes ici"
   },
   "shell": {
     "closeNavigation": "Fermer la navigation",
@@ -128,20 +135,20 @@
       "text": "Repérez un problème. Partagez-le. Aidez à rendre votre quartier plus agréable."
     },
     "explore": {
-      "title": "Un peu d’attention. Une grande différence.",
-      "text": "Découvrez ce qui demande de l’attention et ce qui s’améliore autour de vous."
+      "title": "Explorer les signalements",
+      "text": "Voyez ce qui se passe dans votre quartier et soutenez ce qui compte pour vous."
     },
     "map": {
-      "title": "Votre quartier, vu d’ensemble.",
-      "text": "Découvrez ce qui demande de l’attention et ce qui s’améliore autour de vous."
+      "title": "Carte du quartier",
+      "text": "Chaque repère est un problème signalé par un voisin."
     },
     "mine": {
-      "title": "Votre voix fait la différence.",
-      "text": "Suivez les problèmes que vous avez signalés, de la première photo à la réparation durable."
+      "title": "Mes signalements",
+      "text": "Suivez vos signalements, de la première photo à la réparation."
     },
     "supported": {
-      "title": "Les changements que vous soutenez.",
-      "text": "Découvrez ce qui demande de l’attention et ce qui s’améliore autour de vous."
+      "title": "Signalements soutenus",
+      "text": "Les signalements que vous soutenez."
     }
   },
   "overview": {
@@ -153,7 +160,7 @@
     "statsLabel": "Statistiques du quartier",
     "stats": {
       "reported": {
-        "label": "Problèmes signalés",
+        "label": "Total des signalements",
         "caption": "Chaque signalement lance un changement"
       },
       "inProgress": {
@@ -161,15 +168,15 @@
         "caption": "Ils reçoivent l’attention qu’ils méritent"
       },
       "resolved": {
-        "label": "Problèmes résolus",
+        "label": "Résolus",
         "caption": "Nos rues s’améliorent peu à peu"
       },
       "support": {
-        "label": "Soutien des habitants",
+        "label": "Total des soutiens",
         "caption": "Des voisins solidaires"
       }
     },
-    "mapTitle": "Autour de votre quartier",
+    "mapTitle": "Signalements récents sur la carte",
     "mapSubtitle": "Des problèmes locaux. Une vision partagée.",
     "exploreMap": "Explorer la carte",
     "activityTitle": "De petites victoires. De vrais progrès.",
@@ -182,7 +189,13 @@
     "activityEmpty": "Pas encore de nouvelles ici. Commencez par un signalement.",
     "communityFooter": "{city}, en mieux,\n{strong}",
     "communityStrong": "grâce à nous tous.",
-    "reportedOn": "Signalé le {date}"
+    "reportedOn": "Signalé le {date}",
+    "welcome": "Bienvenue sur Baladi",
+    "welcomeText": "Signalez les problèmes, soutenez vos voisins et suivez l’avancement dans votre municipalité.",
+    "winsTitle": "Petites victoires dans notre municipalité",
+    "winText": "{category} · résolu",
+    "winsEmpty": "La première réparation apparaîtra ici.",
+    "latestTitle": "Derniers signalements près de chez vous"
   },
   "browser": {
     "overview": "Ce que vos voisins ont remarqué",
@@ -195,11 +208,12 @@
     "cardView": "Vue en cartes",
     "listView": "Vue en liste",
     "mapDisclaimer": "Les repères indiquent l’endroit marqué par les personnes ayant fait le signalement. Déplacez la carte pour charger une autre zone.",
-    "mapTruncated": "Il y a ici plus de problèmes que la carte ne peut en afficher. Zoomez pour les voir tous."
+    "mapTruncated": "Il y a ici plus de problèmes que la carte ne peut en afficher. Zoomez pour les voir tous.",
+    "count": "{count} signalements affichés"
   },
   "filters": {
     "searchLabel": "Rechercher des problèmes",
-    "searchPlaceholder": "Rechercher dans votre quartier…",
+    "searchPlaceholder": "Rechercher un signalement…",
     "clearSearch": "Effacer la recherche",
     "byCategory": "Filtrer par catégorie",
     "allCategories": "Toutes les catégories",
@@ -227,7 +241,8 @@
     "removeSupport": "Retirer le soutien : {title}",
     "supportAction": "Soutenir : {title}",
     "supported": "Soutenu",
-    "support": "Soutenir"
+    "support": "Soutenir",
+    "supporters": "{count} soutiens"
   },
   "table": {
     "issue": "Problème",
@@ -245,12 +260,11 @@
     "sample": "Illustration"
   },
   "report": {
-    "title": "Un meilleur quartier commence par vous",
+    "title": "Signaler un problème",
     "steps": {
-      "photo": "Photos",
-      "details": "Précisions",
-      "review": "Vérifier et envoyer",
-      "location": "Lieu"
+      "details": "Détails",
+      "location": "Lieu",
+      "confirm": "Confirmation"
     },
     "anonymous": "Anonyme par défaut",
     "submit": "Envoyer le signalement",
@@ -283,7 +297,8 @@
       "intro": "Ajoutez 1 à 3 photos nettes. La catégorie et le titre en sont déduits.",
       "inputLabel": "Ajouter des photos du problème",
       "privacyTitle": "Votre voix compte. Votre identité reste privée.",
-      "privacyText": "Seule la municipalité voit vos photos. Évitez tout de même les visages, les plaques d’immatriculation et les informations personnelles."
+      "privacyText": "Seule la municipalité voit vos photos. Évitez tout de même les visages, les plaques d’immatriculation et les informations personnelles.",
+      "title": "Quel est le problème ?"
     },
     "details": {
       "more": "Que doit savoir la municipalité ?",
@@ -338,8 +353,8 @@
     "workspaceLabel": "Espace de travail : {role}",
     "manager": {
       "eyebrow": "{city} / CENTRE DES OPÉRATIONS",
-      "title": "Chaque problème. Un pas en avant.",
-      "text": "Triez les signalements, coordonnez les services et suivez chaque réparation.",
+      "title": "Gestion des signalements",
+      "text": "Gérez et suivez les signalements de votre municipalité.",
       "boardTitle": "Tableau des problèmes",
       "boardText": "Faites glisser les cartes d’une colonne à l’autre ou utilisez « Déplacer vers » sur n’importe quel appareil. Pour résoudre un problème, il faut une photo de la réparation."
     },
@@ -378,12 +393,13 @@
     "needsReview": "À vérifier",
     "closedTitle": "Clos sans réparation",
     "closedShow": "Afficher",
-    "closedHide": "Masquer"
+    "closedHide": "Masquer",
+    "statsTitle": "Tendance et catégories"
   },
   "master": {
     "eyebrow": "ADMINISTRATEUR GÉNÉRAL / TOUTES LES MUNICIPALITÉS",
-    "title": "Une vue plus large. De meilleurs résultats locaux.",
-    "text": "Comparez la charge de travail des municipalités et voyez où une attention est nécessaire.",
+    "title": "Tableau de bord",
+    "text": "Toutes les municipalités de la plateforme, en un coup d’œil.",
     "scope": "{count} municipalités",
     "metrics": {
       "total": {
@@ -391,7 +407,7 @@
         "caption": "Dans toutes les municipalités"
       },
       "open": {
-        "label": "Charge en cours",
+        "label": "Signalements ouverts",
         "caption": "Signalés et en cours"
       },
       "resolved": {
@@ -401,9 +417,12 @@
       "rate": {
         "label": "Taux de résolution",
         "caption": "Résolus / total des signalements"
+      },
+      "municipalities": {
+        "label": "Municipalités"
       }
     },
-    "performanceTitle": "Performance des municipalités",
+    "performanceTitle": "Signalements par municipalité",
     "performanceText": "Aperçu, depuis le début, des signalements actuellement attribués à chaque municipalité. Sans signalement, il n’y a pas de taux, et non une performance de 0 %.",
     "find": "Trouver une municipalité",
     "findPlaceholder": "Rechercher des municipalités",
@@ -429,10 +448,13 @@
     "inspectLabel": "Inspecter {city}",
     "inspect": "Inspecter",
     "noMatch": "Aucune municipalité ne correspond à votre recherche.",
-    "attentionTitle": "À traiter en priorité",
+    "attentionTitle": "À surveiller",
     "attentionText": "Signalements ouverts à haute priorité. Choisissez un signalement pour lire son historique et ses justificatifs.",
     "noUrgent": "Aucun signalement ouvert à haute priorité dans ce périmètre.",
-    "unassigned": "Signalements en attente car aucune municipalité ne couvre leur lieu : {count}"
+    "unassigned": "Signalements en attente car aucune municipalité ne couvre leur lieu : {count}",
+    "trendTitle": "Tendance des signalements",
+    "trendText": "30 derniers jours",
+    "categoryTitle": "Signalements par catégorie"
   },
   "help": {
     "title": "Un meilleur quartier, ensemble",
@@ -816,5 +838,57 @@
       "urgent": "Urgents et ouverts",
       "median": "Délai habituel de résolution"
     }
+  },
+  "bottomNav": {
+    "overview": "Accueil",
+    "explore": "Explorer",
+    "map": "Carte",
+    "mine": "Les miens",
+    "report": "Signaler",
+    "municipal": "Tableau",
+    "team": "Équipe",
+    "activity": "Activité",
+    "digest": "Rapports",
+    "settings": "Réglages",
+    "master": "Tableau",
+    "municipalities": "Communes",
+    "account": "Compte",
+    "supported": "Soutenus"
+  },
+  "theme": {
+    "useLight": "Passer au mode clair",
+    "useDark": "Passer au mode sombre"
+  },
+  "settings": {
+    "title": "Logo et couleurs",
+    "municipalityText": "L’apparence de {city} pour ses habitants et son équipe.",
+    "platformText": "L’apparence de la plateforme sur la page de connexion et pour ses administrateurs.",
+    "logo": "Logo",
+    "logoHint": "Un PNG carré à fond transparent convient le mieux. Il est réduit avant l’envoi.",
+    "uploadLogo": "Téléverser un logo",
+    "replaceLogo": "Remplacer le logo",
+    "removeLogo": "Retirer",
+    "color": "Couleur du thème",
+    "colorHint": "Choisissez n’importe quelle couleur, par exemple la couleur principale de votre logo. Les boutons et les liens l’utilisent, et le texte reste lisible en mode clair comme en mode sombre.",
+    "readyColors": "Couleurs prêtes",
+    "pickColor": "Choisir une couleur",
+    "hex": "Code couleur",
+    "hexError": "Écrivez la couleur avec # et six caractères, par exemple #1b5e3c.",
+    "saveColor": "Enregistrer la couleur",
+    "resetColor": "Revenir au vert par défaut",
+    "preview": "Aperçu",
+    "previewHint": "Voici l’apparence des boutons et des éléments mis en avant.",
+    "colorSaved": "Couleur enregistrée",
+    "logoSaved": "Logo enregistré",
+    "logoRemoved": "Logo retiré"
+  },
+  "chart": {
+    "reported": "Signalés",
+    "resolved": "Résolus",
+    "trendLabel": "Signalements reçus et résolus par jour, {days} derniers jours",
+    "categoryLabel": "Signalements par catégorie",
+    "others": "Autres",
+    "total": "Total",
+    "empty": "Rien à afficher pour le moment."
   }
 }
