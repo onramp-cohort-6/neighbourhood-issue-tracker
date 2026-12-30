@@ -1,6 +1,6 @@
 # Backend plan
 
-Owner: Mariam. Sources: the December 2 backend review decks, the November 25 kickoff and the
+Owner: Maroun, since 30 December 2026 (Mariam until then). Sources: the December 2 backend review decks, the November 25 kickoff and the
 December 8 session notes.
 
 ## Where the plan changed on December 8
@@ -19,7 +19,7 @@ December 8 decisions win, and the code follows them:
 | Scope      | About 90 features in 4 phases            | The core flow first                                                  |
 
 Kept from the decks because nothing replaced them: database per municipality with a main DB,
-the eight queues, the one error format, the issue status machine, the `CivicAI` contract.
+the queues (nine now), the one error format, the issue status machine, the `CivicAI` contract.
 
 ## Done — `backend/architecture-foundation`
 
@@ -144,20 +144,16 @@ Merged as small pull requests, each one feature:
 
 ## Done — phase 3: the AI service connected
 
-| Branch                          | Delivers                                                                      | State                         |
-| ------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
-| `backend/viewer-role`           | A read-only staff role, `viewer`                                              | Merged                        |
-| `backend/issue-priority`        | Priority score 0 to 100 per issue, `sort=priority`, the reasons on the detail | Merged                        |
-| `backend/transfer-issue`        | A manager hands an issue to another municipality                              | Merged                        |
-| `backend/ai-contract-additions` | The contract gains the four optional endpoints and the extra analysis fields  | Open: needs Maroun's review   |
-| `backend/analysis-extras`       | Hazards, the detected language and prompt-injection flags reach the issue     | Open: stacked on the contract |
-| `backend/suggest-category`      | `POST /v1/reports/category-suggestion` while the resident types               | Open: stacked on the contract |
-| `backend/duplicate-by-meaning`  | The AI decides whether a report is an issue already open nearby               | Open: stacked on the contract |
-| `backend/verify-resolution`     | The AI's opinion on the photos of a fix, for the manager                      | Open: stacked on the contract |
-
-The open ones merge in this order once the contract pull request is approved: contract,
-analysis extras, duplicates, resolution check; the category suggestion any time after the
-contract. Each is retargeted to `main` before it merges.
+| Branch                          | Delivers                                                                      | State  |
+| ------------------------------- | ----------------------------------------------------------------------------- | ------ |
+| `backend/viewer-role`           | A read-only staff role, `viewer`                                              | Merged |
+| `backend/issue-priority`        | Priority score 0 to 100 per issue, `sort=priority`, the reasons on the detail | Merged |
+| `backend/transfer-issue`        | A manager hands an issue to another municipality                              | Merged |
+| `backend/ai-contract-additions` | The contract gains the four optional endpoints and the extra analysis fields  | Merged |
+| `backend/analysis-extras`       | Hazards, the detected language and prompt-injection flags reach the issue     | Merged |
+| `backend/suggest-category`      | `POST /v1/reports/category-suggestion` while the resident types               | Merged |
+| `backend/duplicate-by-meaning`  | The AI decides whether a report is an issue already open nearby               | Merged |
+| `backend/verify-resolution`     | The AI's opinion on the photos of a fix, for the manager                      | Merged |
 
 Every AI feature is optional by design: with no AI service, or with a feature switched off
 there, the backend answers from its fixed rules and nothing fails.
@@ -248,7 +244,7 @@ fit the first screens; the open differences are in [frontend-guide.md](frontend-
 | 4   | Is the limit on new device IDs (60 an hour per address) enough, or is a bot check needed too?                                                                                                                                                                                                                                                    | Nothing yet  | All                |
 | 5   | Closed: public once something vouches for it. An issue whose analysis failed, whose report gave the AI orders, or in which the AI saw no civic issue is held back until a staff member acts on it or a later analysis clears it. One the AI was only unsure about is public and flagged. See "What residents see" in [database.md](database.md). | Nothing      | Maroun             |
 | 6   | Closed: the embedding size is 1024, from the AI service's default (`EMBEDDING_DIMENSIONS`). A vector of another size is not stored.                                                                                                                                                                                                              | Nothing      | Maroun             |
-| 7   | LLM provider and budget per report                                                                                                                                                                                                                                                                                                               | Next step 2  | Maroun             |
+| 7   | Closed: the AI service asks OpenRouter directly, with a model and an embedding model named in its own settings. It limits its own spending by the day (`AI_DAILY_BUDGET_USD`), not by the report, and answers 429 once that is spent; the worker then tries again later.                                                                         | Nothing      | Maroun             |
 | 8   | Hosting provider and region                                                                                                                                                                                                                                                                                                                      | Deployment   | All                |
 
 ## Notes for whoever works in this code

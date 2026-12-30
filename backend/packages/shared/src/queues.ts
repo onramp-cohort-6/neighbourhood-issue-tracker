@@ -9,17 +9,17 @@ export const QUEUES = {
   media: 'media',
   /** Copy issue changes into the main DB issue index. Trigger: each issue change. */
   indexSync: 'index-sync',
-  /** Email and push. Trigger: status changes, new issues. */
+  /** Emails to followers. Trigger: status changes, a follow to confirm, Mondays 09:00 Beirut ("still there?"). */
   notifications: 'notifications',
   /** Refresh priority scores as issues wait (later: find overdue issues and escalate). Trigger: hourly. */
   sla: 'sla',
   /** Weekly summaries per municipality. Trigger: Mondays 08:00 Beirut. */
   digest: 'digest',
-  /** The AI's opinion on the photos of a fix (later: "is this still there?" prompts). Trigger: each resolved issue. */
+  /** The AI's opinion on the photos of a fix. Trigger: each resolved issue. */
   verification: 'verification',
   /** Fill the languages nobody entered. Trigger: new issue, team change, hourly sweep. */
   translation: 'translation',
-  /** Old outbox rows, dead sessions, orphaned photos (later: old IP hashes). Trigger: daily. */
+  /** Old outbox rows, dead sessions, followers nobody will write to again, orphaned photos (later: old IP hashes). Trigger: daily. */
   cleanup: 'cleanup',
 } as const;
 
