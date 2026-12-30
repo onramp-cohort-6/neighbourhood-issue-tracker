@@ -10,6 +10,7 @@ import { asMultipart, staffApi } from "@/lib/api/client";
 import { errorText, unwrap } from "@/lib/api/errors";
 import { PhotoError, photoTypes, prepareLogo } from "@/lib/photo";
 import { DEFAULT_BRAND, brandVariables, isHexColor } from "@/lib/theme";
+import { LogoColors } from "./logo-colors";
 
 /** Ready colours, for those who do not want to pick one by hand. Any colour is allowed. */
 const presets = ["#1b5e3c", "#0f766e", "#1d4ed8", "#4338ca", "#7c3aed", "#be185d", "#b91c1c", "#c2410c", "#a16207", "#334155"];
@@ -92,6 +93,8 @@ export function BrandingSettings({ platform, municipalityId, cityName, onToast }
             <div className="panel-header"><h2><Icon name="palette" size={18}/> {t("settings.color")}</h2></div>
             <form className="panel-body form-stack" onSubmit={event => { event.preventDefault(); if (valid) saveColor.mutate(color.toLowerCase()); }}>
               <p className="muted">{t("settings.colorHint")}</p>
+              {saved.logoUrl && <LogoColors logoUrl={saved.logoUrl} color={color} onPick={setDraft}/>}
+              <strong>{t("settings.readyColors")}</strong>
               <div className="swatches" role="group" aria-label={t("settings.readyColors")}>
                 {presets.map(preset => (
                   <button key={preset} type="button" className="swatch" style={{ background: preset }} aria-label={preset} aria-pressed={color.toLowerCase() === preset} onClick={() => setDraft(preset)}/>
