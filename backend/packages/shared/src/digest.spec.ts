@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeDigestRequestSchema } from './ai-contract.js';
 import { digestFigures, digestFiguresSchema, digestPeriod, type DigestIssue } from './digest.js';
+import { DEFAULT_JOB_OPTIONS, DIGEST_RETRY_JOB_OPTIONS, JOB_PAYLOADS } from './jobs.js';
+import { QUEUES } from './queues.js';
 
 const period = { from: '2026-12-21', to: '2026-12-27' };
 let serial = 0;
@@ -25,6 +27,37 @@ const resolved = (day: string, hours: number, fields: Partial<DigestIssue> = {})
 };
 
 describe('the weekly digest', () => {
+  it('does not count a rejected report or a merged duplicate as reported', () => {
+    const figures = digestFigures(
+      [
+        issue('2026-12-22'),
+        issue('2026-12-22', { status: 'rejected' }),
+        issue('2026-12-23', { status: 'duplicate', category: 'garbage' }),
+        // The week before: one real issue, one rejected.
+        issue('2026-12-15', { status: 'acknowledged' }),
+        issue('2026-12-16', { status: 'rejected' }),
+      ],
+      period,
+    );
+    expect(figures.totals.reported).toBe(1);
+    expect(figures.previous).toEqual({ reported: 1, resolved: 0 });
+    expect(figures.byCategory).toEqual([{ category: 'pothole', reported: 1, resolved: 0 }]);
+    expect(figures.topCategories).toEqual(['pothole']);
+  });
+
+  it('lets a digest job say which moment it was due at', () => {
+    const payload = JOB_PAYLOADS[QUEUES.digest];
+    const dueAt = '2026-12-28T06:00:00.000Z';
+    expect(payload.parse({ municipalityId: 'mun_demo', dueAt })).toEqual({
+      municipalityId: 'mun_demo',
+      dueAt,
+    });
+    expect(payload.safeParse({ dueAt: 'last Monday' }).success).toBe(false);
+    // More tries and longer waits than a job gets by default: a mail server is down for minutes.
+    expect(DIGEST_RETRY_JOB_OPTIONS.attempts).toBeGreaterThan(DEFAULT_JOB_OPTIONS.attempts);
+    expect(DIGEST_RETRY_JOB_OPTIONS.backoff.delay).toBeGreaterThanOrEqual(60_000);
+  });
+
   it('covers the seven days before the run, counted in Beirut', () => {
     // Monday 08:00 in Beirut (06:00 UTC): Monday to Sunday of the week before.
     expect(digestPeriod(new Date('2026-12-28T06:00:00Z'))).toEqual(period);
@@ -41,6 +74,7 @@ describe('the weekly digest', () => {
         oldest,
         urgent,
         issue('2026-12-21', { severity: 'high', category: 'streetlight' }),
+        // Rejected: it was no issue, so it is not one of the week's new ones.
         issue('2026-12-23', { category: 'streetlight', status: 'rejected' }),
         issue('2026-12-27', { category: 'garbage' }),
         // 23:30 UTC on the 20th is the 21st in Beirut: inside the week.
@@ -54,16 +88,16 @@ describe('the weekly digest', () => {
       period,
     );
 
-    expect(figures.totals).toEqual({ reported: 5, resolved: 2, open: 5, overdue: 2 });
+    expect(figures.totals).toEqual({ reported: 4, resolved: 2, open: 5, overdue: 2 });
     expect(figures.previous).toEqual({ reported: 2, resolved: 1 });
     expect(figures.medianHoursToResolve).toBe(55);
     expect(figures.urgentOpen).toBe(2);
     expect(figures.byCategory).toEqual([
       { category: 'pothole', reported: 2, resolved: 1 },
-      { category: 'streetlight', reported: 2, resolved: 0 },
       { category: 'garbage', reported: 1, resolved: 1 },
+      { category: 'streetlight', reported: 1, resolved: 0 },
     ]);
-    expect(figures.topCategories).toEqual(['pothole', 'streetlight', 'garbage']);
+    expect(figures.topCategories).toEqual(['pothole', 'garbage', 'streetlight']);
     // Overdue: open for 14 days or more, the most urgent first.
     expect(figures.overdueIssues.map((row) => [row.refCode, row.daysOpen])).toEqual([
       [urgent.refCode, 17],

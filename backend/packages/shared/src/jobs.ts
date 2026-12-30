@@ -50,7 +50,15 @@ export const JOB_PAYLOADS = {
   ]),
   [QUEUES.sla]: z.object({}),
   /** The weekly digest of one municipality, or of every active one. */
-  [QUEUES.digest]: z.object({ municipalityId: z.string().min(1).optional() }),
+  /**
+   * The weekly digest of one municipality, or of every active one. `dueAt` is the moment
+   * the digest was due: a job queued again for a week carries it, so that it writes the
+   * same week whenever it runs.
+   */
+  [QUEUES.digest]: z.object({
+    municipalityId: z.string().min(1).optional(),
+    dueAt: z.iso.datetime().optional(),
+  }),
   /** Asks the AI whether the photos of a fix show the problem fixed. */
   [QUEUES.verification]: z.object({
     municipalityId: z.string().min(1),
@@ -92,6 +100,19 @@ export const DEFAULT_JOB_OPTIONS = {
   // Failed jobs stay for review (the dead-letter queue), but not forever: while a
   // municipality's database is down, the 30 s sweep fails a job every time.
   removeOnFail: { age: 14 * 24 * 3600, count: 5_000 },
+} as const;
+
+/**
+ * The job a weekly run queues for a municipality it could not finish (an email not sent,
+ * a database away). It starts after five minutes and waits twice as long before each
+ * further try (5, 10, 20, 40, 80 minutes), so about two and a half hours of trouble are
+ * covered. After that it stays with the failed jobs.
+ */
+export const DIGEST_RETRY_JOB_OPTIONS = {
+  ...DEFAULT_JOB_OPTIONS,
+  attempts: 6,
+  delay: 5 * 60_000,
+  backoff: { type: 'exponential', delay: 5 * 60_000 },
 } as const;
 
 /**

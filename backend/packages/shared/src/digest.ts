@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { summarizeDigestRequestSchema } from './ai-contract.js';
+import { summarizeDigestRequestSchema, type SummarizeDigestResponse } from './ai-contract.js';
 import { ISSUE_CATEGORIES, ISSUE_SEVERITIES, type IssueCategory } from './issue.js';
 import { isOpen, type IssueStatus } from './issue-status.js';
 import { localizedTextSchema } from './locale.js';
@@ -27,10 +27,24 @@ export const digestFiguresSchema = summarizeDigestRequestSchema
   });
 export type DigestFigures = z.infer<typeof digestFiguresSchema>;
 
+export const digestHighlightSchema = z.object({
+  text: localizedTextSchema,
+  refCodes: z
+    .array(z.string())
+    .describe('The overdue issues the sentence is about, from `figures.overdueIssues`.'),
+});
+export type DigestHighlight = z.infer<typeof digestHighlightSchema>;
+
 export const digestSchema = z.object({
   weekStart: z.iso.date().describe('First of the seven days, in Asia/Beirut.'),
   figures: digestFiguresSchema,
+  headline: localizedTextSchema
+    .nullable()
+    .describe('One line for the week, written by the AI. Null when the AI wrote nothing.'),
   summary: localizedTextSchema,
+  highlights: z
+    .array(digestHighlightSchema)
+    .describe('Up to five things worth a look, written by the AI. Empty when it wrote nothing.'),
   createdAt: z.iso.datetime(),
 });
 export type Digest = z.infer<typeof digestSchema>;
@@ -59,6 +73,21 @@ const addDays = (day: string, days: number) =>
   new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / DAY_MS;
 
+/**
+ * The highlights of the AI as the backend keeps them: a highlight may only point at an
+ * issue that was in the figures it was sent, so any other code is dropped.
+ */
+export function digestHighlights(
+  written: SummarizeDigestResponse['highlights'],
+  figures: Pick<DigestFigures, 'overdueIssues'>,
+): DigestHighlight[] {
+  const sent = new Set(figures.overdueIssues.map((issue) => issue.refCode));
+  return written.map(({ text, refCodes }) => ({
+    text,
+    refCodes: refCodes.filter((code) => sent.has(code)),
+  }));
+}
+
 /** The seven full days before `now`: a run on Monday covers Monday to Sunday. */
 export function digestPeriod(now: Date): { from: string; to: string } {
   const to = addDays(dayOf(now), -1);
@@ -78,8 +107,12 @@ export function digestFigures(
     instant !== null && dayOf(instant) >= days.from && dayOf(instant) <= days.to;
   const resolvedIn = (issue: DigestIssue, days = period) =>
     issue.status === 'resolved' && within(issue.resolvedAt, days);
+  // A rejected report was no issue, and a duplicate is counted once: as the issue it was
+  // merged into. The dashboard's resolution rate leaves out the same two.
+  const counted = (issue: DigestIssue) =>
+    issue.status !== 'rejected' && issue.status !== 'duplicate';
   const counts = (of: readonly DigestIssue[], days = period) => ({
-    reported: of.filter((issue) => within(issue.reportedAt, days)).length,
+    reported: of.filter((issue) => counted(issue) && within(issue.reportedAt, days)).length,
     resolved: of.filter((issue) => resolvedIn(issue, days)).length,
   });
   const weekBefore = { from: addDays(period.from, -7), to: addDays(period.from, -1) };

@@ -1,5 +1,10 @@
 import type { MailMessage } from '@nit/mail';
-import { pickLocalized, type DigestFigures, type LocalizedText } from '@nit/shared';
+import {
+  pickLocalized,
+  type DigestFigures,
+  type DigestHighlight,
+  type LocalizedText,
+} from '@nit/shared';
 
 /**
  * The words of the weekly digest: the summary used when the AI wrote none, and the email
@@ -45,15 +50,29 @@ const TITLES = {
   fr: (from: string, to: string) => `La semaine du ${from} au ${to}`,
 };
 
-export function digestEmail(
-  to: string,
-  figures: DigestFigures,
-  summary: LocalizedText,
-): MailMessage {
-  const { from, to: until } = figures.period;
-  const blocks = (['ar', 'en', 'fr'] as const).map(
-    (locale) => `${TITLES[locale](from, until)}\n${pickLocalized(summary, locale)?.value ?? ''}`,
-  );
+/** What the email is written from: the stored digest of the week. */
+type DigestToSend = {
+  figures: DigestFigures;
+  headline: LocalizedText | null;
+  summary: LocalizedText;
+  highlights: readonly DigestHighlight[];
+};
+
+export function digestEmail(to: string, digest: DigestToSend): MailMessage {
+  const { from, to: until } = digest.figures.period;
+  const blocks = (['ar', 'en', 'fr'] as const).map((locale) => {
+    const say = (text: LocalizedText | null) => (text && pickLocalized(text, locale)?.value) || '';
+    return [
+      TITLES[locale](from, until),
+      say(digest.headline),
+      say(digest.summary),
+      ...digest.highlights.map(({ text, refCodes }) =>
+        refCodes.length > 0 ? `- ${say(text)} (${refCodes.join(', ')})` : `- ${say(text)}`,
+      ),
+    ]
+      .filter(Boolean)
+      .join('\n');
+  });
   return {
     to,
     subject: `الملخّص الأسبوعي | Weekly summary | Résumé de la semaine (${from})`,

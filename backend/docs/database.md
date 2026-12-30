@@ -162,11 +162,30 @@ followers of due issues by email; `still_there_asked_at` keeps that to once in 1
 
 Every Monday at 08:00 (Asia/Beirut) the worker computes each active municipality's last seven
 days: new, resolved, open, overdue (open 14 days or more) and urgent issues, the categories,
-the oldest open issue. The figures are the request of the AI contract's `/summarize-digest`
+the oldest open issue. A rejected report and an issue merged into another as a duplicate are
+not counted as new. The figures are the request of the AI contract's `/summarize-digest`
 (`digestFigures` in `packages/shared/src/digest.ts`) plus three for the dashboard. The AI
-service only words the summary; without it, or when it fails, the worker writes three plain
-sentences itself. The row is written again when a week is run again, and `emailed_at` makes
-sure the managers are emailed once.
+service only words it: a headline, a summary and up to five highlights, all stored (a
+highlight keeps only the reference codes that were in the figures). Without the AI, or when
+it fails, the worker writes three plain sentences itself and there is no headline.
+
+**The week** is the seven days before the moment the job was due, not the moment it ran: a
+worker that was down on Monday morning still writes Monday to Sunday. A job queued by hand
+was due when it was queued.
+
+**Running a week again** writes the row again, with two exceptions that protect what the AI
+wrote: a run in which the AI does not answer leaves an AI-written week as it is, and a week
+the AI wrote that has not reached every manager is sent as it is, without asking the AI
+again.
+
+**The email.** `emailed_to` lists the manager accounts the digest was sent to, written after
+each email left, and `emailed_at` is set once all of them have it; from then on nobody is
+emailed for that week. A run that could not reach someone emails only those still missing
+the next time. A municipality the weekly run could not finish (an email not sent, its
+database away) gets its own job for the same week: it starts after 5 minutes and is tried
+6 times, waiting twice as long each time (`DIGEST_RETRY_JOB_OPTIONS`), then stays with the
+failed jobs. Two runs of one week at the same moment can email a manager twice; a retry
+never does.
 
 ## Report → issue (worker)
 

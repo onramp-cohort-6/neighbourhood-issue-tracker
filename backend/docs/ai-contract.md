@@ -136,7 +136,7 @@ Every answer a model may have made can carry an optional `meta`: on `/analyze-re
 The backend keeps the `meta` of an analysis, of the choice of a team, of a comparison of
 two reports and of a check of a fix, each in the history entry of that step (`data.ai`). A
 manager reads it back as `history[].ai` of `GET /v1/staff/issues/{id}`. The `meta` of a
-digest is not kept.
+digest is not kept; its `headline`, `summary` and `highlights` are.
 
 ## `POST /match-field-role`
 
