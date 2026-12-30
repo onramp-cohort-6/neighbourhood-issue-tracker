@@ -34,11 +34,12 @@ export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
     unconfirmedFollowers: number;
     failedMunicipalities: string[];
   }> {
-    const outbox = await this.municipalities.forEachActive((db) =>
-      deletePublishedOutbox(db, daysAgo(RETENTION_DAYS.outbox)),
+    // Addresses first: a later step that fails must not keep them past their days.
+    const followers = await deleteStaleFollowers(this.mainDb, daysAgo(RETENTION_DAYS.followers));
+    const unconfirmedFollowers = await deleteUnconfirmedFollowers(
+      this.mainDb,
+      daysAgo(RETENTION_DAYS.unconfirmedFollowers),
     );
-    const outboxRows = outbox.results.reduce((sum, { value }) => sum + value, 0);
-
     const cutoff = daysAgo(RETENTION_DAYS.sessions);
     const sessions = await this.mainDb
       .delete(authSession)
@@ -48,16 +49,18 @@ export class CleanupProcessor extends JobProcessor<typeof QUEUES.cleanup> {
           and(isNotNull(authSession.revokedAt), lt(authSession.revokedAt, cutoff)),
         ),
       );
+    const outbox = await this.municipalities.forEachActive((db) =>
+      deletePublishedOutbox(db, daysAgo(RETENTION_DAYS.outbox)),
+    );
+    const outboxRows = outbox.results.reduce((sum, { value }) => sum + value, 0);
+    // Last: it reads every municipality's database and fails when one is away.
     const photos = await this.orphanPhotos.sweep();
     return {
       outboxRows,
       sessions: sessions.rowCount ?? 0,
       photos,
-      followers: await deleteStaleFollowers(this.mainDb, daysAgo(RETENTION_DAYS.followers)),
-      unconfirmedFollowers: await deleteUnconfirmedFollowers(
-        this.mainDb,
-        daysAgo(RETENTION_DAYS.unconfirmedFollowers),
-      ),
+      followers,
+      unconfirmedFollowers,
       failedMunicipalities: outbox.failed,
     };
   }
