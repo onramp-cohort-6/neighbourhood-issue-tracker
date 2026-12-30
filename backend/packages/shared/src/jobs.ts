@@ -120,6 +120,18 @@ export const DIGEST_RETRY_JOB_OPTIONS = {
 } as const;
 
 /**
+ * A job that emails followers (a status change, a confirmation). The default three tries
+ * end within 15 seconds, and a mail server is down for minutes: this one waits a minute,
+ * then twice as long before each further try (1, 2, 4 ... 64 minutes), so about two hours
+ * of trouble are covered. After that it stays with the failed jobs.
+ */
+export const FOLLOWER_EMAIL_JOB_OPTIONS = {
+  ...DEFAULT_JOB_OPTIONS,
+  attempts: 8,
+  backoff: { type: 'exponential', delay: 60_000 },
+} as const;
+
+/**
  * A report is given up on (left `received`, for a person to look at) after this many
  * jobs. The sweep starts each job after twice as long as the one before (2, 4, 8 ...
  * minutes after the report was sent), so the last one starts about 34 hours after it:

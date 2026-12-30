@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeDigestRequestSchema } from './ai-contract.js';
 import { digestFigures, digestFiguresSchema, digestPeriod, type DigestIssue } from './digest.js';
-import { DEFAULT_JOB_OPTIONS, DIGEST_RETRY_JOB_OPTIONS, JOB_PAYLOADS } from './jobs.js';
+import {
+  DEFAULT_JOB_OPTIONS,
+  DIGEST_RETRY_JOB_OPTIONS,
+  FOLLOWER_EMAIL_JOB_OPTIONS,
+  JOB_PAYLOADS,
+} from './jobs.js';
 import { QUEUES } from './queues.js';
 
 const period = { from: '2026-12-21', to: '2026-12-27' };
@@ -56,6 +61,16 @@ describe('the weekly digest', () => {
     // More tries and longer waits than a job gets by default: a mail server is down for minutes.
     expect(DIGEST_RETRY_JOB_OPTIONS.attempts).toBeGreaterThan(DEFAULT_JOB_OPTIONS.attempts);
     expect(DIGEST_RETRY_JOB_OPTIONS.backoff.delay).toBeGreaterThanOrEqual(60_000);
+  });
+
+  it('keeps trying an email to a follower for about two hours', () => {
+    const { attempts, backoff } = FOLLOWER_EMAIL_JOB_OPTIONS;
+    // The waits between the tries: the first, then twice as long each time.
+    const waits = Array.from({ length: attempts - 1 }, (_, n) => backoff.delay * 2 ** n);
+    const covered = waits.reduce((sum, wait) => sum + wait, 0);
+    expect(backoff.type).toBe('exponential');
+    expect(covered).toBeGreaterThanOrEqual(2 * 3600_000);
+    expect(covered).toBeLessThan(6 * 3600_000);
   });
 
   it('covers the seven days before the run, counted in Beirut', () => {
