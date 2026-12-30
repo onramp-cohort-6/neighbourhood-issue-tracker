@@ -30,3 +30,27 @@ export async function preparePhoto(file: File): Promise<Blob> {
   if (!blob) throw new PhotoError("read");
   return blob;
 }
+
+const logoDimension = 512;
+/** The API takes a logo up to 1 MB. */
+const logoBytes = 1024 * 1024;
+
+/**
+ * Checks a logo and redraws it small. It stays a PNG, so a see-through background survives
+ * and the logo sits well on light and dark pages. Throws `PhotoError`.
+ */
+export async function prepareLogo(file: File): Promise<Blob> {
+  if (!photoTypes.split(",").includes(file.type)) throw new PhotoError("type");
+  if (file.size > maxBytes) throw new PhotoError("size");
+  const bitmap = await createImageBitmap(file).catch(() => { throw new PhotoError("read"); });
+  const ratio = Math.min(1, logoDimension / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+  canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new PhotoError("read");
+  if (blob.size > logoBytes) throw new PhotoError("size");
+  return blob;
+}
