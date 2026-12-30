@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
  *   tsx eval/runner/find-commons.ts                 every group
  *   tsx eval/runner/find-commons.ts garbage other   only these groups, kept with the rest
  *
+ * `EVAL_PER_GROUP` changes how many photos a group gets (8), `EVAL_USER_AGENT` how the
+ * client names itself.
+ *
  * Commons is used because every file states its licence and author. For each query
  * below this downloads a few photos to eval/images/<group>/ and writes what it
  * found to eval/images/candidates.json. Nothing here is a label: a person looks at
@@ -28,13 +31,22 @@ const QUERIES: Record<string, string[]> = {
   stray_animals: ['stray dogs street', 'stray dog city'],
   other: ['broken bench', 'vandalised bus shelter'],
   not_an_issue: ['selfie', 'living room', 'food plate', 'cat sleeping'],
+  // Immediate danger to life, whatever the category: the cases the life-safety floor is for.
+  critical: [
+    'category:Sinkholes',
+    'category:Downed power lines',
+    'category:Flooded roads',
+    'category:Flooded streets',
+  ],
 };
-const PER_GROUP = 8;
+const PER_GROUP = Number(process.env.EVAL_PER_GROUP) || 8;
 const WIDTH = 1280;
 
 // Wikimedia asks automated clients to identify themselves.
 const HEADERS = {
-  'User-Agent': 'NeighbourhoodIssueTrackerEval/0.1 (student project, evaluation dataset)',
+  'User-Agent':
+    process.env.EVAL_USER_AGENT ??
+    'NeighbourhoodIssueTrackerEval/0.1 (student project, evaluation dataset)',
 };
 const IMAGES = join(dirname(fileURLToPath(import.meta.url)), '..', 'images');
 
@@ -65,15 +77,26 @@ async function politeFetch(url: URL | string): Promise<Response> {
   }
 }
 
+/** A query is words to search for, or `category:<name>` for the files of one Commons category. */
 async function search(query: string): Promise<any[]> {
   const url = new URL('https://commons.wikimedia.org/w/api.php');
+  const source: Record<string, string> = query.startsWith('category:')
+    ? {
+        generator: 'categorymembers',
+        gcmtitle: `Category:${query.slice('category:'.length)}`,
+        gcmtype: 'file',
+        gcmlimit: '50',
+      }
+    : {
+        generator: 'search',
+        gsrnamespace: '6',
+        gsrlimit: '20',
+        gsrsearch: `${query} filetype:bitmap`,
+      };
   url.search = new URLSearchParams({
     action: 'query',
     format: 'json',
-    generator: 'search',
-    gsrnamespace: '6',
-    gsrlimit: '20',
-    gsrsearch: `${query} filetype:bitmap`,
+    ...source,
     prop: 'imageinfo',
     iiprop: 'url|extmetadata|mime|size',
     iiurlwidth: String(WIDTH),
@@ -81,7 +104,12 @@ async function search(query: string): Promise<any[]> {
   const response = await politeFetch(url);
   if (!response.ok) throw new Error(`Commons search failed with status ${response.status}`);
   const json = (await response.json()) as any;
-  return Object.values(json.query?.pages ?? {}).sort((a: any, b: any) => a.index - b.index);
+  // Commons reports some failures ("search is too busy") inside a 200 answer.
+  if (json.error) throw new Error(`Commons search failed: ${json.error.code ?? 'unknown'}`);
+  // Search results carry their rank; the files of a category are taken in the order given.
+  return Object.values(json.query?.pages ?? {}).sort(
+    (a: any, b: any) => (a.index ?? 0) - (b.index ?? 0),
+  );
 }
 
 const only = process.argv.slice(2);
