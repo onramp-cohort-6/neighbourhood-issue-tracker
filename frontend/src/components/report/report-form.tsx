@@ -124,10 +124,12 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
             <PhotoPicker picker={picker} label={t("report.photo.inputLabel")}/>
             <label>{t("report.details.more")} <span className="optional">{t("common.optional")}</span>
               <textarea rows={4} maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} placeholder={t("report.details.morePlaceholder")}/>
+              <small className="field-hint">{t("report.details.hint")}</small>
             </label>
             {guessed && <p className="category-guess" role="status"><Icon name="spark" size={16}/><span>{tr("report.details.guess", { category: <strong>{t(`category.${guessed}`)}</strong> })}</span></p>}
             <label>{t("report.details.follow")} <span className="optional">{t("common.optional")}</span>
               <input type="email" inputMode="email" autoComplete="email" maxLength={254} value={followEmail} onChange={event => setFollowEmail(event.target.value)} placeholder={t("follow.placeholder")}/>
+              <small className="field-hint">{t("report.details.followHint")}</small>
             </label>
             <div className="info-note"><Icon name="shield"/><div><strong>{t("report.photo.privacyTitle")}</strong><p>{t("report.photo.privacyText")}</p></div></div>
           </div>

@@ -180,8 +180,18 @@
 /* A number with an icon, as on every dashboard. */
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  /* Always one row of four; phones get two by two (resident.css). */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
+}
+@media (max-width: 1100px) {
+  .stat-card {
+    padding: 12px;
+    gap: 10px;
+  }
+  .stat-card span {
+    font-size: 12.5px;
+  }
 }
 .stat-card {
   display: flex;
@@ -286,6 +296,7 @@
 /* ---------- Forms ---------- */
 .form-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .form-stack > label,
@@ -296,6 +307,13 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
+}
+.field-hint {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
 }
 .form-error {
   color: var(--danger-ink);
@@ -555,6 +573,8 @@ tr.is-inactive,
 .dialog-body {
   display: grid;
   gap: 14px;
+  /* One column that may shrink: a long word or a wide map must not push the pop-up past the screen. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   padding: 18px 20px 20px;
   overflow-y: auto;
@@ -579,6 +599,17 @@ tr.is-inactive,
   border-radius: 0;
   border-block: 0;
   border-inline-end: 0;
+  animation: drawer-in 0.2s ease;
+}
+.dialog.drawer::backdrop {
+  background: color-mix(in srgb, var(--overlay) 55%, transparent);
+  backdrop-filter: none;
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
 }
 
 /* ---------- Toast ---------- */
@@ -703,6 +734,15 @@ tr.is-inactive,
 }
 
 @media (max-width: 760px) {
+  /* A table keeps readable columns and scrolls sideways instead of squeezing its text. */
+  .table-scroll table,
+  .issue-table-panel table {
+    min-width: 600px;
+  }
+  th,
+  td {
+    padding: 10px 12px;
+  }
   /* Pop-ups fill the phone screen. */
   .dialog,
   .dialog.wide-dialog,

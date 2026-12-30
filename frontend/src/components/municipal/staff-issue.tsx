@@ -25,7 +25,7 @@ export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: 
   const issue = query.data;
 
   return (
-    <Dialog title={issue ? t("detail.title", { id: issue.refCode }) : t("detail.loading")} onClose={onClose} wide>
+    <Dialog title={issue ? t("detail.title", { id: issue.refCode }) : t("detail.loading")} onClose={onClose} side>
       <div className="dialog-body issue-detail">
         {!issue ? <QueryState isPending={query.isPending} error={query.error} onRetry={() => void query.refetch()}/> : (
           <>

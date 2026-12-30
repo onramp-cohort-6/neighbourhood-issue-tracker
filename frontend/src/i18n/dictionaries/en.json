@@ -29,7 +29,6 @@
     "eyebrow": "BETTER, TOGETHER",
     "title": "Local action.\nShared progress.",
     "text": "One place for neighbors, municipal teams, and the people helping every municipality move forward.",
-    "promise": "From one street to every municipality.",
     "heading": "Sign in",
     "staffIntro": "For municipal teams and platform administrators. Your municipality and role come from your account.",
     "email": "Work email",
@@ -91,20 +90,11 @@
     "settings": "Settings"
   },
   "sidebar": {
-    "oversightScope": "OVERSIGHT SCOPE",
-    "assignedMunicipality": "ASSIGNED MUNICIPALITY",
     "allMunicipalities": "All municipalities",
     "municipalityCount": "{count} municipalities across Lebanon",
     "teamWorkspace": "Municipal team workspace",
-    "yourMunicipality": "YOUR MUNICIPALITY",
     "yourMunicipalityLabel": "Your municipality",
-    "sectionOversight": "MUNICIPAL OVERSIGHT",
-    "sectionOperations": "MUNICIPAL OPERATIONS",
-    "sectionNeighborhood": "YOUR NEIGHBORHOOD",
     "mainNavigation": "Main navigation",
-    "togetherTitle": "Small actions.\nBetter neighborhoods.",
-    "togetherText": "Your report can make a real difference for everyone.",
-    "howItWorks": "How Baladi works",
     "help": "Help",
     "logout": "Log out",
     "sessionAnonymous": "Anonymous resident",
@@ -114,12 +104,8 @@
     "signedInAs": "Signed in as"
   },
   "topbar": {
-    "oversight": "Municipal oversight",
-    "staffRoot": "{city}",
-    "residentRoot": "My neighborhood",
     "inspection": "{city} inspection",
     "openNavigation": "Open navigation",
-    "lebanon": "Lebanon",
     "youAreHere": "You are here"
   },
   "shell": {
@@ -152,11 +138,6 @@
     }
   },
   "overview": {
-    "bannerEyebrow": "A PHOTO TODAY. A BETTER TOMORROW.",
-    "bannerTitle": "You know your neighborhood.\nHelp us take care of it.",
-    "bannerText": "From a broken streetlight to a cleaner street,\nevery report is a step in the right direction.",
-    "seeHow": "See how it works",
-    "bannerTag": "No account. Just community.",
     "statsLabel": "Neighborhood statistics",
     "stats": {
       "reported": {
@@ -177,19 +158,8 @@
       }
     },
     "mapTitle": "Recent issues on the map",
-    "mapSubtitle": "Local issues. A shared picture.",
     "exploreMap": "Explore map",
-    "activityTitle": "Little wins. Real progress.",
-    "activitySubtitle": "What’s happening in {city}",
-    "activity": {
-      "resolved": "One more issue, resolved.",
-      "inProgress": "A fix is on the way.",
-      "reported": "A neighbor spoke up."
-    },
     "activityEmpty": "No updates here yet. Start with a report.",
-    "communityFooter": "A better {city},\n{strong}",
-    "communityStrong": "built by all of us.",
-    "reportedOn": "Reported {date}",
     "welcome": "Welcome to Baladi",
     "welcomeText": "Report issues, support your neighbors and follow progress in your municipality.",
     "winsTitle": "Little wins in our municipality",
@@ -198,12 +168,6 @@
     "latestTitle": "Latest issues in your area"
   },
   "browser": {
-    "overview": "On your neighbors’ radar",
-    "explore": "Explore your neighborhood",
-    "map": "Explore your neighborhood",
-    "mine": "Your reports",
-    "supported": "Your supported issues",
-    "overviewSubtitle": "See what matters to the people around you.",
     "viewAll": "View all issues",
     "cardView": "Card view",
     "listView": "List view",
@@ -219,7 +183,6 @@
     "allCategories": "All categories",
     "byStatus": "Filter by status",
     "allStatuses": "All statuses",
-    "sortBy": "Sort by:",
     "sortLabel": "Sort issues",
     "sort": {
       "newest": "Newest first",
@@ -242,7 +205,7 @@
     "supportAction": "Support {title}",
     "supported": "Supported",
     "support": "Support",
-    "supporters": "{count} supporters"
+    "supporters": "Supporters: {count}"
   },
   "table": {
     "issue": "Issue",
@@ -400,7 +363,6 @@
     "eyebrow": "MASTER ADMINISTRATOR / ALL MUNICIPALITIES",
     "title": "Dashboard",
     "text": "Every municipality on the platform, at a glance.",
-    "scope": "{count} municipalities",
     "metrics": {
       "total": {
         "label": "Total issues",
@@ -478,9 +440,6 @@
     "privacyText": "You stay anonymous. Only the municipality sees your photos and description. This browser keeps a random ID so you can find your reports again; clearing browser data removes it."
   },
   "footer": {
-    "tagline": "Better, together.",
-    "made": "Made for our neighborhoods",
-    "lebanon": "Lebanon",
     "privacy": "Privacy & how it works"
   },
   "setup": {

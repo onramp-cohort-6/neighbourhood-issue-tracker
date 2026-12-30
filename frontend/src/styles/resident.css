@@ -274,7 +274,7 @@
   margin-top: auto;
 }
 .issue-table-panel {
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 /* ---------- Map ---------- */
@@ -477,6 +477,7 @@
   display: grid;
   gap: 6px;
   align-content: start;
+  justify-items: start;
   min-width: 0;
 }
 .similar-box,
@@ -526,7 +527,8 @@
 }
 .detail-image {
   position: relative;
-  aspect-ratio: 16 / 8;
+  /* A fixed height: inside a scrolling grid an aspect ratio lets the row collapse under the picture. */
+  height: clamp(170px, 30vh, 280px);
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--card-2);
@@ -715,5 +717,13 @@
   }
   .stepper {
     padding-inline: 10px;
+  }
+  .report-preview {
+    flex-direction: column;
+  }
+  .report-preview img,
+  .report-preview .photo-unavailable {
+    width: 100%;
+    height: 150px;
   }
 }

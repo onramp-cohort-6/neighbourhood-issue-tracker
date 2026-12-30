@@ -29,7 +29,6 @@
     "eyebrow": "MIEUX, ENSEMBLE",
     "title": "Action locale.\nProgrès partagé.",
     "text": "Un seul endroit pour les voisins, les équipes municipales et toutes les personnes qui aident chaque municipalité à avancer.",
-    "promise": "D’une seule rue à toutes les municipalités.",
     "heading": "Connexion",
     "staffIntro": "Pour les équipes municipales et les administrateurs de la plateforme. Votre municipalité et votre rôle sont définis par votre compte.",
     "email": "E-mail professionnel",
@@ -77,7 +76,7 @@
   },
   "nav": {
     "overview": "Vue d’ensemble",
-    "explore": "Explorer les problèmes",
+    "explore": "Explorer les signalements",
     "map": "Carte du quartier",
     "mine": "Mes signalements",
     "supported": "Problèmes soutenus",
@@ -91,20 +90,11 @@
     "settings": "Paramètres"
   },
   "sidebar": {
-    "oversightScope": "PÉRIMÈTRE DE SUPERVISION",
-    "assignedMunicipality": "MUNICIPALITÉ ATTRIBUÉE",
     "allMunicipalities": "Toutes les municipalités",
     "municipalityCount": "{count} municipalités à travers le Liban",
     "teamWorkspace": "Espace de travail de l’équipe municipale",
-    "yourMunicipality": "VOTRE MUNICIPALITÉ",
     "yourMunicipalityLabel": "Votre municipalité",
-    "sectionOversight": "SUPERVISION MUNICIPALE",
-    "sectionOperations": "OPÉRATIONS MUNICIPALES",
-    "sectionNeighborhood": "VOTRE QUARTIER",
     "mainNavigation": "Navigation principale",
-    "togetherTitle": "De petits gestes.\nDes quartiers meilleurs.",
-    "togetherText": "Votre signalement peut vraiment changer les choses pour tout le monde.",
-    "howItWorks": "Comment fonctionne Baladi",
     "help": "Aide",
     "logout": "Se déconnecter",
     "sessionAnonymous": "Habitant anonyme",
@@ -114,12 +104,8 @@
     "signedInAs": "Connecté en tant que"
   },
   "topbar": {
-    "oversight": "Supervision municipale",
-    "staffRoot": "{city}",
-    "residentRoot": "Mon quartier",
     "inspection": "Inspection : {city}",
     "openNavigation": "Ouvrir la navigation",
-    "lebanon": "Liban",
     "youAreHere": "Vous êtes ici"
   },
   "shell": {
@@ -152,11 +138,6 @@
     }
   },
   "overview": {
-    "bannerEyebrow": "UNE PHOTO AUJOURD’HUI. UN MEILLEUR LENDEMAIN.",
-    "bannerTitle": "Vous connaissez votre quartier.\nAidez-nous à en prendre soin.",
-    "bannerText": "D’un lampadaire en panne à une rue plus propre,\nchaque signalement est un pas dans la bonne direction.",
-    "seeHow": "Voir comment ça marche",
-    "bannerTag": "Pas de compte. Juste la communauté.",
     "statsLabel": "Statistiques du quartier",
     "stats": {
       "reported": {
@@ -177,19 +158,8 @@
       }
     },
     "mapTitle": "Signalements récents sur la carte",
-    "mapSubtitle": "Des problèmes locaux. Une vision partagée.",
     "exploreMap": "Explorer la carte",
-    "activityTitle": "De petites victoires. De vrais progrès.",
-    "activitySubtitle": "Ce qui se passe à {city}",
-    "activity": {
-      "resolved": "Un problème de plus, résolu.",
-      "inProgress": "Une réparation est en route.",
-      "reported": "Un voisin a pris la parole."
-    },
     "activityEmpty": "Pas encore de nouvelles ici. Commencez par un signalement.",
-    "communityFooter": "{city}, en mieux,\n{strong}",
-    "communityStrong": "grâce à nous tous.",
-    "reportedOn": "Signalé le {date}",
     "welcome": "Bienvenue sur Baladi",
     "welcomeText": "Signalez les problèmes, soutenez vos voisins et suivez l’avancement dans votre municipalité.",
     "winsTitle": "Petites victoires dans notre municipalité",
@@ -198,12 +168,6 @@
     "latestTitle": "Derniers signalements près de chez vous"
   },
   "browser": {
-    "overview": "Ce que vos voisins ont remarqué",
-    "explore": "Explorez votre quartier",
-    "map": "Explorez votre quartier",
-    "mine": "Vos signalements",
-    "supported": "Les problèmes que vous soutenez",
-    "overviewSubtitle": "Voyez ce qui compte pour les personnes autour de vous.",
     "viewAll": "Voir tous les problèmes",
     "cardView": "Vue en cartes",
     "listView": "Vue en liste",
@@ -219,7 +183,6 @@
     "allCategories": "Toutes les catégories",
     "byStatus": "Filtrer par statut",
     "allStatuses": "Tous les statuts",
-    "sortBy": "Trier par :",
     "sortLabel": "Trier les problèmes",
     "sort": {
       "newest": "Les plus récents",
@@ -242,7 +205,7 @@
     "supportAction": "Soutenir : {title}",
     "supported": "Soutenu",
     "support": "Soutenir",
-    "supporters": "{count} soutiens"
+    "supporters": "Soutiens : {count}"
   },
   "table": {
     "issue": "Problème",
@@ -400,7 +363,6 @@
     "eyebrow": "ADMINISTRATEUR GÉNÉRAL / TOUTES LES MUNICIPALITÉS",
     "title": "Tableau de bord",
     "text": "Toutes les municipalités de la plateforme, en un coup d’œil.",
-    "scope": "{count} municipalités",
     "metrics": {
       "total": {
         "label": "Total des signalements",
@@ -478,9 +440,6 @@
     "privacyText": "Vous restez anonyme. Seule la municipalité voit vos photos et votre description. Ce navigateur conserve un identifiant aléatoire pour vous permettre de retrouver vos signalements ; effacer les données du navigateur le supprime."
   },
   "footer": {
-    "tagline": "Mieux, ensemble.",
-    "made": "Conçu pour nos quartiers",
-    "lebanon": "Liban",
     "privacy": "Vie privée et fonctionnement"
   },
   "setup": {
