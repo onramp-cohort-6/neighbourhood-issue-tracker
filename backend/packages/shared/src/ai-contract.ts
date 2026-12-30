@@ -71,6 +71,25 @@ function knownHazards(value: unknown): Hazard[] | undefined {
 }
 
 /**
+ * What produced an answer: the model and the version of the prompt, and how long the
+ * service took. `model` and `promptVersion` are null when no model was asked: a rule
+ * decided (one team lists the category, nothing was near enough, the photos could not
+ * be used) or the service runs without a model.
+ */
+export const answerMetaSchema = z.object({
+  model: z.string().min(1).max(200).nullable(),
+  promptVersion: z.string().min(1).max(100).nullable(),
+  latencyMs: z.number().int().min(0),
+});
+export type AnswerMeta = z.infer<typeof answerMetaSchema>;
+
+/** Optional on every answer a model may have made. A malformed one is dropped. */
+const answerMeta = () =>
+  lenient(answerMetaSchema).describe(
+    'What produced this answer: model and prompt version, both null when a rule decided without a model.',
+  );
+
+/**
  * What /analyze-report may answer on top of the required fields, each as it must be
  * when it is there.
  */
@@ -88,11 +107,7 @@ const analysisExtras = {
     .refine((embedding) => embedding.vector.length === embedding.dimensions, {
       message: 'the vector does not have the length it states',
     }),
-  meta: z.object({
-    model: z.string().min(1).max(200),
-    promptVersion: z.string().min(1).max(100),
-    latencyMs: z.number().int().min(0),
-  }),
+  meta: answerMetaSchema,
 };
 
 /**
@@ -122,9 +137,7 @@ function optionalAnalysisFields() {
     embedding: lenient(analysisExtras.embedding).describe(
       'The issue as a vector, for the duplicate search.',
     ),
-    meta: lenient(analysisExtras.meta).describe(
-      "What produced this analysis. Kept in the issue's history.",
-    ),
+    meta: answerMeta(),
   };
 }
 
@@ -182,6 +195,7 @@ export const matchFieldRoleResponseSchema = z.object({
     .string()
     .nullable()
     .describe('One of the `roles[].id` sent, or null when none fits.'),
+  meta: answerMeta(),
 });
 
 // ---- /translate -------------------------------------------------------------------
@@ -197,6 +211,7 @@ export const translateResponseSchema = z.object({
   translations: z
     .record(z.string(), z.string())
     .describe('Language code to text. Leave out a language you could not translate.'),
+  meta: answerMeta(),
 });
 
 // ---- /match-duplicate (optional) --------------------------------------------------
@@ -247,6 +262,7 @@ export const matchDuplicateResponseSchema = z
     verdict: z.enum(DUPLICATE_VERDICTS),
     issueId: z.string().min(1).max(100).nullable().describe('One of the candidates sent.'),
     confidence: z.number().min(0).max(1),
+    meta: answerMeta(),
   })
   .refine((answer) => (answer.verdict === 'different') === (answer.issueId === null), {
     message: 'an issue is named exactly when the verdict is not "different"',
@@ -267,6 +283,7 @@ export type VerifyResolutionRequest = z.infer<typeof verifyResolutionRequestSche
 export const verifyResolutionResponseSchema = z.object({
   verdict: z.enum(RESOLUTION_VERDICTS),
   confidence: z.number().min(0).max(1),
+  meta: answerMeta(),
 });
 export type VerifyResolutionResponse = z.infer<typeof verifyResolutionResponseSchema>;
 
@@ -346,5 +363,6 @@ export const summarizeDigestResponseSchema = z.object({
       }),
     )
     .max(5),
+  meta: answerMeta(),
 });
 export type SummarizeDigestResponse = z.infer<typeof summarizeDigestResponseSchema>;

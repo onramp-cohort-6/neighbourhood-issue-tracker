@@ -1,4 +1,4 @@
-import type { SummarizeDigestRequest, SummarizeDigestResponse } from './ai-contract.js';
+import type { AnswerMeta, SummarizeDigestRequest, SummarizeDigestResponse } from './ai-contract.js';
 import type { Hazard } from './hazards.js';
 import type { IssueCategory, IssueSeverity } from './issue.js';
 import type { CoreLocale, LocalizedText, Locale } from './locale.js';
@@ -57,8 +57,8 @@ export type ReportAnalysis =
        * compared with the vectors of nearby issues in the duplicate check.
        */
       embedding?: IssueEmbedding;
-      /** What produced the analysis. Kept in the issue's history. */
-      meta?: { model: string; promptVersion: string; latencyMs: number };
+      /** What produced the analysis; no model when its `model` is null. Kept in the issue's history. */
+      meta?: AnswerMeta;
     }
   | {
       ok: false;
