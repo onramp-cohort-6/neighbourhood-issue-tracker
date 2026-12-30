@@ -102,9 +102,13 @@ export function followersToNotify(db: MainDb, issueId: string, changeId: number)
 /**
  * Records that a follower was emailed about a change. The hash is written again from the
  * token just sent, so the newest email's link works even after the secret was replaced.
+ * A job about an older change that ends later does not undo the record of a newer one.
  */
 export async function markNotified(db: MainDb, id: string, token: string, changeId: number) {
-  const done = { notifiedChange: changeId, tokenHash: hashToken(token) };
+  const done = {
+    notifiedChange: sql`greatest(${issueFollower.notifiedChange}, ${changeId})`,
+    tokenHash: hashToken(token),
+  };
   await db.update(issueFollower).set(done).where(eq(issueFollower.id, id));
 }
 
