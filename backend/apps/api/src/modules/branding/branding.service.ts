@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { LOGO_FOLDER } from '@nit/db';
 import { LOGO_MAX_BYTES, type Branding, type UpdateBrandingBody } from '@nit/shared';
 import { AppError } from '../../common/errors/app-error.js';
 import type { ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
@@ -52,7 +51,10 @@ export class BrandingService {
       });
     }
     const current = await this.current(owner);
-    const saved = await this.storage.save(LOGO_FOLDER, logo);
+    const saved = await this.storage.saveLogo(
+      owner === 'platform' ? 'platform' : owner.municipalityId,
+      logo,
+    );
     try {
       await this.repo.save(owner, { logoPath: saved.path });
     } catch (error) {

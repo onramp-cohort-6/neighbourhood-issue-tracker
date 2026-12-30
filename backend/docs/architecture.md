@@ -330,8 +330,10 @@ sequenceDiagram
   `platform_setting`, set by the platform admin. Both live in the main database because they
   are shown before anyone signs in. Only one colour is stored: the apps derive the shades and
   choose readable text, so any colour is accepted. Logos sit in the photo bucket under
-  `branding/`, which is served and backed up like photos but is not one of `PHOTO_FOLDERS`, so
-  the worker makes no thumbnails for them and never sweeps them as unused.
+  `branding/`, one folder per owner (`branding/mun_demo/`, `branding/platform/`), so the logo of
+  a municipality is found without asking the database; the database keeps the key of the current
+  one. The folder is served and backed up like photos but is not one of `PHOTO_FOLDERS`, so the
+  worker makes no thumbnails for logos and never sweeps them as unused.
 - **Routing to a field officer.** The AI matches the classified issue against the municipality's
   role descriptions; staff can reassign.
 

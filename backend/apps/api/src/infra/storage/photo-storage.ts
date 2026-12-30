@@ -22,7 +22,7 @@ import {
   photoPathOf,
   thumbnailPathOf,
   type PhotoFolder,
-  type StoredFolder,
+  logoFolderOf,
   type StoredPhoto,
 } from '@nit/db';
 import type { PhotoContentType } from '@nit/shared';
@@ -64,14 +64,30 @@ export class PhotoStorage implements OnModuleInit, OnModuleDestroy {
     this.client.destroy();
   }
 
+  /** A report or resolution photo, filed by month. */
   async save(
-    folder: StoredFolder,
+    folder: PhotoFolder,
     photo: { bytes: Buffer; contentType: PhotoContentType },
     now = new Date(),
   ): Promise<StoredPhoto> {
     const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    // A fresh random ID per photo, so a key is never reused or overwritten.
-    const path = `${folder}/${now.getUTCFullYear()}/${month}/${newId('media')}.${extensionOf(photo.contentType)}`;
+    return this.saveIn(`${folder}/${now.getUTCFullYear()}/${month}`, photo);
+  }
+
+  /** The logo of a municipality (its ID) or of the platform, filed under its owner. */
+  async saveLogo(
+    owner: string,
+    logo: { bytes: Buffer; contentType: PhotoContentType },
+  ): Promise<StoredPhoto> {
+    return this.saveIn(logoFolderOf(owner), logo);
+  }
+
+  private async saveIn(
+    folder: string,
+    photo: { bytes: Buffer; contentType: PhotoContentType },
+  ): Promise<StoredPhoto> {
+    // A fresh random ID per file, so a key is never reused or overwritten.
+    const path = `${folder}/${newId('media')}.${extensionOf(photo.contentType)}`;
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,

@@ -10,12 +10,17 @@ import type { PhotoContentType } from '@nit/shared';
  */
 
 /**
- * Keys the API hands out: `reports/2026/12/med_….jpg`. Anything else is refused.
- * `branding/` holds logos: served and backed up like photos, but not in PHOTO_FOLDERS,
- * so the worker neither makes thumbnails for them nor sweeps them as unused.
+ * Keys the API hands out. Anything else is refused.
+ *
+ * - Photos, by month: `reports/2026/12/med_….jpg`.
+ * - Logos, by owner: `branding/mun_demo/med_….png` or `branding/platform/med_….png`, so
+ *   the logo of one municipality is found without asking the database. Logos are served
+ *   and backed up like photos, but are not in PHOTO_FOLDERS, so the worker neither makes
+ *   thumbnails for them nor sweeps them as unused.
+ * - `branding/2026/12/…` is where logos were kept before; those keys still open.
  */
 export const STORED_PATH_PATTERN =
-  /^(reports|resolutions|branding)\/\d{4}\/\d{2}\/med_[0-9a-z]{26}\.(jpg|png|webp)$/;
+  /^((reports|resolutions|branding)\/\d{4}\/\d{2}|branding\/(platform|mun_[a-z0-9-]{1,80}))\/med_[0-9a-z]{26}\.(jpg|png|webp)$/;
 
 /** A photo's thumbnail is kept beside it: `reports/2026/12/med_….jpg.thumb.webp`. */
 const THUMBNAIL_SUFFIX = '.thumb.webp';
@@ -38,7 +43,11 @@ export function contentTypeOfPath(path: string): PhotoContentType {
 export const PHOTO_FOLDERS = ['reports', 'resolutions'] as const;
 export type PhotoFolder = (typeof PHOTO_FOLDERS)[number];
 export const LOGO_FOLDER = 'branding';
-export type StoredFolder = PhotoFolder | typeof LOGO_FOLDER;
+
+/** Where the logos of one owner are kept: a municipality's ID, or `platform`. */
+export function logoFolderOf(owner: string): string {
+  return `${LOGO_FOLDER}/${owner}`;
+}
 
 export interface PhotoBucketConfig {
   /** Empty: AWS S3 itself. */
