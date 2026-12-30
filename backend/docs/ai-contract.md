@@ -133,7 +133,10 @@ Every answer a model may have made can carry an optional `meta`: on `/analyze-re
 - It is a note, never a condition: a `meta` that is missing or malformed is dropped and
   the answer is used as it is.
 
-The backend keeps the `meta` of an analysis. It does not read the other five yet.
+The backend keeps the `meta` of an analysis, of the choice of a team, of a comparison of
+two reports and of a check of a fix, each in the history entry of that step (`data.ai`). A
+manager reads it back as `history[].ai` of `GET /v1/staff/issues/{id}`. The `meta` of a
+digest is not kept.
 
 ## `POST /match-field-role`
 
