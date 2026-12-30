@@ -45,6 +45,17 @@ const envSchema = z
       .default(8 * 1024 * 1024),
     /** For one photo's whole download. Well inside the worker's 20 s. */
     PHOTO_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(5000),
+    /**
+     * For how long a re-encoded photo is kept in memory, so that the questions asked
+     * about one report within seconds download and re-encode it once. 0: never kept.
+     */
+    PHOTO_REUSE_SECONDS: z.coerce.number().int().min(0).max(3600).default(300),
+    /** The most memory the kept photos may take; the one used longest ago goes first. */
+    PHOTO_REUSE_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(32 * 1024 * 1024),
     /** Models are reached through OpenRouter. Not needed while AI_PROVIDER is the stub. */
     OPENROUTER_API_KEY: z.string().min(20).optional(),
     /** In OpenRouter's `vendor/model` form. Chosen by benchmark, so it has no default. */
