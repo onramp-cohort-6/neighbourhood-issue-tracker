@@ -519,11 +519,11 @@ export class IssuesController {
 
   @Patch('issues/:issueId/classification')
   @ApiDoc({
-    summary: 'Correct category or severity',
+    summary: 'Correct category, severity or hazards',
     description:
-      'Sets the category, the severity or both, when the AI got them wrong. The issue stops needing review (`needsReview: false`), and the history gets a `classified` entry by this staff member. Routing does not change.',
+      'Sets the category, the severity, the hazards or several of them, when the AI got them wrong. `hazards` is the whole right list and replaces the one the AI gave; left out, the list stays. The issue stops needing review (`needsReview: false`), the priority score is computed again at once, and the history gets a `classified` entry by this staff member. Routing does not change.',
     whenToUse:
-      'On an issue flagged `needsReview`, or whenever staff see the AI chose the wrong category or severity.',
+      'On an issue flagged `needsReview`, or whenever staff see the AI chose the wrong category or severity, or missed or imagined a danger.',
     usedBy: ['staff-dashboard'],
     access: [...MUNICIPAL_STAFF],
     params: issueIdParamsSchema,
@@ -539,6 +539,7 @@ export class IssuesController {
     ],
     notes: [
       'To send the issue to another team after a category change, use the assignment endpoint.',
+      'A hazard that can kill (`traffic_hazard`, `electrical`, `fire_risk`, `structural`) lifts the issue to a priority of at least 90; removing it takes that away.',
     ],
   })
   classify(

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HAZARDS } from './hazards.js';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_STATUSES, allowedTransitions, type IssueStatus } from './issue-status.js';
 import { localizedTextSchema, type CoreLocale } from './locale.js';
@@ -256,7 +257,7 @@ export const issueDetailSchema = issueSummarySchema.extend({
   hazards: z
     .array(z.string())
     .describe(
-      'What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...).',
+      'What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`).',
     ),
   priorityReasons: z
     .array(
@@ -391,13 +392,23 @@ export const classifyBodySchema = z
   .object({
     category: z.enum(ISSUE_CATEGORIES).optional().describe('The right category.'),
     severity: z.enum(ISSUE_SEVERITIES).optional().describe('The right severity.'),
+    hazards: z
+      .array(z.enum(HAZARDS))
+      .max(HAZARDS.length)
+      .optional()
+      .describe(
+        'The whole right list of what makes it dangerous: it replaces the one the AI gave. Empty when nothing does.',
+      ),
     version: z.number().int().min(1).describe('The `version` you last read.'),
   })
   .strict()
-  .refine((body) => body.category !== undefined || body.severity !== undefined, {
-    message: 'Send category, severity or both',
-    params: { code: 'REQUIRED' },
-  });
+  .refine(
+    (body) => [body.category, body.severity, body.hazards].some((sent) => sent !== undefined),
+    {
+      message: 'Send category, severity, hazards or several of them',
+      params: { code: 'REQUIRED' },
+    },
+  );
 export type ClassifyBody = z.infer<typeof classifyBodySchema>;
 
 /**
