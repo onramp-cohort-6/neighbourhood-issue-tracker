@@ -1,7 +1,12 @@
 import type { Boundary, LocalizedText } from '@nit/shared';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import type { Pool } from 'pg';
-import { createMunicipalityDb, type MainDb, type SecretResolver } from './client.js';
+import {
+  createMunicipalityDb,
+  type MainDb,
+  type MunicipalityDb,
+  type SecretResolver,
+} from './client.js';
 import { toLocalizedColumns } from './localized.js';
 import { municipality, type DbRef } from './main/schema.js';
 import { migrateMunicipality } from './migrate.js';
@@ -52,7 +57,10 @@ export function boundarySql(boundary: Boundary | { wkt: string }): SQL {
 }
 
 /** True when PostGIS considers the shape a valid polygon (no self-intersections). */
-export async function isValidBoundary(db: MainDb, boundary: Boundary): Promise<boolean> {
+export async function isValidBoundary(
+  db: Pick<MainDb, 'execute'> | Pick<MunicipalityDb, 'execute'>,
+  boundary: Boundary,
+): Promise<boolean> {
   const result = await db.execute<{ valid: boolean }>(
     sql`select ST_IsValid(ST_SetSRID(ST_GeomFromGeoJSON(${JSON.stringify(boundary)}), 4326)) as valid`,
   );

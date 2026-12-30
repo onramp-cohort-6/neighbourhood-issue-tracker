@@ -76,6 +76,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Board: numbers                | `GET /v1/staff/dashboard/summary`: counts, resolution rate and time, recent activity                                                                             |
 | Board: last week in short     | `GET /v1/staff/digests?limit=1` (managers and viewers)                                                                                                           |
 | Board: departments            | `GET /v1/staff/field-roles`                                                                                                                                      |
+| Areas (managers)              | `GET`, `POST /v1/staff/areas`, `PATCH`, `DELETE /v1/staff/areas/{areaId}`: `name` and `boundary`, a GeoJSON Polygon (it comes back as a MultiPolygon)            |
 | Review: status                | `POST /v1/staff/issues/{issueId}/status`; show only `allowedTransitions`                                                                                         |
 | Review: resolve with a photo  | `POST /v1/staff/issues/{issueId}/resolve`                                                                                                                        |
 | Review: title and description | `PATCH /v1/staff/issues/{issueId}/texts` with only the languages rewritten; `machineTranslated` says which languages the AI wrote                                |

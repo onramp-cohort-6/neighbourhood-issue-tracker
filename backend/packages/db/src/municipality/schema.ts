@@ -3,6 +3,7 @@
  *
  * - field_role    jobs field officers hold ("Roads and sidewalks"); issues route to them
  * - staff         who works here, and in which field role (accounts are in the main DB)
+ * - area          named parts of the municipality, each with its outline
  * - issue         the tickets staff work on
  * - issue_report  every resident report that became, or was merged into, an issue
  * - issue_media   photos: the resident's, and the proof of the fix
@@ -55,6 +56,7 @@ import {
 import {
   anyLanguage,
   flag,
+  geographyMultiPolygon,
   geographyPoint,
   localizedColumns,
   oneOf,
@@ -120,6 +122,36 @@ export const staff = pgTable(
 );
 
 export type StaffRow = typeof staff.$inferSelect;
+
+/**
+ * A named part of the municipality, drawn by its managers. Nothing points at an area: an
+ * issue is in the areas whose outline covers its point, asked when it is read. So an
+ * outline can be redrawn or removed without touching an issue. Names are a person's
+ * words in every language: place names are not machine-translated.
+ */
+export const area = pgTable(
+  'area',
+  {
+    id: text('id').primaryKey(),
+    nameEn: text('name_en'),
+    nameAr: text('name_ar'),
+    nameFr: text('name_fr'),
+    nameI18n: jsonb('name_i18n').$type<Record<string, string>>().notNull().default({}),
+    boundary: geographyMultiPolygon('boundary').notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    index('area_boundary_gix').using('gist', t.boundary),
+    anyLanguage('area_name_present', {
+      en: t.nameEn,
+      ar: t.nameAr,
+      fr: t.nameFr,
+      i18n: t.nameI18n,
+    }),
+  ],
+);
+
+export type AreaRow = typeof area.$inferSelect;
 
 export const issue = pgTable(
   'issue',

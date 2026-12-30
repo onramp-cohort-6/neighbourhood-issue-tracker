@@ -12,7 +12,7 @@ import { pageQueryShape } from './pagination.js';
  * Each entry is a code plus IDs, never text: the dashboard shows its own wording for
  * each `action`, in the reader's language.
  */
-export const AUDIT_TARGET_TYPES = ['issue', 'staff', 'field_role'] as const;
+export const AUDIT_TARGET_TYPES = ['issue', 'staff', 'field_role', 'area'] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 
 export const AUDIT_ACTIONS = [
@@ -31,6 +31,9 @@ export const AUDIT_ACTIONS = [
   'staff.password_changed',
   'field_role.created',
   'field_role.updated',
+  'area.created',
+  'area.updated',
+  'area.deleted',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -61,14 +64,14 @@ export const auditEntrySchema = z.object({
       id: z
         .string()
         .describe(
-          'An issue, staff account or field role ID, by `type`. Names come from the lists you already have: `GET /v1/staff/members` and `GET /v1/staff/field-roles`.',
+          'An issue, staff account, field role or area ID, by `type`. Names come from the lists you already have: `GET /v1/staff/members`, `GET /v1/staff/field-roles` and `GET /v1/staff/areas`.',
         ),
     })
     .describe('The record that was changed.'),
   data: z
     .record(z.string(), z.unknown())
     .describe(
-      'Details of the change, by `action`. Issues always carry `refCode`. Status changes: `fromStatus`, `toStatus`. Assignments: `fieldRoleId`, `assigneeId`. Classifications: `category`, `severity`, `previous`. Merges: `mergedFrom`. Transfers: `fromMunicipalityId`, `toMunicipalityId`. Staff and field role updates: `changed`, the names of the fields that changed, and for staff the new `role` and `active`. Sign-ins and password changes: empty; the target is the person themself.',
+      'Details of the change, by `action`. Issues always carry `refCode`. Status changes: `fromStatus`, `toStatus`. Assignments: `fieldRoleId`, `assigneeId`. Classifications: `category`, `severity`, `previous`. Merges: `mergedFrom`. Transfers: `fromMunicipalityId`, `toMunicipalityId`. Staff, field role and area updates: `changed`, the names of the fields that changed, and for staff the new `role` and `active`. A removed area: its `name`, which is nowhere else afterwards. Sign-ins and password changes: empty; the target is the person themself.',
     ),
   at: z.iso.datetime(),
 });
@@ -84,7 +87,7 @@ export const auditLogQuerySchema = z
       description: 'Only this action, for example `staff.signed_in` for a list of sign-ins.',
     }),
     targetId: z.string().min(1).max(64).optional().meta({
-      description: 'Only changes to this record: an issue, staff account or field role ID.',
+      description: 'Only changes to this record: an issue, staff account, field role or area ID.',
     }),
     actorId: idSchema('account')
       .optional()

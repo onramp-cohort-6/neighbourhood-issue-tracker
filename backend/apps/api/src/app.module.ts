@@ -13,6 +13,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { DevicesModule } from './modules/devices/devices.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
+import { AreasModule } from './modules/areas/areas.module.js';
 import { BrandingModule } from './modules/branding/branding.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { DigestsModule } from './modules/digests/digests.module.js';
@@ -50,6 +51,7 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
     ReportsModule,
     MediaModule,
     TeamModule,
+    AreasModule,
     IssuesModule,
     OverviewModule,
     SupportModule,

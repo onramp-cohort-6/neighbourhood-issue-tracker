@@ -57,6 +57,7 @@ visible to staff:** the device behind a report.
 | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `field_role`   | Multilingual name and description (the AI routes by them) and the categories it handles                                 |
 | `staff`        | `account_id` from the main DB, role (`field_officer`, `municipality_manager` or `viewer`), field role                   |
+| `area`         | A named part of the municipality: multilingual name and outline (GiST index). Nothing points at it                      |
 | `issue`        | Status, category, severity (codes, CHECKed), multilingual title and description, location, `version`, `embedding`       |
 | `issue_report` | Every report behind an issue. `report_id` is the key, so one report can never count twice                               |
 | `issue_media`  | Photos: the resident's (`report`) and the proof of the fix (`resolution`); objects in the S3 bucket, keys here          |
@@ -137,6 +138,23 @@ burst of 100 changes costs one sync job, not 100: requests within half a second 
 are one job, and that job starts 0.75 s after it was asked for, once the window that drops
 requests has closed. A request is therefore never dropped for a sync that has already read
 the outbox; the price is that the index is always at least 0.75 s behind.
+
+## Areas
+
+A manager names parts of the municipality and draws each on the map (`/v1/staff/areas`):
+a neighbourhood, a market, a stretch of coast. The table is `area` in the municipality
+database, at most 100 rows, each outline at most 1 000 points and checked with
+`ST_IsValid` before it is stored.
+
+No issue stores its area. An issue is in every area whose outline covers its point
+(`ST_Covers`), asked when the issue is read, so an outline can be redrawn or removed
+without writing to a single issue and without anything to sync. Areas may overlap; where
+one name is needed it is the smallest area that covers the point. A name is kept as a
+person wrote it: place names are not machine-translated.
+
+Adding, changing and removing an area are in the audit log (`area.created`,
+`area.updated`, `area.deleted`); the entry of a removal carries the name, which is
+nowhere else afterwards.
 
 ## Followers
 
