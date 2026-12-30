@@ -57,11 +57,13 @@ describe('API (e2e)', () => {
   it('GET /v1/municipalities lists the seeded municipality', async () => {
     const response = await request(app.getHttpServer()).get('/v1/municipalities').expect(200);
 
-    expect(response.body.items).toContainEqual({
-      id: 'mun_demo',
-      slug: 'demo',
-      name: { ar: 'بلدية تجريبية', en: 'Demo Municipality' },
-    });
+    expect(response.body.items).toContainEqual(
+      expect.objectContaining({
+        id: 'mun_demo',
+        slug: 'demo',
+        name: { ar: 'بلدية تجريبية', en: 'Demo Municipality' },
+      }),
+    );
   });
 
   describe('GET /v1/geo/resolve', () => {

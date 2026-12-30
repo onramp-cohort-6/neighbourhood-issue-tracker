@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { asc, eq, mainSchema, toLocalizedText, type MainDb } from '@nit/db';
 import type { MunicipalitySummary } from '@nit/shared';
+import type { StoredBranding } from '../branding/branding.repository.js';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { municipality } = mainSchema;
@@ -9,7 +10,7 @@ const { municipality } = mainSchema;
 export class TenantsRepository {
   constructor(@Inject(MAIN_DB) private readonly db: MainDb) {}
 
-  async listActive(): Promise<MunicipalitySummary[]> {
+  async listActive(): Promise<(MunicipalitySummary & { branding: StoredBranding })[]> {
     const rows = await this.db
       .select({
         id: municipality.id,
@@ -18,6 +19,8 @@ export class TenantsRepository {
         ar: municipality.nameAr,
         fr: municipality.nameFr,
         i18n: municipality.nameI18n,
+        themeColor: municipality.themeColor,
+        logoPath: municipality.logoPath,
       })
       .from(municipality)
       .where(eq(municipality.status, 'active'))
@@ -27,6 +30,7 @@ export class TenantsRepository {
       id: row.id,
       slug: row.slug,
       name: toLocalizedText(row),
+      branding: { themeColor: row.themeColor, logoPath: row.logoPath },
     }));
   }
 }

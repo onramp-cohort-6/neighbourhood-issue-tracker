@@ -71,6 +71,13 @@
       "when": 1798566238238,
       "tag": "0009_overjoyed_doctor_spectrum",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798626740260,
+      "tag": "0010_shiny_lake",
+      "breakpoints": true
     }
   ]
 }

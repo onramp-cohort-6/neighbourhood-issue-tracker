@@ -10,6 +10,7 @@ export * from './issue-status.js';
 export * from './jobs.js';
 export * from './locale.js';
 export * from './map.js';
+export * from './branding.js';
 export * from './municipality.js';
 export * from './pagination.js';
 export * from './priority.js';

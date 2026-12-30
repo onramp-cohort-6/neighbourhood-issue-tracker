@@ -22,6 +22,7 @@ import {
   photoPathOf,
   thumbnailPathOf,
   type PhotoFolder,
+  type StoredFolder,
   type StoredPhoto,
 } from '@nit/db';
 import type { PhotoContentType } from '@nit/shared';
@@ -64,7 +65,7 @@ export class PhotoStorage implements OnModuleInit, OnModuleDestroy {
   }
 
   async save(
-    folder: PhotoFolder,
+    folder: StoredFolder,
     photo: { bytes: Buffer; contentType: PhotoContentType },
     now = new Date(),
   ): Promise<StoredPhoto> {

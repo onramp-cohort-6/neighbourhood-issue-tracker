@@ -59,10 +59,13 @@ describe('OpenAPI documentation (e2e)', () => {
 
   it('covers every route', () => {
     expect(operations.map(({ id }) => id).sort()).toEqual([
+      'DELETE /v1/admin/branding/logo',
       'DELETE /v1/issues/{issueId}/support',
+      'DELETE /v1/staff/branding/logo',
       'GET /v1/admin/municipalities',
       'GET /v1/admin/overview',
       'GET /v1/auth/me',
+      'GET /v1/branding',
       'GET /v1/devices/me/report-quota',
       'GET /v1/geo/resolve',
       'GET /v1/health',
@@ -83,7 +86,9 @@ describe('OpenAPI documentation (e2e)', () => {
       'GET /v1/staff/issues',
       'GET /v1/staff/issues/{issueId}',
       'GET /v1/staff/members',
+      'PATCH /v1/admin/branding',
       'PATCH /v1/admin/municipalities/{municipalityId}',
+      'PATCH /v1/staff/branding',
       'PATCH /v1/staff/field-roles/{fieldRoleId}',
       'PATCH /v1/staff/issues/{issueId}/assignment',
       'PATCH /v1/staff/issues/{issueId}/classification',
@@ -110,6 +115,8 @@ describe('OpenAPI documentation (e2e)', () => {
       'POST /v1/staff/issues/{issueId}/transfer',
       'POST /v1/staff/members',
       'POST /v1/staff/members/{accountId}/setup-link',
+      'PUT /v1/admin/branding/logo',
+      'PUT /v1/staff/branding/logo',
     ]);
   });
 

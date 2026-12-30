@@ -384,8 +384,18 @@ describe('Public map and admin overview (e2e)', () => {
         .get('/v1/issues/stats')
         .query({ municipalityId: MUNICIPALITY })
         .expect(200);
-      const { total, byStatus } = response.body;
+      const { total, byStatus, byCategory, trend } = response.body;
       expect(byStatus.reported).toBeGreaterThanOrEqual(3);
+      // Every public issue has a category, and the largest category comes first.
+      const perCategory = (byCategory as { count: number }[]).map(({ count }) => count);
+      expect(perCategory.reduce((sum, count) => sum + count, 0)).toBe(total);
+      expect(perCategory).toEqual([...perCategory].sort((a, b) => b - a));
+      // Thirty days, oldest first, ending today; the issues made above were reported today.
+      expect(trend).toHaveLength(30);
+      expect(trend.map(({ date }: { date: string }) => date)).toEqual(
+        [...trend].map(({ date }: { date: string }) => date).sort(),
+      );
+      expect(trend.at(-1).reported).toBeGreaterThanOrEqual(3);
       expect(total).toBe(
         byStatus.reported + byStatus.acknowledged + byStatus.in_progress + byStatus.resolved,
       );
@@ -393,7 +403,8 @@ describe('Public map and admin overview (e2e)', () => {
         .get('/v1/issues/stats')
         .query({ municipalityId: 'mun_none' })
         .expect(200);
-      expect(none.body).toMatchObject({ total: 0, upvotes: 0 });
+      expect(none.body).toMatchObject({ total: 0, upvotes: 0, byCategory: [] });
+      expect(none.body.trend.every((day: { reported: number }) => day.reported === 0)).toBe(true);
     });
 
     it('lets staff search their own list', async () => {
