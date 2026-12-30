@@ -10,6 +10,7 @@ import {
   findDuplicateCandidate,
   findIssueOfReport,
   findNearbyOpenIssues,
+  adoptUnassignedReports,
   findReportsToRunAgain,
   latLngOf,
   lockCategory,
@@ -247,6 +248,14 @@ export class ReportPipeline {
    */
   findStuck(limit = 500): Promise<{ id: string; attempts: number }[]> {
     return findReportsToRunAgain(this.mainDb, limit);
+  }
+
+  /**
+   * Hands the reports of the unassigned pool to the municipality whose outline now covers
+   * their place. They are `received` again, so `findStuck` returns them next.
+   */
+  adoptUnassigned(): Promise<{ id: string; municipalityId: string }[]> {
+    return adoptUnassignedReports(this.mainDb);
   }
 
   private async route(

@@ -91,6 +91,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Review: merge duplicates      | `POST /v1/staff/issues/{issueId}/merge`                                                                                                                          |
 | Master admin: table           | `GET /v1/admin/overview` (`total`, `byStatus`, `urgent`; the rate is `resolved / total`)                                                                         |
 | Master admin: needs attention | `GET /v1/issues?severity=high,critical&status=reported,acknowledged,in_progress`                                                                                 |
+| Master admin: no municipality | `GET /v1/admin/reports/unassigned` (place and nearest outline of each waiting report)                                                                            |
 
 Every change by staff sends the `version` it last read. On `VERSION_CONFLICT`, reload the issue:
 someone else changed it first.

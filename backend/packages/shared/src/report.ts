@@ -1,9 +1,15 @@
 import { z } from 'zod';
+import { MUNICIPALITY_STATUSES } from './accounts.js';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_CATEGORIES } from './issue.js';
 import { followEmailSchema } from './follow.js';
 import { ISSUE_STATUSES } from './issue-status.js';
-import { CORE_LOCALES, SUPPORTED_LOCALES, localizedTextSchema } from './locale.js';
+import {
+  CORE_LOCALES,
+  SUPPORTED_LOCALES,
+  localizedTextSchema,
+  type LocalizedText,
+} from './locale.js';
 import { municipalitySummarySchema, type MunicipalitySummary } from './municipality.js';
 import { pageQueryShape } from './pagination.js';
 
@@ -115,6 +121,39 @@ export const myReportSchema = z.object({
 export type MyReport = z.infer<typeof myReportSchema>;
 
 export const myReportsQuerySchema = z.object(pageQueryShape).strict();
+
+/**
+ * A report no municipality covers, as the platform admin sees it: where it is and which
+ * outline is nearest. Nothing of what the resident wrote or photographed.
+ */
+export const unassignedReportSchema = z.object({
+  reportId: idSchema('report'),
+  refCode,
+  location: z.object({ lat: z.number(), lng: z.number() }),
+  submittedAt: z.iso.datetime(),
+  nearest: z
+    .object({
+      municipalityId: z.string(),
+      name: localizedTextSchema,
+      status: z.enum(MUNICIPALITY_STATUSES),
+      distanceMeters: z
+        .number()
+        .int()
+        .min(0)
+        .describe(
+          '0 when the outline covers the place: the report then waits only because the municipality is not active.',
+        ),
+    })
+    .nullable()
+    .describe('The municipality whose outline is nearest. Null when none has an outline.'),
+});
+type UnassignedReportShape = z.infer<typeof unassignedReportSchema>;
+export type UnassignedReport = Omit<UnassignedReportShape, 'nearest'> & {
+  nearest:
+    (Omit<NonNullable<UnassignedReportShape['nearest']>, 'name'> & { name: LocalizedText }) | null;
+};
+
+export const unassignedReportsQuerySchema = z.object(pageQueryShape).strict();
 
 /** Suggestions a device may ask for in a minute: enough for typing, too few to mine the AI. */
 export const CATEGORY_SUGGESTIONS_PER_MINUTE = 20;

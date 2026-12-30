@@ -183,7 +183,7 @@ flowchart LR
 **Not shared between tenants, ever:** a municipality's issues, staff roles and audit log stay in
 its own database. **Never visible to staff:** resident device data, which stays in the main DB.
 
-## Geo routing — Built (rules 1, 2 and 4), Planned (3)
+## Geo routing — Built (rules 1, 2, 4 and 5), Planned (3)
 
 `GET /v1/geo/resolve?lat=&lng=` answers "which municipality handles this point?".
 
@@ -192,6 +192,12 @@ its own database. **Never visible to staff:** resident device data, which stays 
 3. None, but one within 2 km in the same kaza: nearest, flagged "boundary uncertain". Planned
 4. No municipality covers the point: the report is stored as `unassigned` in the main DB and
    not processed. **Built**
+5. An outline covers the point later (a municipality is activated, or its outline is
+   corrected): within a few minutes the worker's sweep hands the report to that municipality
+   and it is processed like a new one. **Built**
+
+The platform admin reads the waiting reports with `GET /v1/admin/reports/unassigned`: where
+each one is and which outline is nearest, and nothing the resident wrote or photographed.
 
 The query uses `ST_Covers` on a GIST-indexed `geography(MultiPolygon, 4326)` column.
 
@@ -315,7 +321,8 @@ sequenceDiagram
 
 - **Nothing is lost if Redis is down.** The report is already stored; a sweep in the worker
   re-queues reports that were never processed.
-- **A report outside every municipality** goes straight to the unassigned pool.
+- **A report outside every municipality** goes straight to the unassigned pool, and leaves it
+  when an active outline covers its place.
 - **The AI is a separate HTTP service** (contract: `docs/ai-contract.md`). The worker calls it
   when `CIVIC_AI_URL` is set; otherwise a built-in stand-in classifies by keywords and translates
   nothing. Photos reach the AI as signed links that expire after an hour.

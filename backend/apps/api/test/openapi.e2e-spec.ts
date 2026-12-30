@@ -65,6 +65,7 @@ describe('OpenAPI documentation (e2e)', () => {
       'DELETE /v1/staff/branding/logo',
       'GET /v1/admin/municipalities',
       'GET /v1/admin/overview',
+      'GET /v1/admin/reports/unassigned',
       'GET /v1/auth/me',
       'GET /v1/branding',
       'GET /v1/devices/me/report-quota',

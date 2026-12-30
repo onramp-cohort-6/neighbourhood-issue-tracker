@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   geoPoint,
+  listUnassignedReports,
   lt,
   mainSchema,
   newRefCode,
@@ -12,7 +13,7 @@ import {
   type MainDb,
   type StoredPhoto,
 } from '@nit/db';
-import type { IssueCategory, ReportStatus } from '@nit/shared';
+import type { IssueCategory, ReportStatus, UnassignedReport } from '@nit/shared';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { report, issueIndex } = mainSchema;
@@ -112,5 +113,9 @@ export class ReportsRepository {
 
   countGivenUp(): Promise<number> {
     return countReportsGivenUp(this.db);
+  }
+
+  listUnassigned(limit: number, afterId?: string): Promise<UnassignedReport[]> {
+    return listUnassignedReports(this.db, limit + 1, afterId);
   }
 }

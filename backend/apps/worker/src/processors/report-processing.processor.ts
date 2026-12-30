@@ -11,7 +11,8 @@ import { ReportPipeline, type PipelineOutcome } from '../reports/report-pipeline
 /**
  * Turns reports into issues (see ReportPipeline), then asks for the issue index to be
  * updated. The `{ sweep: true }` job, run every two minutes, re-enqueues reports
- * whose job was lost or failed, each time after twice as long.
+ * whose job was lost or failed, each time after twice as long. Before that it hands the
+ * reports no municipality covered to the one whose outline covers them now.
  *
  * The `{ reanalyse: true }` job, run every hour, asks the AI again about issues it could
  * not analyse at intake (see ReanalysisService).
@@ -38,7 +39,7 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
     job: Job,
   ): Promise<
     | PipelineOutcome
-    | { requeued: number }
+    | { requeued: number; adopted: number }
     | { analysed: number; failed: number; failedMunicipalities: string[] }
   > {
     if ('reanalyse' in payload) {
@@ -60,6 +61,8 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
       };
     }
     if ('sweep' in payload) {
+      // First, so that a report handed over now is run by this same sweep when it is due.
+      const adopted = await this.pipeline.adoptUnassigned();
       const stuck = await this.pipeline.findStuck();
       // A distinct job ID per job: the earlier ones may still sit in the failed set.
       await this.reports.addBulk(
@@ -69,7 +72,7 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
           opts: { jobId: `${id}-retry-${attempts}` },
         })),
       );
-      return { requeued: stuck.length };
+      return { requeued: stuck.length, adopted: adopted.length };
     }
 
     // `attemptsMade` counts the attempts that failed before this one.

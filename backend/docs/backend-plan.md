@@ -233,6 +233,16 @@ there, the backend answers from its fixed rules and nothing fails.
   endpoint takes no `areaId` (it goes by the visible box), an area is not checked against
   the municipality's boundary, and area names are not machine-translated.
 
+## Done — `backend/unassigned-reports`
+
+- A report from a place no municipality covers no longer waits forever. Every two minutes the
+  worker hands the unassigned reports to the active municipality whose outline now covers
+  their place, and they are processed like new ones.
+- The platform admin lists the waiting reports (`GET /v1/admin/reports/unassigned`): place,
+  time and the nearest outline with its distance. Until now there was only their number.
+- Left out: rule 3 of the routing (the nearest municipality within 2 km) is still not built,
+  and a report is not handed over to a municipality that is not active.
+
 ## Next, in order
 
 Each line is one branch and one pull request.
