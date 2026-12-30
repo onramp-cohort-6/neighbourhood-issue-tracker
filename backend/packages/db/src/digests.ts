@@ -1,9 +1,10 @@
-import type {
-  Digest,
-  DigestFigures,
-  DigestHighlight,
-  DigestIssue,
-  LocalizedText,
+import {
+  digestFiguresSchema,
+  type Digest,
+  type DigestFigures,
+  type DigestHighlight,
+  type DigestIssue,
+  type LocalizedText,
 } from '@nit/shared';
 import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { MainDb, MunicipalityDb } from './client.js';
@@ -130,16 +131,31 @@ export async function markDigestEmailed(db: MunicipalityDb, weekStart: string): 
   return rows.length > 0;
 }
 
-export async function listDigests(db: MunicipalityDb, limit: number): Promise<Digest[]> {
+export async function listDigests(
+  db: MunicipalityDb,
+  limit: number,
+  onUnreadable: (weekStart: string) => void = () => {},
+): Promise<Digest[]> {
   const rows = await db.select().from(digest).orderBy(desc(digest.weekStart)).limit(limit);
-  return rows.map((row) => ({
-    weekStart: row.weekStart,
-    figures: row.figures,
-    headline: headlineOf(row) as Digest['headline'],
-    summary: localizedFrom(row, 'summary') as Digest['summary'],
-    highlights: row.highlights,
-    createdAt: row.createdAt.toISOString(),
-  }));
+  return rows.flatMap((row) => {
+    // The figures are stored as JSON: a week written by an older version may hold more
+    // than the contract names (it is cut down to it), or something else (it is left out).
+    const figures = digestFiguresSchema.safeParse(row.figures);
+    if (!figures.success) {
+      onUnreadable(row.weekStart);
+      return [];
+    }
+    return [
+      {
+        weekStart: row.weekStart,
+        figures: figures.data,
+        headline: headlineOf(row) as Digest['headline'],
+        summary: localizedFrom(row, 'summary') as Digest['summary'],
+        highlights: row.highlights,
+        createdAt: row.createdAt.toISOString(),
+      },
+    ];
+  });
 }
 
 /** A municipality's active managers: who the digest is emailed to. */
