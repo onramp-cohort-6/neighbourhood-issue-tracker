@@ -89,7 +89,12 @@ export class ResolutionCheckService {
         {
           type: 'note',
           actorType: 'system',
-          data: { reason: 'RESOLUTION_CHECK', ...opinion },
+          data: {
+            reason: 'RESOLUTION_CHECK',
+            verdict: opinion.verdict,
+            confidence: opinion.confidence,
+            ...(opinion.meta ? { ai: opinion.meta } : {}),
+          },
         },
       ]);
       return true;

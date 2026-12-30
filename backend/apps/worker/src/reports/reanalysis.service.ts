@@ -9,7 +9,7 @@ import {
 } from '@nit/db';
 import { REANALYSIS_BATCH, type ReportAnalysis } from '@nit/shared';
 import { ENV, type Env } from '../config/env.js';
-import { ReportPipeline } from './report-pipeline.js';
+import { ReportPipeline, routingEntry } from './report-pipeline.js';
 
 export interface ReanalysisResult {
   /** Issues that now carry an analysis. */
@@ -106,7 +106,7 @@ export class ReanalysisService {
     const possibleDuplicate = comparable
       ? await this.pipeline.possibleDuplicate(db, row, analysis, candidate.issueId)
       : null;
-    const fieldRoleId =
+    const routing =
       analysis.valid && candidate.fieldRoleId === null
         ? await this.pipeline.matchFieldRole(db, analysis)
         : null;
@@ -129,6 +129,7 @@ export class ReanalysisService {
               : { reason: 'NOT_CIVIC' }),
         },
       },
+      ...(routing ? [routingEntry(routing)] : []),
       ...(possibleDuplicate
         ? [
             {
@@ -153,7 +154,7 @@ export class ReanalysisService {
         ),
         hazards: analysis.valid ? (analysis.hazards ?? []) : [],
         embedding: analysis.valid ? (analysis.embedding ?? null) : null,
-        fieldRoleId,
+        fieldRoleId: routing?.fieldRoleId ?? null,
         needsReview: !analysis.valid || suspicious || unsure,
         events,
       }),

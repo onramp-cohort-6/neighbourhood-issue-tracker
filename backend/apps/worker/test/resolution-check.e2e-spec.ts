@@ -69,6 +69,25 @@ describe('Resolution check (e2e)', () => {
   const events = (id: string) =>
     db.select().from(issueEvent).where(eq(issueEvent.issueId, id)).orderBy(asc(issueEvent.id));
 
+  it('keeps which model and prompt gave the opinion, as the other entries do', async () => {
+    const id = await resolvedIssue();
+    const meta = { model: 'test-model', promptVersion: 'verify-resolution.v1', latencyMs: 30 };
+    vi.spyOn(ai, 'verifyResolution').mockResolvedValueOnce({
+      verdict: 'resolved',
+      confidence: 0.8,
+      meta,
+    });
+
+    await checks.check('mun_demo', id);
+
+    expect((await events(id)).at(-1)?.data).toEqual({
+      reason: 'RESOLUTION_CHECK',
+      verdict: 'resolved',
+      confidence: 0.8,
+      ai: meta,
+    });
+  });
+
   it("writes the AI's opinion on the photos of the fix to the issue's history", async () => {
     const id = await resolvedIssue();
     const spy = vi

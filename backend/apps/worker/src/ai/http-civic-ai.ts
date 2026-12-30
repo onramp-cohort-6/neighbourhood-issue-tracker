@@ -16,7 +16,9 @@ import {
   type CivicAI,
   type DuplicateCandidate,
   type DuplicateMatch,
+  type AnswerMeta,
   type FieldRoleCandidate,
+  type FieldRoleMatch,
   type IssueCategory,
   type LocalizedText,
   type MatchDuplicateRequest,
@@ -74,15 +76,17 @@ export class HttpCivicAI implements CivicAI, Translator {
   async matchFieldRole(
     issue: { category: IssueCategory; title: LocalizedText; description: LocalizedText | null },
     roles: readonly FieldRoleCandidate[],
-  ): Promise<string | null> {
-    if (roles.length === 0) return null;
+  ): Promise<FieldRoleMatch> {
+    if (roles.length === 0) return { fieldRoleId: null };
     // LocalizedText allows `undefined` values; JSON leaves them out, as the contract wants.
     const body = {
       issue,
       roles: roles.map((role) => ({ ...role, categories: [...role.categories] })),
     } as MatchFieldRoleRequest;
     const answer = await this.call(AI_ENDPOINTS.matchFieldRole, body, matchFieldRoleResponseSchema);
-    return answer.ok ? answer.value.fieldRoleId : null;
+    if (!answer.ok) return { fieldRoleId: null };
+    const { fieldRoleId, meta } = answer.value;
+    return { fieldRoleId, ...(meta ? { meta } : {}) };
   }
 
   async matchDuplicate(
@@ -123,11 +127,11 @@ export class HttpCivicAI implements CivicAI, Translator {
     );
     if (!answer.ok) return null;
     // An issue that was not among the candidates is not an answer.
-    const { verdict, issueId, confidence } = answer.value;
+    const { verdict, issueId, confidence, meta } = answer.value;
     if (issueId !== null && !comparable.some((candidate) => candidate.issueId === issueId)) {
       return null;
     }
-    return { verdict, issueId, confidence };
+    return { verdict, issueId, confidence, ...(meta ? { meta } : {}) };
   }
 
   async verifyResolution(input: {
@@ -135,7 +139,7 @@ export class HttpCivicAI implements CivicAI, Translator {
     title: LocalizedText;
     beforePhotoPaths: readonly string[];
     afterPhotoPaths: readonly string[];
-  }): Promise<{ verdict: ResolutionVerdict; confidence: number } | null> {
+  }): Promise<{ verdict: ResolutionVerdict; confidence: number; meta?: AnswerMeta } | null> {
     if (input.beforePhotoPaths.length === 0 || input.afterPhotoPaths.length === 0) return null;
     const photos = (paths: readonly string[]) =>
       paths.slice(0, PHOTOS_PER_SIDE).map((path) => this.photoUrl(path));
@@ -150,7 +154,9 @@ export class HttpCivicAI implements CivicAI, Translator {
       body,
       verifyResolutionResponseSchema,
     );
-    return answer.ok ? answer.value : null;
+    if (!answer.ok) return null;
+    const { verdict, confidence, meta } = answer.value;
+    return { verdict, confidence, ...(meta ? { meta } : {}) };
   }
 
   async summarizeDigest(figures: SummarizeDigestRequest): Promise<SummarizeDigestResponse | null> {

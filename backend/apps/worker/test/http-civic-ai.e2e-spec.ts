@@ -237,13 +237,58 @@ describe('HttpCivicAI against a stand-in AI service', () => {
           categories: ['pothole'],
         },
       ]),
-    ).toBeNull();
+    ).toEqual({ fieldRoleId: null });
+  });
+
+  it('passes on what produced an answer: for a team, a duplicate and the opinion on a fix', async () => {
+    const meta = { model: 'vendor/model', promptVersion: 'task.v1', latencyMs: 40 };
+    const role = {
+      id: 'rol_1',
+      name: { en: 'Roads' },
+      description: { en: 'Roads' },
+      categories: ['pothole' as const],
+    };
+    const issue = { category: 'pothole' as const, title: { en: 'x' }, description: null };
+
+    answer = { status: 200, body: { fieldRoleId: 'rol_1', meta } };
+    expect(await ai.matchFieldRole(issue, [role])).toEqual({ fieldRoleId: 'rol_1', meta });
+    // A service that does not say: the answer alone. A malformed note is dropped.
+    answer = { status: 200, body: { fieldRoleId: 'rol_1', meta: { model: 7 } } };
+    expect(await ai.matchFieldRole(issue, [role])).toEqual({ fieldRoleId: 'rol_1' });
+
+    answer = { status: 200, body: { verdict: 'same', issueId: 'iss_1', confidence: 0.9, meta } };
+    expect(
+      await ai.matchDuplicate(
+        { category: 'pothole', title: { en: 'Hole' }, photoPaths: ['reports/new.jpg'] },
+        [
+          {
+            issueId: 'iss_1',
+            category: 'pothole',
+            title: { en: 'Pothole' },
+            photoPaths: ['reports/a.jpg'],
+            distanceMeters: 12,
+            ageHours: 5,
+            similarity: null,
+          },
+        ],
+      ),
+    ).toEqual({ verdict: 'same', issueId: 'iss_1', confidence: 0.9, meta });
+
+    answer = { status: 200, body: { verdict: 'resolved', confidence: 0.8, meta } };
+    expect(
+      await ai.verifyResolution({
+        category: 'pothole',
+        title: { en: 'Pothole' },
+        beforePhotoPaths: ['reports/a.jpg'],
+        afterPhotoPaths: ['resolutions/a.jpg'],
+      }),
+    ).toEqual({ verdict: 'resolved', confidence: 0.8, meta });
   });
 
   it('does not call the service when there is no team to choose from', async () => {
     expect(
       await ai.matchFieldRole({ category: 'pothole', title: { en: 'x' }, description: null }, []),
-    ).toBeNull();
+    ).toEqual({ fieldRoleId: null });
     expect(last).toBeUndefined();
   });
 
@@ -260,7 +305,7 @@ describe('HttpCivicAI against a stand-in AI service', () => {
         },
       ],
     );
-    expect(roleId).toBe('rol_1');
+    expect(roleId).toEqual({ fieldRoleId: 'rol_1' });
     expect(last?.path).toBe('/v1/match-field-role');
   });
 

@@ -705,6 +705,124 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect(stored?.lastError).not.toContain(words);
   });
 
+  describe('why the system decided', () => {
+    const { fieldRole } = municipalitySchema;
+    const meta = { model: 'test-model', promptVersion: 'match-field-role.v1', latencyMs: 7 };
+    const eventsOf = (issueId: string) =>
+      tenantDb
+        .select()
+        .from(issueEvent)
+        .where(eq(issueEvent.issueId, issueId))
+        .orderBy(asc(issueEvent.id));
+
+    it('writes which team the AI chose and what made the choice', async () => {
+      const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+      const [lighting] = await tenantDb
+        .select({ id: fieldRole.id })
+        .from(fieldRole)
+        .where(eq(fieldRole.nameEn, 'Street lighting'));
+      // Not the team that lists potholes: only the AI's answer can explain it.
+      const spy = vi
+        .spyOn(ai, 'matchFieldRole')
+        .mockResolvedValueOnce({ fieldRoleId: lighting!.id, meta });
+
+      const outcome = await run(
+        await submit({ point: await freePoint('pothole'), description: 'Huge pothole here' }),
+      );
+      spy.mockRestore();
+
+      const issueId = (outcome as { issueId: string }).issueId;
+      const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
+      expect(row?.fieldRoleId).toBe(lighting!.id);
+      const events = await eventsOf(issueId);
+      expect(events.map((event) => event.type)).toEqual(['created', 'classified', 'assigned']);
+      expect(events[2]).toMatchObject({ actorType: 'system', actorId: null });
+      expect(events[2]?.data).toEqual({ fieldRoleId: lighting!.id, matchedBy: 'ai', ai: meta });
+    });
+
+    it("says a rule chose the team when no model did: the municipality's own list", async () => {
+      // The stand-in takes the first team that lists the category.
+      const outcome = await run(
+        await submit({ point: await freePoint('pothole'), description: 'Huge pothole here' }),
+      );
+
+      const issueId = (outcome as { issueId: string }).issueId;
+      const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
+      const routing = (await eventsOf(issueId)).find((event) => event.type === 'assigned');
+      expect(routing?.data).toMatchObject({ fieldRoleId: row?.fieldRoleId, matchedBy: 'rule' });
+    });
+
+    it('writes no routing entry when no team was chosen', async () => {
+      const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+      const spy = vi.spyOn(ai, 'matchFieldRole').mockResolvedValueOnce({ fieldRoleId: null, meta });
+
+      const outcome = await run(
+        await submit({ point: await freePoint('pothole'), description: 'Huge pothole here' }),
+      );
+      spy.mockRestore();
+
+      const events = await eventsOf((outcome as { issueId: string }).issueId);
+      expect(events.map((event) => event.type)).toEqual(['created', 'classified']);
+    });
+
+    it('says what decided each merge: the AI with its verdict, or the fixed rule', async () => {
+      const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+      const compared = { model: 'test-model', promptVersion: 'match-duplicate.v1', latencyMs: 9 };
+      const point = await freePoint('garbage', [30, 60]);
+      const first = await run(await submit({ point, description: 'Garbage everywhere' }));
+      const firstId = (first as { issueId: string }).issueId;
+
+      const spy = vi.spyOn(ai, 'matchDuplicate').mockResolvedValueOnce({
+        verdict: 'same',
+        issueId: firstId,
+        confidence: 0.96,
+        meta: compared,
+      });
+      await run(await submit({ point: north(point, 30), description: 'Trash pile' }));
+      spy.mockRestore();
+      // The stand-in has no opinion: distance and category decide.
+      await run(await submit({ point: north(point, 60), description: 'Garbage again' }));
+
+      const upvotes = (await eventsOf(firstId)).filter((event) => event.type === 'upvoted');
+      expect(upvotes).toHaveLength(2);
+      expect(upvotes[0]?.data).toMatchObject({
+        matchedBy: 'ai',
+        verdict: 'same',
+        confidence: 0.96,
+        ai: compared,
+      });
+      expect(upvotes[1]?.data).toMatchObject({ matchedBy: 'rule' });
+      expect(upvotes[1]?.data).not.toHaveProperty('ai');
+    });
+
+    it('keeps the verdict and what made it on a suggested duplicate', async () => {
+      const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+      const compared = { model: 'test-model', promptVersion: 'match-duplicate.v1', latencyMs: 9 };
+      const point = await freePoint('sewage', [30]);
+      const first = await run(await submit({ point, description: 'Sewage smell' }));
+      const firstId = (first as { issueId: string }).issueId;
+      const spy = vi.spyOn(ai, 'matchDuplicate').mockResolvedValueOnce({
+        verdict: 'unsure',
+        issueId: firstId,
+        confidence: 0.5,
+        meta: compared,
+      });
+
+      const second = await run(await submit({ point: north(point, 30), description: 'Sewage' }));
+      spy.mockRestore();
+
+      const events = await eventsOf((second as { issueId: string }).issueId);
+      expect(events.at(-1)?.data).toEqual({
+        reason: 'POSSIBLE_DUPLICATE',
+        possibleDuplicateOf: firstId,
+        matchedBy: 'ai',
+        verdict: 'unsure',
+        confidence: 0.5,
+        ai: compared,
+      });
+    });
+  });
+
   describe('a report the AI calls not a civic issue', () => {
     const meta = { model: 'test-model', promptVersion: 'v9', latencyMs: 12 };
 
