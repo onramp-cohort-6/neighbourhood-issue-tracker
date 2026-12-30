@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = [
   'issue.status_changed',
   'issue.assigned',
   'issue.classified',
+  'issue.edited',
   'issue.merged',
   'issue.transferred_out',
   'issue.transferred_in',

@@ -124,6 +124,7 @@ const AUDIT_ACTION_OF: Partial<Record<IssueEventType, AuditAction>> = {
   status_changed: 'issue.status_changed',
   assigned: 'issue.assigned',
   classified: 'issue.classified',
+  edited: 'issue.edited',
   // Staff add supporters to an issue in one way only: by merging a duplicate into it.
   upvoted: 'issue.merged',
 };

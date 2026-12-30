@@ -24,6 +24,7 @@ function toFieldRole(row: FieldRoleWithCount): FieldRole {
     name: localizedFrom(row, 'name'),
     description: localizedFrom(row, 'description'),
     categories: row.categories,
+    machineTranslated: { name: row.nameMt, description: row.descriptionMt },
     active: row.active,
     memberCount: row.memberCount,
   } as FieldRole;

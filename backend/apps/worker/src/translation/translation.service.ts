@@ -11,8 +11,7 @@ import {
   recordIssueChange,
   sql,
   localizedSet,
-  localizedFrom,
-  type LocalizedRow,
+  translatedFrom,
   type MunicipalityDb,
 } from '@nit/db';
 import {
@@ -28,15 +27,6 @@ const { issue, fieldRole } = municipalitySchema;
 /** Issues older than this are not swept: their languages are settled. */
 const SWEEP_WINDOW_DAYS = 30;
 const SWEEP_BATCH = 100;
-
-/** A row's multilingual field, with the languages the model filled. */
-function translatedFrom<P extends string>(
-  row: LocalizedRow<P> & { [K in `${P}Mt`]: string[] },
-  prefix: P,
-): TranslatedText {
-  const machineTranslated = (row as unknown as Record<string, string[]>)[`${prefix}Mt`] ?? [];
-  return { text: localizedFrom(row, prefix), machineTranslated };
-}
 
 /** Database columns for a translated text, under a column prefix such as `title`. */
 function columnsOf<P extends string>(prefix: P, value: TranslatedText) {

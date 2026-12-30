@@ -43,6 +43,7 @@ export function historyEntry(event: HistoryRow, role: StaffRole): IssueEvent {
     fieldRoleId:
       event.type === 'assigned' && typeof data.fieldRoleId === 'string' ? data.fieldRoleId : null,
     matchedBy: oneOf(DECIDED_BY, data.matchedBy),
+    edited: event.type === 'edited' ? editedLanguages(data.edited) : null,
     ai: READS_THE_AI.includes(role) ? saidByTheAi(data) : null,
     at: event.createdAt.toISOString(),
   };
@@ -64,6 +65,17 @@ function saidByTheAi(data: Record<string, unknown>): IssueEventAi | null {
     promptVersion: meta.success ? meta.data.promptVersion : null,
     verdict,
   };
+}
+
+/** The languages a staff member rewrote, per field; empty lists when the entry has none. */
+function editedLanguages(value: unknown): NonNullable<IssueEvent['edited']> {
+  const fields = (typeof value === 'object' && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  const languages = (list: unknown) =>
+    Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string') : [];
+  return { title: languages(fields.title), description: languages(fields.description) };
 }
 
 function oneOf<T extends string>(allowed: readonly T[], value: unknown): T | null {

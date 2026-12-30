@@ -275,6 +275,10 @@ issue's own (a photo that cannot be used, a bad answer, no answer in time) is co
 `tries` on the `CLASSIFICATION_FAILED` entry, three at most; when the whole service is
 down, busy or out of budget the run stops for that municipality and counts nothing.
 
+**What staff rewrote.** An `edited` entry, by a staff member, for a change of the title or
+the description: `data.edited` lists the languages rewritten per field, and `data.previous`
+what those languages said before, so no text is lost. The audit log gets `issue.edited`.
+
 **Why the system decided.** Each automatic step leaves its reason in `issue_event.data`, so
 the history alone answers "why this category, why this team, why merged":
 
