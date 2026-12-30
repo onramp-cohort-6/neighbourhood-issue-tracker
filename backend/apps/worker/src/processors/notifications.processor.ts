@@ -2,9 +2,7 @@ import { Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import {
   TenantDbProvider,
-  and,
   claimIssuesToAsk,
-  desc,
   eq,
   followerToken,
   followersIn,
@@ -30,7 +28,7 @@ import {
   type FollowedIssue,
 } from '../notifications/follower-emails.js';
 
-const { issue, issueEvent } = municipalitySchema;
+const { issue } = municipalitySchema;
 
 /**
  * Emails the followers of an issue about one status change (a job from the outbox).
@@ -65,53 +63,50 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
     super(QUEUES.notifications);
   }
 
-  /** `removed`: followers deleted because the issue is closed for good; `moved`: after a merge. */
+  /**
+   * `removed`: followers deleted because the issue is closed for good. `moved`: followers
+   * of a merged issue who now follow the one that is kept.
+   */
   async handle(
     notice: JobPayload<typeof QUEUES.notifications>,
   ): Promise<{ sent: number; removed?: number; moved?: number; notSent?: number }> {
     if ('sweep' in notice) return this.askFollowers();
     if ('confirmFollower' in notice) return this.askToConfirm(notice.confirmFollower);
     const followers = await followersToNotify(this.mainDb, notice.issueId, notice.changeId);
-    if (followers.length === 0) return { sent: 0, removed: 0 };
-    const followed = await this.followedIssue(notice.municipalityId, notice.issueId);
-    // The issue left this municipality (a transfer): its next change comes from the other.
-    if (!followed) return { sent: 0, removed: 0 };
-    const links = { issueUrl: this.env.PUBLIC_ISSUE_URL, unsubscribeUrl: this.env.UNSUBSCRIBE_URL };
-
-    let failed = 0;
-    for (const follower of followers) {
-      const token = followerToken(this.env.MEDIA_URL_SECRET, follower.id);
-      const to = { email: follower.email, locale: follower.locale, token };
-      try {
-        await this.mailer.send(statusEmail(to, followed, notice.status, links));
-        await markNotified(this.mainDb, follower.id, token, notice.changeId);
-      } catch (error) {
-        failed += 1;
-        this.logger.warn(`Follower ${follower.id} not emailed: ${String(error)}`);
+    if (followers.length > 0) {
+      const followed = await this.followedIssue(notice.municipalityId, notice.issueId);
+      // The issue left this municipality (a transfer): its next change comes from the other.
+      if (!followed) return { sent: 0, removed: 0 };
+      const links = {
+        issueUrl: this.env.PUBLIC_ISSUE_URL,
+        unsubscribeUrl: this.env.UNSUBSCRIBE_URL,
+      };
+      let failed = 0;
+      for (const follower of followers) {
+        const token = followerToken(this.env.MEDIA_URL_SECRET, follower.id);
+        const to = { email: follower.email, locale: follower.locale, token };
+        try {
+          const email = statusEmail(to, followed, notice.status, links, notice.mergedInto);
+          await this.mailer.send(email);
+          await markNotified(this.mainDb, follower.id, token, notice.changeId);
+        } catch (error) {
+          failed += 1;
+          this.logger.warn(`Follower ${follower.id} not emailed: ${String(error)}`);
+        }
       }
+      // The job is tried again for those who got nothing; nobody is deleted before that.
+      if (failed > 0) throw new Error(`${failed} of ${followers.length} emails not sent`);
     }
-    // The job is tried again for those who got nothing; nobody is deleted before that.
-    if (failed > 0) throw new Error(`${failed} of ${followers.length} emails not sent`);
-    if (!endsFollowing(notice.status)) return { sent: followers.length, removed: 0 };
-    // Merged into another issue: the followers go on with the one that stays open.
-    if (notice.status === 'duplicate') {
-      const db = await this.tenants.forMunicipality(notice.municipalityId);
-      const [merge] = await db
-        .select({ data: issueEvent.data })
-        .from(issueEvent)
-        .where(and(eq(issueEvent.issueId, notice.issueId), eq(issueEvent.toStatus, 'duplicate')))
-        .orderBy(desc(issueEvent.id))
-        .limit(1);
-      const kept = merge?.data.duplicateOf;
-      if (typeof kept === 'string') {
-        const moved = await moveFollowers(this.mainDb, notice.issueId, kept);
-        return { sent: followers.length, removed: followers.length - moved, moved };
-      }
+    // Also when nobody was left to email: the emails may have gone out in a run that died
+    // before this step, and an address that never confirmed got none.
+    if (notice.status === 'duplicate' && notice.mergedInto) {
+      const result = await moveFollowers(this.mainDb, notice.issueId, notice.mergedInto);
+      return { sent: followers.length, ...result };
     }
-    return {
-      sent: followers.length,
-      removed: await removeFollowersOf(this.mainDb, notice.issueId),
-    };
+    const removed = endsFollowing(notice.status)
+      ? await removeFollowersOf(this.mainDb, notice.issueId)
+      : 0;
+    return { sent: followers.length, removed };
   }
 
   private async followedIssue(

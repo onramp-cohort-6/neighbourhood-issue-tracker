@@ -44,6 +44,8 @@ export const JOB_PAYLOADS = {
       issueId: idSchema('issue'),
       status: z.enum(NOTIFIED_STATUSES),
       changeId: z.number().int().positive(),
+      /** For `duplicate`: the issue that is kept. Its followers gain those of the merged one. */
+      mergedInto: idSchema('issue').optional(),
     }),
     /** Asks the followers of old open issues, in every municipality, whether they are still there. */
     z.object({ sweep: z.literal(true) }),

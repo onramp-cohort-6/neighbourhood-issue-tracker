@@ -32,6 +32,7 @@ const EN = {
     cant_fix: 'The municipality closed it: it cannot fix this problem.',
   } satisfies Record<NotifiedStatus, string>,
   open: 'See the report:',
+  mergedOpen: 'From now on you get the news of that report:',
   askSubject: (refCode: string) => `Is report ${refCode} still there?`,
   ask: 'A report you follow has been open for a while. Is the problem still there?',
   answer: 'Open the report and answer yes or no:',
@@ -59,6 +60,7 @@ const WORDING: Record<CoreLocale, typeof EN> = {
       cant_fix: 'أغلقت البلدية البلاغ: لا يمكنها حلّ هذه المشكلة.',
     },
     open: 'لمشاهدة البلاغ:',
+    mergedOpen: 'ستصلك من الآن مستجدات ذلك البلاغ:',
     askSubject: (refCode) => `هل ما زالت مشكلة البلاغ ${refCode} قائمة؟`,
     ask: 'بلاغ تتابعه ما زال مفتوحاً منذ مدة. هل ما زالت المشكلة قائمة؟',
     answer: 'افتح البلاغ وأجب بنعم أو لا:',
@@ -83,6 +85,7 @@ const WORDING: Record<CoreLocale, typeof EN> = {
       cant_fix: "La municipalité l'a clôturé : elle ne peut pas résoudre ce problème.",
     },
     open: 'Voir le signalement :',
+    mergedOpen: 'Vous recevrez désormais les nouvelles de ce signalement :',
     askSubject: (refCode) => `Le signalement ${refCode} est-il toujours d'actualité ?`,
     ask: 'Un signalement que vous suivez est ouvert depuis un moment. Le problème est-il toujours là ?',
     answer: 'Ouvrez le signalement et répondez par oui ou non :',
@@ -105,11 +108,11 @@ function compose(
   to: FollowerAddress,
   issue: FollowedIssue,
   links: FollowerLinks,
-  parts: { subject: string; intro: string; about: string; open: string | null },
+  parts: { subject: string; intro: string; about: string; open: string | null; pageOf?: string },
 ): MailMessage {
   const words = WORDING[to.locale];
   const title = titleFor(issue, to.locale);
-  const page = links.issueUrl.replace('{issueId}', issue.issueId);
+  const page = links.issueUrl.replace('{issueId}', parts.pageOf ?? issue.issueId);
   const blocks = [
     words.hello,
     parts.intro,
@@ -121,21 +124,28 @@ function compose(
   return { to: to.email, subject: parts.subject, text: blocks.join('\n\n') };
 }
 
-/** "The status of the report you follow changed." */
+/**
+ * "The status of the report you follow changed." `mergedInto`: the issue a merged one was
+ * merged into, which the follower follows from now on.
+ */
 export function statusEmail(
   to: FollowerAddress,
   issue: FollowedIssue,
   status: NotifiedStatus,
   links: FollowerLinks,
+  mergedInto?: string,
 ): MailMessage {
   const words = WORDING[to.locale];
-  // Only a public issue has a page to link to: a rejected or merged one has none.
+  // Only a public issue has a page to link to: a rejected one has none, and a merged one
+  // has the page of the issue that is kept.
   const hasPage = (PUBLIC_STATUSES as readonly string[]).includes(status);
+  const kept = status === 'duplicate' ? mergedInto : undefined;
   return compose(to, issue, links, {
     subject: words.subject(issue.refCode),
     intro: words.intro,
     about: words.status[status],
-    open: hasPage ? words.open : null,
+    open: kept ? words.mergedOpen : hasPage ? words.open : null,
+    ...(kept ? { pageOf: kept } : {}),
   });
 }
 
