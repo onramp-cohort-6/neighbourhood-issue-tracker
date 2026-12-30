@@ -269,8 +269,9 @@ false`: nothing is hidden after the fact.
    issues within 150 m ([ai-contract.md](ai-contract.md)); the fixed rule above is the fallback.
 
    **Embeddings.** The analysis may carry a vector of the issue. A new issue keeps it in
-   `issue.embedding` (pgvector `vector(1024)`, HNSW index for cosine distance) with the
-   model that made it in `embedding_model`. For each open issue near a new report, the
+   `issue.embedding` (pgvector `vector(1024)`) with the model that made it in
+   `embedding_model`. There is no index on it: the candidates come from the place, and the
+   distance is computed for those few rows only. For each open issue near a new report, the
    database computes `1 - (embedding <=> report vector)` and the result goes to the AI as
    `similarity`. It is null when either side has no vector or the models differ; a vector
    that is not 1024 long, or all zeros, is not stored. Nothing depends on a vector being there.

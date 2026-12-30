@@ -113,6 +113,13 @@
       "when": 1798646529727,
       "tag": "0015_issue_resident_category",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798652906270,
+      "tag": "0016_drop_issue_embedding_idx",
+      "breakpoints": true
     }
   ]
 }
