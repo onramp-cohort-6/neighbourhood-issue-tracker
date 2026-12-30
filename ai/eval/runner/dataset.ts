@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { ISSUE_CATEGORIES, ISSUE_SEVERITIES } from '@nit/shared';
+import { HAZARDS, ISSUE_CATEGORIES, ISSUE_SEVERITIES } from '@nit/shared';
 import { z } from 'zod';
 
 export const SPLITS = ['tune', 'test'] as const;
@@ -33,6 +33,13 @@ const caseSchema = z
       valid: z.boolean(),
       category: z.enum(ISSUE_CATEGORIES),
       severity: z.enum(ISSUE_SEVERITIES),
+      /** Every hazard a careful person sees, none when there is none. Left out: not labelled. */
+      hazards: z
+        .array(z.enum(HAZARDS))
+        .refine((hazards) => new Set(hazards).size === hazards.length, {
+          message: 'a hazard is listed twice',
+        })
+        .optional(),
     }),
     /** Where the case comes from, and under which terms it may be used. */
     source: z.string().min(1),
