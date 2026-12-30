@@ -15,6 +15,7 @@ import { PhotoError } from '../src/media/photo-error.js';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { Comparison } from '../src/prompts/match-duplicate.v1.js';
 import { FEATURE_ENDPOINTS, featureRoutes, type Features } from '../src/routes/feature-routes.js';
+import { answerOf } from './support/answer-of.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 /**
@@ -102,7 +103,7 @@ function modelApp(
 
 async function verdictOf(response: { statusCode: number; json(): unknown }) {
   expect(response.statusCode).toBe(200);
-  return matchDuplicateResponseSchema.parse(response.json());
+  return answerOf(matchDuplicateResponseSchema.parse(response.json()));
 }
 
 describe('the duplicate endpoint while its switch is off', () => {

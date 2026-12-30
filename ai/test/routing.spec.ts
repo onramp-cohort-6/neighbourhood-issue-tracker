@@ -14,6 +14,7 @@ import {
   MATCH_FIELD_ROLE_VERSION,
 } from '../src/prompts/match-field-role.v1.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
+import { answerOf } from './support/answer-of.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 type Team = MatchFieldRoleRequest['roles'][number];
@@ -64,13 +65,15 @@ describe('when the municipality has already decided', () => {
       issue: issue('garbage'),
       roles: [roads, cleaning, emergency],
     });
-    expect(answer).toEqual({ fieldRoleId: 'rol_cleaning' });
+    expect(answerOf(answer)).toEqual({ fieldRoleId: 'rol_cleaning' });
     expect(llm.requests).toHaveLength(0);
   });
 
   it('returns no team, without asking the model, when there are no teams', async () => {
     const llm = new FakeLlm([]);
-    expect(await engineWith(llm).matchFieldRole({ issue: issue('pothole'), roles: [] })).toEqual({
+    expect(
+      answerOf(await engineWith(llm).matchFieldRole({ issue: issue('pothole'), roles: [] })),
+    ).toEqual({
       fieldRoleId: null,
     });
     expect(llm.requests).toHaveLength(0);
@@ -83,7 +86,7 @@ describe('when several teams list the category', () => {
   it('asks the model to choose between those teams only', async () => {
     const llm = new FakeLlm([{ team: 'T2' }]);
     const answer = await engineWith(llm).matchFieldRole({ issue: issue('pothole'), roles });
-    expect(answer).toEqual({ fieldRoleId: 'rol_emergency' });
+    expect(answerOf(answer)).toEqual({ fieldRoleId: 'rol_emergency' });
 
     const request = onlyRequest(llm);
     expect(request.task).toBe('match-field-role');
@@ -115,14 +118,14 @@ describe('when several teams list the category', () => {
       issue: issue('pothole'),
       roles,
     });
-    expect(answer).toEqual({ fieldRoleId: null });
+    expect(answerOf(answer)).toEqual({ fieldRoleId: null });
   });
 
   it('falls back to the first of those teams when the model fails', async () => {
     // The same rule as the backend's stand-in, so an outage never routes worse than no AI.
     const llm = new FakeLlm([new ProviderError('unavailable')]);
     const answer = await engineWith(llm).matchFieldRole({ issue: issue('pothole'), roles });
-    expect(answer).toEqual({ fieldRoleId: 'rol_roads' });
+    expect(answerOf(answer)).toEqual({ fieldRoleId: 'rol_roads' });
   });
 });
 
@@ -132,7 +135,7 @@ describe('when no team lists the category', () => {
   it('offers every team and returns the one the model chose', async () => {
     const llm = new FakeLlm([{ team: 'T2' }]);
     const answer = await engineWith(llm).matchFieldRole({ issue: issue('graffiti'), roles });
-    expect(answer).toEqual({ fieldRoleId: 'rol_cleaning' });
+    expect(answerOf(answer)).toEqual({ fieldRoleId: 'rol_cleaning' });
     expect(onlyRequest(llm).userText).toContain('T2\nName: Cleaning');
   });
 
@@ -171,7 +174,7 @@ describe('an answer is one of the teams sent, or none', () => {
       issue: issue('pothole'),
       roles: [roads, emergency],
     });
-    expect(answer).toEqual({ fieldRoleId: null });
+    expect(answerOf(answer)).toEqual({ fieldRoleId: null });
   });
 });
 
@@ -190,7 +193,7 @@ describe('over HTTP', () => {
       payload: { issue: issue('pothole'), roles: [roads, emergency] },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ fieldRoleId: 'rol_emergency' });
+    expect(answerOf(response.json())).toEqual({ fieldRoleId: 'rol_emergency' });
     await app.close();
   });
 });
