@@ -1,0 +1,96 @@
+/*
+ * DESIGN TOKENS
+ *
+ * Every colour in the app comes from here. Two things change them:
+ *   - the reader's light or dark mode: <html data-theme="light|dark">
+ *   - the brand colour of the municipality (or of the platform): --brand and the three
+ *     variables derived from it, set on <html> by components/theme/theme-provider.tsx
+ * Shades of the brand are mixed in CSS, so one colour restyles the whole page.
+ */
+:root {
+  color-scheme: light;
+
+  /* Brand: the defaults until a municipality's own colour is applied. */
+  --brand: #1b5e3c;
+  --on-brand: #ffffff;
+  --brand-ink-light: #1b5e3c;
+  --brand-ink-dark: #6fbf94;
+
+  /* Surfaces and text */
+  --bg: #f8f6f1;
+  --card: #ffffff;
+  --card-2: #f6f5f0;
+  --ink: #1a2a22;
+  --ink-2: #3e4c45;
+  --muted: #68756e;
+  --line: #e8e6df;
+  --line-strong: #d6d4cb;
+  --overlay: rgb(16 26 21 / 45%);
+  /* Tinted backgrounds are mixed towards this; text of a tone is mixed towards --shade. */
+  --shade: #000000;
+
+  /* Meaning */
+  --neutral: #64748b;
+  --ok: #22a559;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --info: #3b82f6;
+  --purple: #8b5cf6;
+
+  --primary: var(--brand);
+  --on-primary: var(--on-brand);
+  --primary-ink: var(--brand-ink-light);
+
+  --radius: 14px;
+  --radius-sm: 9px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgb(20 30 25 / 5%);
+  --shadow-md: 0 6px 22px rgb(20 30 25 / 8%);
+  --shadow-lg: 0 18px 50px rgb(20 30 25 / 18%);
+
+  --sidebar-width: 244px;
+  --topbar-height: 60px;
+  --bottom-nav-height: 64px;
+
+  --font: "Inter Variable", "Noto Sans Arabic Variable", ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1310;
+  --card: #161d19;
+  --card-2: #1c2520;
+  --ink: #e9efea;
+  --ink-2: #c5cfc8;
+  --muted: #93a098;
+  --line: #27322c;
+  --line-strong: #37443d;
+  --overlay: rgb(0 0 0 / 62%);
+  --shade: #ffffff;
+  --primary-ink: var(--brand-ink-dark);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-md: 0 6px 22px rgb(0 0 0 / 35%);
+  --shadow-lg: 0 18px 50px rgb(0 0 0 / 55%);
+}
+
+:root {
+  /* Derived: these follow the mode and the brand without being repeated per mode. */
+  --primary-soft: color-mix(in srgb, var(--brand) 13%, var(--card));
+  --primary-softer: color-mix(in srgb, var(--brand) 6%, var(--card));
+  --primary-line: color-mix(in srgb, var(--brand) 30%, var(--card));
+  --primary-hover: color-mix(in srgb, var(--brand) 86%, var(--shade));
+  --focus: color-mix(in srgb, var(--primary-ink) 55%, transparent);
+
+  --neutral-soft: color-mix(in srgb, var(--neutral) 13%, var(--card));
+  --neutral-ink: color-mix(in srgb, var(--neutral) 78%, var(--shade));
+  --ok-soft: color-mix(in srgb, var(--ok) 15%, var(--card));
+  --ok-ink: color-mix(in srgb, var(--ok) 62%, var(--shade));
+  --warn-soft: color-mix(in srgb, var(--warn) 18%, var(--card));
+  --warn-ink: color-mix(in srgb, var(--warn) 55%, var(--shade));
+  --danger-soft: color-mix(in srgb, var(--danger) 13%, var(--card));
+  --danger-ink: color-mix(in srgb, var(--danger) 68%, var(--shade));
+  --info-soft: color-mix(in srgb, var(--info) 13%, var(--card));
+  --info-ink: color-mix(in srgb, var(--info) 70%, var(--shade));
+  --purple-soft: color-mix(in srgb, var(--purple) 14%, var(--card));
+  --purple-ink: color-mix(in srgb, var(--purple) 72%, var(--shade));
+}
