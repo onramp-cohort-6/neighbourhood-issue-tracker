@@ -21,6 +21,7 @@ import {
   type MunicipalityDb,
   type MunicipalityTx,
   type Report,
+  withoutQueryParameters,
 } from '@nit/db';
 import {
   CIVIC_AI_TIMEOUT_MS,
@@ -186,7 +187,9 @@ export class ReportPipeline {
         })
         .where(eq(report.id, reportId));
       return outcome;
-    } catch (error) {
+    } catch (thrown) {
+      // A failed insert of the issue would otherwise carry the resident's words.
+      const error = withoutQueryParameters(thrown);
       await this.mainDb
         .update(report)
         .set({ lastError: error instanceof Error ? error.message.slice(0, 500) : String(error) })
