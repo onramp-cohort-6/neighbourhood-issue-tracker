@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import {
   TenantDbProvider,
   createIssueFromReport,
+  refreshIssuePriority,
   refreshOpenPriorities,
   eq,
   inArray,
@@ -213,6 +214,30 @@ describe('Staff issues (e2e)', () => {
     // 20 for a medium severity, 15 for two weeks of waiting. The version is untouched.
     expect(row).toEqual({ score: 35, version: 1 });
     expect(await refreshOpenPriorities(db)).toBe(0);
+  });
+
+  it('does not undo a change saved while the hourly refresh was at work', async () => {
+    const id = await newIssue();
+    const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 3600_000);
+    await db.update(issue).set({ reportedAt: twoWeeksAgo }).where(eq(issue.id, id));
+    const scoreOf = async () =>
+      (await db.select({ score: issue.priorityScore }).from(issue).where(eq(issue.id, id)))[0]!
+        .score;
+
+    let hourly: Promise<number> | undefined;
+    let withSupporters = 0;
+    await db.transaction(async (tx) => {
+      // Forty residents support the issue: saved with its new score, not committed yet.
+      await tx.update(issue).set({ upvoteCount: 40 }).where(eq(issue.id, id));
+      withSupporters = (await refreshIssuePriority(tx, id))!;
+      // The hourly refresh starts now and reads the issue as it was before that change.
+      hourly = refreshOpenPriorities(db);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    await hourly;
+    // 35 without the supporters (see the test above): what the refresh read must not win.
+    expect(withSupporters).toBeGreaterThan(35);
+    expect(await scoreOf()).toBe(withSupporters);
   });
 
   it('shows the manager an issue the AI thinks may be the same, until it is closed', async () => {

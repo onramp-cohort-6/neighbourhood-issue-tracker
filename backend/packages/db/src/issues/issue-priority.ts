@@ -27,7 +27,9 @@ const priorityInputs = {
  * - `refreshIssuePriority` runs inside every issue change (`recordIssueChange`), so a
  *   new upvote or a corrected severity moves the issue at once.
  * - `refreshOpenPriorities` runs hourly in the worker, because waiting also counts and
- *   nothing else happens to an issue that only waits.
+ *   nothing else happens to an issue that only waits. It writes a score only from what
+ *   the issue holds at that moment, under a lock on its row: a score computed from the
+ *   batch it read earlier could undo a change saved since.
  */
 export async function refreshIssuePriority(
   db: Executor,
@@ -60,12 +62,27 @@ export async function refreshOpenPriorities(
       .orderBy(asc(issue.id))
       .limit(PRIORITY_REFRESH_BATCH);
     for (const row of rows) {
-      const { score } = issuePriority(row, now);
-      if (score === row.priorityScore) continue;
-      await db.update(issue).set({ priorityScore: score }).where(eq(issue.id, row.id));
-      changed += 1;
+      // What was read says only which issues may need a new score.
+      if (issuePriority(row, now).score === row.priorityScore) continue;
+      if (await rescoreLocked(db, row.id, now)) changed += 1;
     }
     if (rows.length < PRIORITY_REFRESH_BATCH) return changed;
     after = rows.at(-1)?.id ?? after;
   }
+}
+
+/** Reads one issue again under a lock on its row and writes its score. True: it changed. */
+function rescoreLocked(db: MunicipalityDb, issueId: string, now: Date): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select(priorityInputs)
+      .from(issue)
+      .where(eq(issue.id, issueId))
+      .for('update');
+    if (!row) return false;
+    const { score } = issuePriority(row, now);
+    if (score === row.priorityScore) return false;
+    await tx.update(issue).set({ priorityScore: score }).where(eq(issue.id, issueId));
+    return true;
+  });
 }
