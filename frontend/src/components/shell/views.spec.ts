@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canOpen, homeViewFor, isStaffView, navigationFor } from "./views";
+import { bottomNavigationFor, canOpen, homeViewFor, isStaffView, navigationFor } from "./views";
 
 describe("what each role can open", () => {
   it("gives residents only the resident pages", () => {
@@ -23,9 +23,20 @@ describe("what each role can open", () => {
   });
 
   it("lets the platform administrator manage municipalities and inspect one", () => {
-    expect(navigationFor("master_admin").map(item => item.view)).toEqual(["master", "municipalities", "account"]);
+    expect(navigationFor("master_admin").map(item => item.view)).toEqual(["master", "municipalities", "settings", "account"]);
     expect(canOpen("master_admin", "municipal")).toBe(true);
     expect(canOpen("master_admin", "team")).toBe(false);
+  });
+
+  it("keeps the logo and colour for managers and the platform administrator", () => {
+    expect(canOpen("municipality_manager", "settings")).toBe(true);
+    expect(canOpen("master_admin", "settings")).toBe(true);
+    for (const role of ["field_officer", "viewer", "resident"] as const) expect(canOpen(role, "settings")).toBe(false);
+  });
+
+  it("fits the phone's bottom bar", () => {
+    expect(bottomNavigationFor("resident").map(item => item.view)).toEqual(["overview", "explore", "map", "mine"]);
+    expect(bottomNavigationFor("municipality_manager")).toHaveLength(5);
   });
 
   it("knows which pages use the staff layout", () => {

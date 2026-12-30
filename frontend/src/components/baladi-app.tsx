@@ -13,14 +13,17 @@ import { MapExplorer } from "@/components/resident/map-explorer";
 import { MyReports } from "@/components/resident/my-reports";
 import { Overview } from "@/components/resident/overview";
 import { PageHeading } from "@/components/resident/page-heading";
+import { BrandingSettings } from "@/components/settings/branding-settings";
 import { AccountPage } from "@/components/staff/account-page";
 import { AuditLog } from "@/components/staff/audit-log";
 import { DigestPage } from "@/components/staff/digest-page";
 import { TeamPage } from "@/components/staff/team-page";
+import { BottomNav } from "@/components/shell/bottom-nav";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
 import { canOpen, homeViewFor, isStaffView, type View } from "@/components/shell/views";
 import { Toast } from "@/components/ui/toast";
+import { useBranding } from "@/hooks/use-branding";
 import { useMunicipalities } from "@/hooks/use-municipalities";
 import { useIssueList } from "@/hooks/use-public-issues";
 import { useWorkspaceSession } from "@/hooks/use-session";
@@ -54,6 +57,8 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
   const cityName = nameOf(municipalityId);
   const residentView = isStaffView(view) ? null : (view as "overview" | "explore" | "map" | "mine" | "supported");
   const municipalStaff = session.kind === "staff" && session.staff.role !== "master_admin" ? session.staff : null;
+  // The platform administrator sees the platform's own logo and colour, everyone else their municipality's.
+  const branding = useBranding(role === "master_admin" ? null : municipalityId);
 
   // The report map opens around the issues of the resident's municipality.
   const nearHome = useIssueList({ municipalityId, limit: 50 }, session.kind === "resident").data?.pages[0].items.find(issue => isInLebanon(issue.location))?.location;
@@ -65,22 +70,25 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
   }
 
   return (
-    <div className={`app-shell ${isStaffView(view) ? "staff-shell" : ""}`}>
-      {mobileNav && <button className="sidebar-scrim" aria-label={t("shell.closeNavigation")} onClick={() => setMobileNav(false)}/>}
-      <Sidebar role={role} person={session.kind === "staff" ? session.staff : undefined} municipalityId={municipalityId} view={view} open={mobileNav}
-        onNavigate={navigate} onCityChange={id => writeSession({ kind: "resident", municipalityId: id })} onHelp={() => setModal("help")} onSignOut={onSignOut}/>
+    <div className="app-shell">
+      {mobileNav && <button type="button" className="sidebar-scrim" aria-label={t("shell.closeNavigation")} onClick={() => setMobileNav(false)}/>}
+      <Sidebar role={role} person={session.kind === "staff" ? session.staff : undefined} municipalityId={municipalityId} logoUrl={branding.logoUrl} view={view} open={mobileNav}
+        onNavigate={navigate} onCityChange={id => writeSession({ kind: "resident", municipalityId: id })} onHelp={() => { setMobileNav(false); setModal("help"); }} onSignOut={onSignOut}/>
 
       <div className="main-shell">
-        <Topbar role={role} cityName={cityName} view={view} onOpenMenu={() => setMobileNav(true)}/>
+        <Topbar role={role} cityName={cityName} logoUrl={branding.logoUrl} view={view} onOpenMenu={() => setMobileNav(true)}/>
         <main className="main-content">
-          {residentView && <PageHeading view={residentView} cityName={cityName} onReport={() => setModal("report")}/>}
+          {residentView && residentView !== "overview" && <PageHeading view={residentView} onReport={() => setModal("report")}/>}
 
-          {view === "overview" && <Overview municipalityId={municipalityId} cityName={cityName} onSelect={setSelected} onOpenMap={() => navigate("map")} onHelp={() => setModal("help")}/>}
+          {view === "overview" && (
+            <Overview municipalityId={municipalityId} cityName={cityName} supported={support.ids} onSupport={support.toggle} onSelect={setSelected}
+              onReport={() => setModal("report")} onOpenMap={() => navigate("map")} onViewAll={() => navigate("explore")}/>
+          )}
           {view === "map" && <MapExplorer key={municipalityId} municipalityId={municipalityId} cityName={cityName} onSelect={setSelected}/>}
           {view === "mine" && <MyReports onSelect={setSelected} onReport={() => setModal("report")}/>}
-          {(view === "overview" || view === "explore" || view === "supported") && (
+          {(view === "explore" || view === "supported") && (
             <IssueBrowser key={view} view={view} municipalityId={municipalityId} cityName={cityName} supported={support.ids}
-              onSupport={support.toggle} onSelect={setSelected} onReport={() => setModal("report")} onViewAll={() => navigate("explore")}/>
+              onSupport={support.toggle} onSelect={setSelected} onReport={() => setModal("report")}/>
           )}
 
           {view === "municipal" && municipalStaff && <MunicipalWorkspace cityName={cityName} role={municipalStaff.role} onSelect={setSelected} onToast={setToast}/>}
@@ -88,12 +96,13 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
           {view === "activity" && municipalStaff && <AuditLog cityName={cityName} onSelect={setSelected}/>}
           {view === "digest" && municipalStaff && <DigestPage cityName={cityName}/>}
           {view === "account" && session.kind === "staff" && <AccountPage staff={session.staff} cityName={cityName} onToast={setToast}/>}
+          {view === "settings" && session.kind === "staff" && <BrandingSettings key={municipalityId} platform={role === "master_admin"} municipalityId={municipalityId} cityName={cityName} onToast={setToast}/>}
           {view === "municipalities" && <MunicipalitiesAdmin onToast={setToast}/>}
           {view === "master" && <MasterDashboard onSelect={setSelected} onInspect={id => { setInspected(id); navigate("municipal"); }}/>}
           {view === "municipal" && role === "master_admin" && (
             <>
               <div className="inspection-navigation">
-                <button className="button secondary" onClick={() => { setInspected(""); navigate("master"); }}>{t("shell.backToMaster")}</button>
+                <button type="button" className="button secondary" onClick={() => { setInspected(""); navigate("master"); }}>{t("shell.backToMaster")}</button>
                 <span>{t("shell.readOnlyInspection", { city: cityName })}</span>
               </div>
               <IssueBrowser view="explore" municipalityId={municipalityId} cityName={cityName} supported={[]} onSelect={setSelected}/>
@@ -101,12 +110,12 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
           )}
 
           <footer className="page-footer">
-            <span><span className="footer-brand">{t("brand.name")}.</span> {t("footer.tagline")}</span>
-            <span>{t("footer.made")} <span className="footer-heart">♡</span> {t("footer.lebanon")}</span>
-            <button onClick={() => setModal("help")}>{t("footer.privacy")}</button>
+            <span><span className="footer-brand">{t("brand.name")}</span> · {t("brand.tagline")}</span>
+            <button type="button" onClick={() => setModal("help")}>{t("footer.privacy")}</button>
           </footer>
         </main>
       </div>
+      <BottomNav role={role} view={view} onNavigate={navigate} onReport={() => setModal("report")}/>
 
       {modal === "report" && (
         <ReportForm center={nearHome} onClose={() => setModal(null)}

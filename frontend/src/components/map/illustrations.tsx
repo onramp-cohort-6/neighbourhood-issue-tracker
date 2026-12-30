@@ -8,16 +8,56 @@ const scenes: Partial<Record<Category, SceneName>> = {
   garbage: "waste", sewage: "waste", streetlight: "lighting", fallen_tree: "spaces", graffiti: "spaces", stray_animals: "spaces",
 };
 
-export function CityIllustration() {
+/**
+ * The town on the welcome banner. Drawn with the theme's own colours (styles/resident.css,
+ * `.town-art`), so it follows the municipality's colour and the dark mode.
+ */
+export function TownIllustration() {
   return (
-    <svg viewBox="0 0 430 190" className="city-illustration" fill="none" aria-hidden="true">
-      <circle cx="331" cy="53" r="36" fill="#d9e6b7"/><path d="M0 169h430M25 180h365" stroke="#9cbb9d"/>
-      <path d="M50 168V92h65v76M59 92V80h46v12M130 168V60h56v108M142 60V45h32v15M205 168V95h80v73M215 95V79h60v16M304 168V52h57v116M313 52V40h39v12" fill="#e0ebd6" stroke="#759a7b" strokeWidth="1.5"/>
-      <path d="M58 107h48m-48 15h48m-48 15h48M142 75h32m-32 17h32m-32 17h32m-32 17h32M216 108h58m-58 17h58m-58 17h58M316 68h32m-32 18h32m-32 18h32m-32 18h32m-32 18h32" stroke="#8dac8c" strokeWidth="5" strokeDasharray="7 7"/>
-      <path d="M72 168v-20h20v20m58 0v-24h17v24m77 0v-16h17v16m63 0v-16h16v16" fill="#8ba98b"/>
-      <path d="M389 168v-50m0 19-19-17m19 5 16-13M25 167v-30" stroke="#66876b" strokeWidth="3"/>
-      <path d="m389 79-27 43h54Z" fill="#96b78b"/><path d="m389 64-20 37h40Z" fill="#aac69b"/><circle cx="25" cy="127" r="16" fill="#abc69d"/>
-      <path d="M193 169v-45" stroke="#779b7c" strokeWidth="2"/><path d="M184 128a9 9 0 0 1 18 0" stroke="#779b7c" strokeWidth="2"/><path d="M367 167h43" stroke="#779b7c" strokeWidth="2"/>
+    <svg viewBox="0 0 520 220" className="town-art" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <circle className="art-sun" cx="430" cy="52" r="30"/>
+      <path className="art-cloud" d="M96 52a16 16 0 0 1 31-5 13 13 0 0 1 20 11H92a9 9 0 0 1 4-6Zm210-22a13 13 0 0 1 25-4 11 11 0 0 1 17 9h-46a8 8 0 0 1 4-5Z"/>
+      <path className="art-hill-far" d="M0 150c60-42 130-52 200-26 60-40 150-46 220-8 40-18 76-14 100 0v104H0Z"/>
+      {/* Houses, a tower and a dome on the hill */}
+      <g className="art-wall">
+        <rect x="262" y="96" width="46" height="62"/><rect x="316" y="78" width="30" height="80"/><rect x="352" y="104" width="54" height="54"/>
+        <rect x="412" y="116" width="40" height="42"/><rect x="222" y="118" width="36" height="40"/><path d="M366 104a13 13 0 0 1 26 0Z"/>
+      </g>
+      <g className="art-roof">
+        <path d="m258 98 27-20 27 20Zm50-22 23-22 23 22Zm100 42 24-18 24 18Zm-190 2 22-17 22 17Z"/><path d="M377 84h4v8h-4Z"/>
+      </g>
+      <g className="art-window">
+        <path d="M272 108h9v12h-9Zm16 0h9v12h-9Zm-16 22h9v12h-9Zm16 0h9v12h-9Zm37-40h10v14h-10Zm0 26h10v14h-10Zm40 6h9v12h-9Zm17 0h9v12h-9Zm37 6h9v11h-9Zm-190 0h9v11h-9Z"/>
+        <circle cx="331" cy="70" r="4"/>
+      </g>
+      <path className="art-hill" d="M0 172c70-30 150-34 230-14 90-26 190-22 290 6v56H0Z"/>
+      {/* Trees */}
+      <g className="art-trunk"><path d="M468 196v-52h6v52Zm-378 0v-40h5v40Zm52 0v-30h5v30Z"/></g>
+      <g className="art-tree">
+        <circle cx="471" cy="122" r="32"/><circle cx="447" cy="140" r="20"/><circle cx="494" cy="140" r="20"/>
+        <circle cx="92" cy="140" r="22"/><circle cx="144" cy="156" r="16"/>
+      </g>
+      <g className="art-tree-light"><circle cx="463" cy="112" r="13"/><circle cx="86" cy="133" r="9"/></g>
+      {/* A bench and a street lamp */}
+      <g className="art-line">
+        <path d="M196 196v-78m0 0c0-10 16-10 16 0"/><path d="M246 178h68m-68 9h68m-60-9v18m52-18v18m-60-28h68"/>
+      </g>
+      <circle className="art-lamp" cx="212" cy="121" r="5"/>
+      <path className="art-ground" d="M0 196h520v24H0Z"/>
+    </svg>
+  );
+}
+
+/** The small scene on the "How Baladi works" card. */
+export function HowItWorksArt() {
+  return (
+    <svg viewBox="0 0 200 62" className="town-art" aria-hidden="true">
+      <path className="art-hill-far" d="M0 44c40-18 80-20 120-6 30-12 56-10 80 0v24H0Z"/>
+      <g className="art-trunk"><path d="M38 56V34h3v22Zm26 0V26h3v30Zm26 0V38h3v18Z"/></g>
+      <g className="art-tree"><circle cx="39" cy="28" r="11"/><circle cx="65" cy="20" r="13"/><circle cx="91" cy="32" r="10"/></g>
+      <g className="art-wall"><rect x="128" y="28" width="26" height="28"/><rect x="158" y="36" width="20" height="20"/></g>
+      <g className="art-roof"><path d="m125 29 16-12 16 12Zm31 8 12-9 12 9Z"/></g>
+      <path className="art-ground" d="M0 56h200v6H0Z"/>
     </svg>
   );
 }

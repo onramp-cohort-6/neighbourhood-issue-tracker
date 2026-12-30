@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { StatusBadge } from "@/components/resident/status-badge";
+import { Icon } from "@/components/ui/icon";
 import { LoadMore } from "@/components/ui/load-more";
 import { QueryState } from "@/components/ui/query-state";
 import { useDebounced } from "@/hooks/use-debounced";
@@ -83,7 +84,7 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
       onDragEnd={() => { setDragged(null); setOver(null); }}/>
   );
   const row = (issue: StaffIssue) => (
-    <button key={issue.id} onClick={() => onSelect(issue.id)}>
+    <button type="button" key={issue.id} onClick={() => onSelect(issue.id)}>
       <span><small dir="ltr">{issue.refCode}</small>{pick(issue.title)}</span>
       <StatusBadge status={issue.status}/>
     </button>
@@ -98,40 +99,38 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
   const all = stages.flatMap(stage => issuesOf(columns[stage]));
 
   return (
-    <section className={`operations operations-${mode === "manager" ? "admin" : mode}`} aria-label={t("work.workspaceLabel", { role: t(`role.${role}`) })}>
-      <header className="operations-heading">
+    <section className="dashboard" aria-label={t("work.workspaceLabel", { role: t(`role.${role}`) })}>
+      <header className="page-heading">
         <div>
-          <span className="eyebrow">{t(`work.${mode}.eyebrow`, { city: cityName })}</span>
+          <span className="eyebrow">{cityName}</span>
           <h1>{t(`work.${mode}.title`)}</h1>
           <p>{t(`work.${mode}.text`)}</p>
         </div>
       </header>
 
-      <div className="operations-metrics">
+      <div className="stats-grid">
         {stages.map(stage => (
-          <div key={stage}>
-            <span className={`status-badge ${stageClass[stage]}`}><i/>{t(`stage.${stage}`)}</span>
-            <strong>{metrics ? formatNumber(metrics[stage]) : "—"}</strong>
-            <small>{t(`work.metrics.${stage}`)}</small>
-          </div>
+          <article className="stat-card" key={stage}>
+            <span className={`stat-icon ${stage === "reported" ? "slate" : stage === "inProgress" ? "amber" : "mint"}`}><Icon name={stage === "reported" ? "list" : stage === "inProgress" ? "clock" : "check"} size={21}/></span>
+            <div><strong>{metrics ? formatNumber(metrics[stage]) : "—"}</strong><span>{t(`stage.${stage}`)}</span></div>
+          </article>
         ))}
-        <div><span>{t("work.metrics.highPriority")}</span><strong>{urgent === undefined ? "—" : formatNumber(urgent)}</strong><small>{t("work.metrics.highPriorityCaption")}</small></div>
+        <article className="stat-card">
+          <span className="stat-icon red"><Icon name="alert" size={21}/></span>
+          <div><strong>{urgent === undefined ? "—" : formatNumber(urgent)}</strong><span>{t("work.metrics.highPriority")}</span></div>
+        </article>
       </div>
 
-      <div className="operations-toolbar">
-        <label>{t("work.department")}
-          <select value={fieldRoleId} onChange={event => setFieldRoleId(event.target.value)}>
-            <option value="">{t("work.allDepartments")}</option>
-            {fieldRoles.map(item => <option key={item.id} value={item.id}>{pick(item.name)}</option>)}
-          </select>
-        </label>
-        <label className="operations-search">{t("work.find")}<input type="search" maxLength={100} value={text} onChange={event => setText(event.target.value)} placeholder={t("work.findPlaceholder")}/></label>
-        <label>{t("work.priority")}
-          <select value={severity} onChange={event => setSeverity(event.target.value as Severity | "")}>
-            <option value="">{t("work.allPriorities")}</option>
-            {severities.map(item => <option key={item} value={item}>{t(`severity.${item}`)}</option>)}
-          </select>
-        </label>
+      <div className="filters">
+        <label className="search-field"><Icon name="search" size={17}/><span className="sr-only">{t("work.find")}</span><input type="search" maxLength={100} value={text} onChange={event => setText(event.target.value)} placeholder={t("work.findPlaceholder")}/></label>
+        <select aria-label={t("work.department")} value={fieldRoleId} onChange={event => setFieldRoleId(event.target.value)}>
+          <option value="">{t("work.allDepartments")}</option>
+          {fieldRoles.map(item => <option key={item.id} value={item.id}>{pick(item.name)}</option>)}
+        </select>
+        <select aria-label={t("work.priority")} value={severity} onChange={event => setSeverity(event.target.value as Severity | "")}>
+          <option value="">{t("work.allPriorities")}</option>
+          {severities.map(item => <option key={item} value={item}>{t(`severity.${item}`)}</option>)}
+        </select>
       </div>
 
       <div className="board-heading"><div><h2>{t(`work.${mode}.boardTitle`)}</h2><p>{t(`work.${mode}.boardText`)}</p></div></div>
@@ -145,7 +144,7 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
                   onDragOver={event => { if (dragged) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOver(stage); } }}
                   onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(null); }}
                   onDrop={event => drop(event, stage)}>
-                  <header><h3><i/>{t(`stage.${stage}`)}</h3><span>{formatNumber(issuesOf(columns[stage]).length)}{columns[stage].hasNextPage && "+"}</span></header>
+                  <header><h3><i/>{t(`stage.${stage}`)}</h3><span className="count-badge">{formatNumber(issuesOf(columns[stage]).length)}{columns[stage].hasNextPage && "+"}</span></header>
                   <div className="kanban-cards">
                     {issuesOf(columns[stage]).map(card)}
                     {issuesOf(columns[stage]).length === 0 && <p className="board-empty pre-line">{t("work.emptyColumn", { status: t(`stage.${stage}`) })}</p>}
@@ -189,7 +188,7 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
 
           <div className="viewer-departments closed-issues">
             <section>
-              <h3>{t("work.closedTitle")}<button className="text-button" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}>{t(showClosed ? "work.closedHide" : "work.closedShow")}</button></h3>
+              <h3>{t("work.closedTitle")}<button type="button" className="text-button" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}>{t(showClosed ? "work.closedHide" : "work.closedShow")}</button></h3>
               {showClosed && <QueryState isPending={closed.isPending} error={closed.error} onRetry={() => void closed.refetch()}/>}
               {showClosed && issuesOf(closed).map(row)}
               {showClosed && closed.data && issuesOf(closed).length === 0 && <p className="board-empty">{t("work.emptyMatching")}</p>}
