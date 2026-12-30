@@ -20,7 +20,7 @@ import {
   staff,
 } from './backend.mjs';
 import { AI_URL, MAIL_URL, mode, start, stop } from './services.mjs';
-import { demoMunicipality, job, main, shared, tenant } from './store.mjs';
+import { addJob, demoMunicipality, job, main, shared, tenant } from './store.mjs';
 import { calls as recorded, kindOf, trace } from './trace.mjs';
 
 const WAIT_MS = 60_000;
@@ -239,7 +239,8 @@ export const SCENARIOS = {
 
   aiDown: {
     title: 'The AI service is down',
-    about: 'Stops the AI service, sends a report, starts it again.',
+    about:
+      'Stops the AI service, sends a report, starts it again, then runs the hourly sweep that asks the AI again about what it missed. The sweep takes the ten oldest such issues, so it is run up to three times.',
     paid: true,
     async run({ consoleUrl }) {
       let result;
@@ -251,12 +252,35 @@ export const SCENARIOS = {
         await until('the AI service to come back', aiIsUp);
       }
       const { row, issue } = result;
+      const now = async () =>
+        (await tenant(row.municipality_id, 'select * from issue where id = $1', [row.issue_id]))[0];
+      let later = issue;
+      let sweeps = [];
+      for (let run = 0; run < 3 && later.category === 'other'; run += 1) {
+        const jobId = await addJob(shared.QUEUES.reportProcessing, { reanalyse: true });
+        const swept = await until(
+          'the worker to analyse again what the AI missed',
+          async () => {
+            const found = await job(shared.QUEUES.reportProcessing, jobId);
+            return found?.finishedAt ? found : null;
+          },
+          240_000,
+        );
+        sweeps = [...sweeps, swept.failed ?? swept.result];
+        later = await now();
+      }
       return {
         reportId: row.id,
         checks: [
           check('the report is not lost', row.status === 'routed', row.status),
           check('staff are asked to review it', issue.needs_review, issue.needs_review),
-          check('its category is still "other"', issue.category === 'other', issue.category),
+          check('its category is "other" at first', issue.category === 'other', issue.category),
+          check('once the service is back, the sweep classifies it', later.category !== 'other', {
+            category: later.category,
+            needsReview: later.needs_review,
+            team: later.field_role_id,
+            sweeps,
+          }),
         ],
       };
     },

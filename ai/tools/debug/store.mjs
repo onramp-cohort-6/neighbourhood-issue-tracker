@@ -166,6 +166,13 @@ export async function jobs(name, limit = 25) {
   return Promise.all(found.filter(Boolean).map(jobView));
 }
 
+/** Adds a job now that the worker's schedule adds by itself, such as an hourly sweep. Its ID. */
+export async function addJob(name, data) {
+  if (!Object.values(shared.QUEUES).includes(name)) throw new Refused(`no queue ${name}`);
+  const added = await queue(name).add('console', data, shared.DEFAULT_JOB_OPTIONS);
+  return added.id;
+}
+
 export async function job(name, id) {
   const found = await queue(name).getJob(id);
   return found ? jobView(found) : null;
