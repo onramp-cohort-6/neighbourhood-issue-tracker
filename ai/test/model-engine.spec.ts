@@ -52,8 +52,13 @@ beforeAll(async () => {
     .withMetadata({ orientation: 6 })
     .jpeg()
     .toBuffer();
+  let flakyAsked = 0;
   media = createServer((req, res) => {
     if (req.url?.startsWith('/photo')) return void res.end(photo);
+    // The API on a bad moment: busy the first time, fine the second.
+    if (req.url === '/flaky')
+      return void ((flakyAsked += 1) > 1 ? res.end(photo) : res.writeHead(503).end());
+    if (req.url === '/down') return void res.writeHead(503).end();
     res.writeHead(404).end();
   });
   await new Promise<void>((resolve) => media.listen(0, '127.0.0.1', resolve));
@@ -217,6 +222,12 @@ describe('photos that cannot be used', () => {
     await expect(work).rejects.toBeInstanceOf(PhotoError);
     expect(llm.requests).toHaveLength(0);
   });
+
+  it('asks again for a photo the API could not serve at first, and analyses it', async () => {
+    const llm = new FakeLlm([analysis]);
+    await engineWith(llm).analyzeReport(report({ photoUrls: [`${origin}/flaky`] }));
+    expect(llm.requests[0]?.images).toHaveLength(1);
+  });
 });
 
 describe('over HTTP', () => {
@@ -285,6 +296,15 @@ describe('over HTTP', () => {
       expect((await post(new FakeLlm([failure]), report())).statusCode).toBe(status);
     },
   );
+
+  it('answers 503 when no photo could be fetched but asking again may work', async () => {
+    const response = await post(new FakeLlm([analysis]), report({ photoUrls: [`${origin}/down`] }));
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toMatchObject({
+      code: 'PHOTO_UNREACHABLE',
+      details: { reason: 'unreachable' },
+    });
+  });
 
   it('answers 422 when no photo can be used', async () => {
     const response = await post(new FakeLlm([analysis]), report({ photoUrls: [`${origin}/gone`] }));

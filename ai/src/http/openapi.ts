@@ -82,7 +82,7 @@ const OPERATIONS: readonly Operation[] = [
     request: analyzeReportRequestSchema,
     response: analyzeReportResponseSchema,
     extras: analysisExtrasSchema,
-    errors: [...ALWAYS, 'PHOTO_UNUSABLE', ...MODEL],
+    errors: [...ALWAYS, 'PHOTO_UNUSABLE', 'PHOTO_UNREACHABLE', ...MODEL],
   },
   {
     path: AI_ENDPOINTS.matchFieldRole,
@@ -155,7 +155,8 @@ const ERROR_MEANING: Record<ErrorCode, string> = {
   UNSUPPORTED_CONTRACT_VERSION: 'X-Contract-Version is missing or not supported',
   UNAUTHENTICATED: 'The bearer token is missing or wrong',
   NOT_FOUND: 'No such route: also the answer of an endpoint whose switch is off',
-  PHOTO_UNUSABLE: 'No photo of the report could be downloaded and read',
+  PHOTO_UNUSABLE: 'No photo of the report is a picture the service accepts',
+  PHOTO_UNREACHABLE: 'No photo could be fetched just now: the same request may work in a moment',
   INTERNAL: 'An unexpected failure',
   BAD_MODEL_OUTPUT: "The model's answer is outside the contract and was not sent",
   BUDGET_REACHED: "Today's spending limit on models is reached",

@@ -124,7 +124,7 @@
             }
           },
           "422": {
-            "description": "PHOTO_UNUSABLE: No photo of the report could be downloaded and read",
+            "description": "PHOTO_UNUSABLE: No photo of the report is a picture the service accepts",
             "content": {
               "application/json": {
                 "schema": {
@@ -164,7 +164,7 @@
             }
           },
           "503": {
-            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "description": "PHOTO_UNREACHABLE: No photo could be fetched just now: the same request may work in a moment. PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
             "content": {
               "application/json": {
                 "schema": {
@@ -906,6 +906,7 @@
                   "UNAUTHENTICATED",
                   "NOT_FOUND",
                   "PHOTO_UNUSABLE",
+                  "PHOTO_UNREACHABLE",
                   "INTERNAL",
                   "BAD_MODEL_OUTPUT",
                   "BUDGET_REACHED",
