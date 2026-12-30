@@ -32,6 +32,30 @@ export function afterCursor(
   return sql`(${left}) ${operator} (${right})`;
 }
 
+export interface SortKey {
+  by: AnyPgColumn | SQL;
+  direction: SortDirection;
+}
+
+/**
+ * The rows after the cursor for a sort whose keys do not all go the same way, where a
+ * row comparison cannot say it: each key decides among the rows equal on the keys before
+ * it. The last key must be unique.
+ *
+ *   where score < 90 or (score = 90 and upvotes < 2) or (score = 90 and upvotes = 2 and id > 'iss_…')
+ */
+export function afterKeys(keys: readonly SortKey[], values: readonly (string | number)[]): SQL {
+  if (keys.length !== values.length) {
+    throw new Error(`Cursor has ${values.length} values for ${keys.length} sort columns`);
+  }
+  const steps = keys.map((key, at) => {
+    const equal = keys.slice(0, at).map((before, index) => sql`${before.by} = ${values[index]}`);
+    const beyond = sql`${key.by} ${sql.raw(key.direction === 'desc' ? '<' : '>')} ${values[at]}`;
+    return sql`(${sql.join([...equal, beyond], sql` and `)})`;
+  });
+  return sql`(${sql.join(steps, sql` or `)})`;
+}
+
 /** SQL for a geography point from coordinates. */
 export function geoPoint(point: { lat: number; lng: number }): SQL {
   return sql`ST_SetSRID(ST_MakePoint(${point.lng}, ${point.lat}), 4326)::geography`;

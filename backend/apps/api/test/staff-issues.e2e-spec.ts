@@ -198,6 +198,58 @@ describe('Staff issues (e2e)', () => {
     expect(second.body.items[0].id).toBe(ids[1]);
   });
 
+  it('orders issues of the same priority by severity, then support, then the one waiting longest', async () => {
+    // Four issues on the life-safety floor, so all at 90, made in this order.
+    const title = `Tie ${newId('report').slice(-8)}`;
+    const tied = async (severity: 'medium' | 'critical', upvotes: number): Promise<string> => {
+      const { issueId } = await db.transaction((tx) =>
+        createIssueFromReport(tx, {
+          reportId: newId('report'),
+          refCode: newRefCode(),
+          status: 'reported',
+          category: 'pothole',
+          severity,
+          hazards: ['electrical'],
+          title: { en: title },
+          description: null,
+          location: { lat: 33.98, lng: 35.63 },
+          fieldRoleId: null,
+          needsReview: false,
+          reportedAt: new Date(),
+          photos: [],
+        }),
+      );
+      created.push(issueId);
+      await db.update(issue).set({ upvoteCount: upvotes }).where(eq(issue.id, issueId));
+      expect(await refreshIssuePriority(db, issueId)).toBe(90);
+      return issueId;
+    };
+    const waitingLongest = await tied('medium', 0);
+    const newest = await tied('medium', 0);
+    const supported = await tied('medium', 5);
+    const critical = await tied('critical', 0);
+    const order = [critical, supported, waitingLongest, newest];
+
+    const page = (query: object) =>
+      request(http)
+        .get('/v1/staff/issues')
+        .query({ sort: 'priority', search: title, ...query })
+        .set(as('manager'))
+        .expect(200);
+    const all = await page({ limit: 100 });
+    expect(all.body.items.map((item: { id: string }) => item.id)).toEqual(order);
+
+    // Page by page, the same order, with no issue twice and none skipped.
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const { body } = await page({ limit: 1, ...(cursor ? { cursor } : {}) });
+      seen.push(...body.items.map((item: { id: string }) => item.id));
+      cursor = body.nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen).toEqual(order);
+  });
+
   it('raises the priority of an issue that only waits, on the hourly refresh', async () => {
     const id = await newIssue();
     const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 3600_000);

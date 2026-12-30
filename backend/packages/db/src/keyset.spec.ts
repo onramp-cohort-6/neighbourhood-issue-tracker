@@ -1,6 +1,6 @@
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
-import { afterCursor } from './keyset.js';
+import { afterCursor, afterKeys } from './keyset.js';
 import { issue } from './municipality/schema.js';
 
 const dialect = new PgDialect();
@@ -21,5 +21,25 @@ describe('keyset pagination', () => {
 
   it('refuses a cursor that does not fit the sort', () => {
     expect(() => afterCursor([issue.id], [1, 'iss_x'], 'desc')).toThrow(/2 values for 1/);
+  });
+
+  it('pages a sort whose keys go different ways: each key decides where the ones before are equal', () => {
+    const query = dialect.sqlToQuery(
+      afterKeys(
+        [
+          { by: issue.priorityScore, direction: 'desc' },
+          { by: issue.upvoteCount, direction: 'desc' },
+          { by: issue.id, direction: 'asc' },
+        ],
+        [90, 2, 'iss_x'],
+      ),
+    );
+    expect(query.sql).toBe(
+      '(("issue"."priority_score" < $1) or ("issue"."priority_score" = $2 and "issue"."upvote_count" < $3) or ("issue"."priority_score" = $4 and "issue"."upvote_count" = $5 and "issue"."id" > $6))',
+    );
+    expect(query.params).toEqual([90, 90, 2, 90, 2, 'iss_x']);
+    expect(() => afterKeys([{ by: issue.id, direction: 'asc' }], [1, 'iss_x'])).toThrow(
+      /2 values for 1/,
+    );
   });
 });

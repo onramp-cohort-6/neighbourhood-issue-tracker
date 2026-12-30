@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  afterCursor,
+  afterKeys,
   and,
   areaIdAt,
   asc,
@@ -20,11 +20,13 @@ import {
   type MunicipalityExecutor,
   type MunicipalityTx,
   type SQL,
+  type SortKey,
   type StoredPhoto,
 } from '@nit/db';
 import {
   DASHBOARD_ACTIVITY_LIMIT,
   DASHBOARD_ACTIVITY_TYPES,
+  ISSUE_SEVERITIES,
   ISSUE_STATUSES,
   isOpen,
   type IssueListQuery,
@@ -85,21 +87,30 @@ const detailColumns = {
   stillThereAnswerAt: issue.stillThereAnswerAt,
 };
 
-/** Columns and direction of each sort. The last column is unique, so the order is total. */
-const SORTS: Record<
-  IssueSort,
-  {
-    columns: [
-      typeof issue.upvoteCount | typeof issue.priorityScore | typeof issue.id,
-      ...(typeof issue.id)[],
-    ];
-    direction: 'asc' | 'desc';
-  }
-> = {
-  newest: { columns: [issue.id], direction: 'desc' },
-  oldest: { columns: [issue.id], direction: 'asc' },
-  most_upvoted: { columns: [issue.upvoteCount, issue.id], direction: 'desc' },
-  priority: { columns: [issue.priorityScore, issue.id], direction: 'desc' },
+/** 1 for the mildest severity, 4 for critical. */
+const SEVERITY_RANK = sql<number>`array_position(array[${sql.raw(
+  ISSUE_SEVERITIES.map((severity) => `'${severity}'`).join(', '),
+)}], ${issue.severity})`.mapWith(Number);
+
+/**
+ * The keys of each sort, first to last. The last one is unique, so the order is total.
+ * By priority, many issues share a score (every one on the life-safety floor has 90):
+ * among them the more severe comes first, then the more supported, then the one that
+ * has waited longest (IDs sort by time).
+ */
+const SORTS: Record<IssueSort, readonly SortKey[]> = {
+  newest: [{ by: issue.id, direction: 'desc' }],
+  oldest: [{ by: issue.id, direction: 'asc' }],
+  most_upvoted: [
+    { by: issue.upvoteCount, direction: 'desc' },
+    { by: issue.id, direction: 'desc' },
+  ],
+  priority: [
+    { by: issue.priorityScore, direction: 'desc' },
+    { by: SEVERITY_RANK, direction: 'desc' },
+    { by: issue.upvoteCount, direction: 'desc' },
+    { by: issue.id, direction: 'asc' },
+  ],
 };
 
 export type IssueSummaryRow = Awaited<ReturnType<IssuesRepository['list']>>[number];
@@ -167,21 +178,23 @@ export class IssuesRepository {
       query.search
         ? containsText([issue.titleEn, issue.titleAr, issue.titleFr, issue.refCode], query.search)
         : undefined,
-      query.cursor ? afterCursor(sort.columns, query.cursor, sort.direction) : undefined,
+      query.cursor ? afterKeys(sort, query.cursor) : undefined,
     ];
-    const order = sort.direction === 'desc' ? desc : asc;
     return db
       .select(summaryColumns)
       .from(issue)
       .where(and(...conditions))
-      .orderBy(...sort.columns.map((column) => order(column)))
+      .orderBy(...sort.map((key) => (key.direction === 'desc' ? desc(key.by) : asc(key.by))))
       .limit(query.limit + 1);
   }
 
   /** Cursor values of a row for the given sort. */
   cursorOf(row: IssueSummaryRow, sort: IssueSort): (string | number)[] {
     if (sort === 'most_upvoted') return [row.upvoteCount, row.id];
-    if (sort === 'priority') return [row.priorityScore, row.id];
+    if (sort === 'priority') {
+      const severityRank = ISSUE_SEVERITIES.indexOf(row.severity) + 1;
+      return [row.priorityScore, severityRank, row.upvoteCount, row.id];
+    }
     return [row.id];
   }
 

@@ -481,11 +481,15 @@ off). A manager hands the issue over with `POST /v1/staff/issues/{id}/transfer`.
 
 Each issue has a priority score from 0 to 100, so staff can sort the list by what to look
 at first (`GET /v1/staff/issues?sort=priority`). The formula is `priorityScore` in
-`packages/shared/src/priority.ts`: severity (40), a hazard the AI saw (25), upvotes (20)
-and time waiting (15), with a floor of 90 for anything critical or life-threatening. The
-weights are a starting point; they are named constants in that file.
+`packages/shared/src/priority.ts`: severity (40), a hazard (25; the AI's list, or the one
+staff put in its place), upvotes (20) and time waiting (15), with a floor of 90 for anything
+critical or life-threatening. The weights are a starting point; they are named constants in
+that file.
 
-The score is stored on the issue (`priority_score`) so the sort uses an index. It is
+Many issues share a score: every one on the floor has exactly 90. Among equals the list puts
+the more severe first, then the more supported, then the one that has waited longest.
+
+The score is stored on the issue (`priority_score`) so the sort need not compute it. It is
 derived and never edited: `recordIssueChange` recomputes it inside every issue change, and
 the hourly `sla` job recomputes open issues, because waiting counts too. The issue detail
 also returns the parts of the score as codes (`priorityReasons`) for the dashboard to explain.
