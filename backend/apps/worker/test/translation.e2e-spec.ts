@@ -161,6 +161,48 @@ describe('Translation job (e2e)', () => {
     expect(later?.titleFr).toBe('[fr] Broken streetlight');
   });
 
+  describe('the sweep, for an issue the AI did not analyse', () => {
+    const swept = async () => (await service.missing(db)).map((row) => row.id);
+
+    /** As the pipeline writes it: a title in every language, the resident's words in one. */
+    async function unanalysedIssue(description: string | null): Promise<string> {
+      const id = await englishOnlyIssue();
+      await db
+        .update(issue)
+        .set({ titleAr: 'بلاغ NIT-1', titleFr: 'Signalement NIT-1', descriptionEn: description })
+        .where(eq(issue.id, id));
+      return id;
+    }
+
+    it('takes a description that misses a language, though the titles are complete', async () => {
+      const id = await unanalysedIssue('It has been dark for a week');
+      expect(await swept()).toContain(id);
+
+      // The translator is down: nothing is filled, and the sweep finds the issue again.
+      translator.failFor.add('ar').add('fr');
+      try {
+        expect(await service.translateIssue(db, id)).toBe(false);
+      } finally {
+        translator.failFor.clear();
+      }
+      expect(await swept()).toContain(id);
+
+      expect(await service.translateIssue(db, id)).toBe(true);
+      const [row] = await db.select().from(issue).where(eq(issue.id, id));
+      expect(row).toMatchObject({
+        titleAr: 'بلاغ NIT-1',
+        descriptionEn: 'It has been dark for a week',
+        descriptionAr: '[ar] It has been dark for a week',
+        descriptionFr: '[fr] It has been dark for a week',
+      });
+      expect(await swept()).not.toContain(id);
+    });
+
+    it('leaves an issue without a description alone', async () => {
+      expect(await swept()).not.toContain(await unanalysedIssue(null));
+    });
+  });
+
   it('fills a field role, never overwriting what a person wrote', async () => {
     const id = newId('fieldRole');
     roleIds.push(id);
