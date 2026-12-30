@@ -587,6 +587,7 @@ export interface paths {
          *     | `description` | body | no | type string → `INVALID_TYPE`<br>max 1000 characters → `TOO_BIG` | Optional: what is wrong, in any language. |
          *     | `locale` | body | no | type enum → `INVALID_TYPE`<br>one of: en, ar, fr → `INVALID_VALUE` | Language the resident wrote in, and the app language. |
          *     | `separate` | body | no | type enum → `INVALID_TYPE`<br>one of: true, false → `INVALID_VALUE` | Send `true` when the resident was shown the open issues nearby and says this is a different one. The report then always becomes an issue of its own; staff see the nearby issue as a possible duplicate. |
+         *     | `followEmail` | body | no | type string → `INVALID_TYPE`<br>max 254 characters → `TOO_BIG`<br>format: email → `INVALID_FORMAT`<br>matches ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$ → `INVALID_FORMAT` | Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected. |
          *     | `photos` | body | yes | required → `REQUIRED`<br>type file[] → `INVALID_TYPE`<br>required → `REQUIRED`<br>min 1 files → `TOO_SMALL`<br>max 3 files → `TOO_BIG` | image/jpeg, image/png, image/webp; up to 8 MB each. |
          *
          *     ### Errors
@@ -3696,6 +3697,12 @@ export interface operations {
                      * @enum {string}
                      */
                     separate?: "true" | "false";
+                    /**
+                     * Format: email
+                     * @description Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected.
+                     * @example resident@example.org
+                     */
+                    followEmail?: string;
                     /** @description image/jpeg, image/png, image/webp; up to 8 MB each. */
                     photos: string[];
                 };

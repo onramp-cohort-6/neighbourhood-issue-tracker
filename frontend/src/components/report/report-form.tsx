@@ -37,6 +37,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const [step, setStep] = useState<StepKey>("photo");
   const [pin, setPin] = useState<Pin>();
   const [description, setDescription] = useState("");
+  const [followEmail, setFollowEmail] = useState("");
   const [duplicateChecked, setDuplicateChecked] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -74,6 +75,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
       if (description.trim()) form.append("description", description.trim());
       // The resident was shown the open issues nearby and ticked that this is another one.
       if (similar.length > 0 && duplicateChecked) form.append("separate", "true");
+      if (followEmail.trim()) form.append("followEmail", followEmail.trim());
       picker.appendTo(form);
       return unwrap(publicApi.POST("/v1/reports", { params: { header }, ...asMultipart(form) }));
     }),
@@ -90,6 +92,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   function goTo(next: StepKey) { setProblem(""); send.reset(); setStep(next); }
   function next() {
     if (step === "photo" && picker.photos.length === 0) return setProblem(t("report.errorPhoto"));
+    if (step === "details" && followEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(followEmail.trim())) return setProblem(t("report.errorEmail"));
     if (step === "location" && !confirmed) return setProblem(t(pin ? "report.errorConfirmPin" : "report.errorLocation"));
     goTo(stepKeys[index + 1]);
   }
@@ -127,6 +130,10 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
             </label>
             <p className="small muted">{t("report.details.hint")}</p>
             {guessed && <p className="category-guess" role="status"><Icon name="spark" size={16}/><span>{tr("report.details.guess", { category: <strong>{t(`category.${guessed}`)}</strong> })}</span></p>}
+            <label>{t("report.details.follow")} <span className="optional">{t("common.optional")}</span>
+              <input type="email" inputMode="email" autoComplete="email" maxLength={254} value={followEmail} onChange={event => setFollowEmail(event.target.value)} placeholder={t("follow.placeholder")}/>
+            </label>
+            <p className="small muted">{t("report.details.followHint")}</p>
           </div>
         )}
         {step === "review" && confirmed && (
