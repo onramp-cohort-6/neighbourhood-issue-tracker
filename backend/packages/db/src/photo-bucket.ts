@@ -9,9 +9,13 @@ import type { PhotoContentType } from '@nit/shared';
  * points to, so both build their client here with the same limits.
  */
 
-/** Keys the API hands out: `reports/2026/12/med_….jpg`. Anything else is refused. */
+/**
+ * Keys the API hands out: `reports/2026/12/med_….jpg`. Anything else is refused.
+ * `branding/` holds logos: served and backed up like photos, but not in PHOTO_FOLDERS,
+ * so the worker neither makes thumbnails for them nor sweeps them as unused.
+ */
 export const STORED_PATH_PATTERN =
-  /^(reports|resolutions)\/\d{4}\/\d{2}\/med_[0-9a-z]{26}\.(jpg|png|webp)$/;
+  /^(reports|resolutions|branding)\/\d{4}\/\d{2}\/med_[0-9a-z]{26}\.(jpg|png|webp)$/;
 
 /** A photo's thumbnail is kept beside it: `reports/2026/12/med_….jpg.thumb.webp`. */
 const THUMBNAIL_SUFFIX = '.thumb.webp';
@@ -33,6 +37,8 @@ export function contentTypeOfPath(path: string): PhotoContentType {
 
 export const PHOTO_FOLDERS = ['reports', 'resolutions'] as const;
 export type PhotoFolder = (typeof PHOTO_FOLDERS)[number];
+export const LOGO_FOLDER = 'branding';
+export type StoredFolder = PhotoFolder | typeof LOGO_FOLDER;
 
 export interface PhotoBucketConfig {
   /** Empty: AWS S3 itself. */

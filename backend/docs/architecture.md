@@ -325,6 +325,13 @@ sequenceDiagram
   the ticket the report becomes, a merged one included. The address stays on the report only
   until it is processed, and is dropped when the report is rejected. When staff merge two
   tickets, the followers of the closed one are told and move to the one that stays open.
+- **Branding.** Each municipality has a colour and a logo (`theme_color`, `logo_path` on
+  `municipality`), set by its manager; the platform has its own in the one-row table
+  `platform_setting`, set by the platform admin. Both live in the main database because they
+  are shown before anyone signs in. Only one colour is stored: the apps derive the shades and
+  choose readable text, so any colour is accepted. Logos sit in the photo bucket under
+  `branding/`, which is served and backed up like photos but is not one of `PHOTO_FOLDERS`, so
+  the worker makes no thumbnails for them and never sweeps them as unused.
 - **Routing to a field officer.** The AI matches the classified issue against the municipality's
   role descriptions; staff can reassign.
 

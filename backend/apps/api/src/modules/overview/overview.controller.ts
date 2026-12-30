@@ -132,8 +132,8 @@ export class OverviewController {
   @ApiDoc({
     summary: 'How many public issues are there?',
     description:
-      'Public issues by status, and their upvotes together, for one municipality or all of them.',
-    whenToUse: 'The numbers at the top of the resident app home.',
+      'Public issues by status and by category, their upvotes together, and how many were reported and resolved on each of the last 30 days; for one municipality or all of them.',
+    whenToUse: 'The numbers and charts of the resident app home and of the dashboards.',
     usedBy: ['resident-app'],
     access: 'public',
     query: issueStatsQuerySchema,
@@ -144,6 +144,11 @@ export class OverviewController {
         total: 48,
         byStatus: { reported: 10, acknowledged: 6, in_progress: 9, resolved: 23 },
         upvotes: 131,
+        byCategory: [
+          { category: 'pothole', count: 17 },
+          { category: 'streetlight', count: 9 },
+        ],
+        trend: [{ date: '2026-12-30', reported: 4, resolved: 2 }],
       },
     },
     notes: [INDEX_NOTE, 'An unknown municipality answers zeros.'],

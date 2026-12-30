@@ -1,7 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { TenantDbProvider, localizedFrom, pendingSyncLagSeconds, stillThereRow } from '@nit/db';
 import {
+  DAY_MS,
   MAP_MAX_ITEMS,
+  REPORT_DAY_TIME_ZONE,
+  STATS_TREND_DAYS,
   NEARBY_MAX_ITEMS,
   toPage,
   toStillThere,
@@ -110,8 +113,27 @@ export class OverviewService {
   }
 
   async stats(municipalityId?: string): Promise<IssueStats> {
-    const { upvotes, ...counts } = await this.repo.stats(municipalityId);
-    return { ...withTotal(counts), upvotes };
+    const days = lastDays(STATS_TREND_DAYS);
+    // A day early: the first day in Lebanon starts before the same day in UTC.
+    const since = new Date(`${days[0]}T00:00:00Z`).getTime() - DAY_MS;
+    const [{ upvotes, ...counts }, byCategory, reported, resolved] = await Promise.all([
+      this.repo.stats(municipalityId),
+      this.repo.categoryCounts(municipalityId),
+      this.repo.dailyCounts('reportedAt', new Date(since), municipalityId),
+      this.repo.dailyCounts('resolvedAt', new Date(since), municipalityId),
+    ]);
+    const on = (rows: { date: string; count: number }[], date: string) =>
+      rows.find((row) => row.date === date)?.count ?? 0;
+    return {
+      ...withTotal(counts),
+      upvotes,
+      byCategory,
+      trend: days.map((date) => ({
+        date,
+        reported: on(reported, date),
+        resolved: on(resolved, date),
+      })),
+    };
   }
 
   async nearby(query: NearbyQuery): Promise<{ items: NearbyIssue[] }> {
@@ -155,4 +177,12 @@ export class OverviewService {
     const known = lags.filter((lag): lag is number => lag !== null);
     return known.length > 0 ? Math.max(...known) : null;
   }
+}
+
+/** The last `count` days in Lebanon as `YYYY-MM-DD`, oldest first, today last. */
+export function lastDays(count: number, now = Date.now()): string[] {
+  const format = new Intl.DateTimeFormat('en-CA', { timeZone: REPORT_DAY_TIME_ZONE });
+  return Array.from({ length: count }, (_, index) =>
+    format.format(new Date(now - (count - 1 - index) * DAY_MS)),
+  );
 }

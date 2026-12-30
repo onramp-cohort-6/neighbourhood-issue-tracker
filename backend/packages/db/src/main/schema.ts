@@ -1,7 +1,8 @@
 /**
  * MAIN DATABASE: platform-wide data.
  *
- * - municipality   the registry: names, boundary, where its database lives
+ * - municipality   the registry: names, boundary, branding, where its database lives
+ * - platform_setting the platform's own branding (one row)
  * - account        staff sign-in (every role); which municipality each works for
  * - auth_session   refresh tokens, rotated on use
  * - account_token  one-time setup links: invitations and password resets
@@ -85,6 +86,9 @@ export const municipality = pgTable(
     status: text('status').$type<MunicipalityStatus>().notNull().default('onboarding'),
     dbRef: jsonb('db_ref').$type<DbRef>().notNull(),
     boundary: geographyMultiPolygon('boundary'),
+    // Branding (see @nit/shared branding.ts). The logo is an object key, never a URL.
+    themeColor: text('theme_color'),
+    logoPath: text('logo_path'),
     ...timestamps(),
   },
   (t) => [
@@ -101,6 +105,17 @@ export const municipality = pgTable(
     oneOf('municipality_status_valid', t.status, MUNICIPALITY_STATUSES),
   ],
 );
+
+/**
+ * The platform's own logo and colour, for the sign-in page and the platform admin.
+ * One row, created on the first change.
+ */
+export const platformSetting = pgTable('platform_setting', {
+  id: text('id').primaryKey(),
+  themeColor: text('theme_color'),
+  logoPath: text('logo_path'),
+  ...timestamps(),
+});
 
 export type Municipality = typeof municipality.$inferSelect;
 export type NewMunicipality = typeof municipality.$inferInsert;

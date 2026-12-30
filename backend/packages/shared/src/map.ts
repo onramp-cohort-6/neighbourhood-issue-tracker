@@ -110,10 +110,25 @@ const publicStatusCounts = z
   })
   .describe('Issues in each public status now.');
 
+/** How many days of `trend` the statistics carry. */
+export const STATS_TREND_DAYS = 30;
+
 export const issueStatsSchema = z.object({
   total: z.number().int().describe('Every public issue: the sum of `byStatus`.'),
   byStatus: publicStatusCounts,
   upvotes: z.number().int().describe('The `upvoteCount` of all of them together.'),
+  byCategory: z
+    .array(z.object({ category: z.enum(ISSUE_CATEGORIES), count: z.number().int() }))
+    .describe('Public issues per category, the largest first. Categories with none are left out.'),
+  trend: z
+    .array(
+      z.object({
+        date: z.string().describe('A day in Lebanon, `YYYY-MM-DD`.'),
+        reported: z.number().int().describe('Public issues reported that day.'),
+        resolved: z.number().int().describe('Issues resolved that day.'),
+      }),
+    )
+    .describe(`The last ${STATS_TREND_DAYS} days, oldest first, today last. Every day is present.`),
 });
 export type IssueStats = z.infer<typeof issueStatsSchema>;
 

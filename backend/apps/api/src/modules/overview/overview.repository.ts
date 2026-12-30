@@ -7,6 +7,7 @@ import {
   desc,
   eq,
   geoPoint,
+  gte,
   inArray,
   isNotNull,
   latLngOf,
@@ -19,6 +20,7 @@ import {
 } from '@nit/db';
 import {
   DUPLICATE_RADIUS_METERS,
+  REPORT_DAY_TIME_ZONE,
   ISSUE_SEVERITIES,
   ISSUE_STATUSES,
   PUBLIC_STATUSES,
@@ -73,6 +75,8 @@ const STATUS_COUNTS = {
   in_progress: countOf(eq(issueIndex.status, 'in_progress')),
   resolved: countOf(eq(issueIndex.status, 'resolved')),
 };
+
+const ofMunicipality = (id?: string) => (id ? eq(issueIndex.municipalityId, id) : undefined);
 
 export type PublicIssueRow = NonNullable<Awaited<ReturnType<OverviewRepository['findPublic']>>>;
 
@@ -141,6 +145,26 @@ export class OverviewRepository {
         and(IS_PUBLIC, municipalityId ? eq(issueIndex.municipalityId, municipalityId) : undefined),
       );
     return row!;
+  }
+
+  /** Public issues per category, the largest first. */
+  async categoryCounts(municipalityId?: string) {
+    return this.db
+      .select({ category: issueIndex.category, count: sql<number>`count(*)::int` })
+      .from(issueIndex)
+      .where(and(IS_PUBLIC, ofMunicipality(municipalityId)))
+      .groupBy(issueIndex.category)
+      .orderBy(desc(sql`count(*)`), asc(issueIndex.category));
+  }
+
+  /** Public issues per day in Lebanon, by when they were reported or resolved, since `since`. */
+  async dailyCounts(column: 'reportedAt' | 'resolvedAt', since: Date, municipalityId?: string) {
+    const day = sql<string>`to_char(${issueIndex[column]} at time zone ${sql.raw(`'${REPORT_DAY_TIME_ZONE}'`)}, 'YYYY-MM-DD')`;
+    return this.db
+      .select({ date: day, count: sql<number>`count(*)::int` })
+      .from(issueIndex)
+      .where(and(IS_PUBLIC, ofMunicipality(municipalityId), gte(issueIndex[column], since)))
+      .groupBy(day);
   }
 
   /** One issue the public may see (never rejected or duplicate), or null. */
