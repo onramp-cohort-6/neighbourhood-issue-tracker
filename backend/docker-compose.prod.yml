@@ -124,6 +124,8 @@ services:
       # The AI service downloads photos from the API inside this network, not through
       # the public address. Must match PHOTO_ALLOWED_ORIGINS of the ai service.
       CIVIC_AI_PHOTO_BASE_URL: http://api:3000
+      # Below this confidence staff review what the AI chose (see .env.production.example).
+      AI_REVIEW_BELOW_CONFIDENCE: ${AI_REVIEW_BELOW_CONFIDENCE:-0.9}
     # A job may be waiting on the AI service (up to 20 s) when the worker is stopped.
     stop_grace_period: 30s
 

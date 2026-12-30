@@ -94,7 +94,9 @@ interface Judged {
  *
  *   1. load the report (main DB); stop if it was already processed
  *   2. no municipality covers it: leave it in the unassigned pool
- *   3. AI: valid? category, severity, title (never blocks: failure = needs review)
+ *   3. AI: valid? category, severity, title (never blocks: failure = needs review). "Not
+ *      a civic issue" rejects the report only when the AI was sure and the report gave it
+ *      no orders; otherwise a person decides (created `reported` with `needsReview`)
  *   4. is it an issue that is already open? The AI compares the report with the open
  *      issues within 150 m. Without an AI opinion: same category within 150 m.
  *   5. municipality DB, one transaction, category locked:
@@ -190,6 +192,9 @@ export class ReportPipeline {
     const suspicious = analysis.ok && analysis.instructionsInInput === true;
     // The AI answered but was not sure: staff check what it chose.
     const unsure = analysis.ok && analysis.confidence < this.env.AI_REVIEW_BELOW_CONFIDENCE;
+    // "Not a civic issue" hides the report from everyone, so it takes a sure answer that
+    // nothing steered. In doubt the issue is created and a person decides.
+    const rejected = analysis.ok && !analysis.valid && !suspicious && !unsure;
 
     // Decided outside the transaction first (the AI is slow), so the AI is not asked to
     // route an issue that is about to become an upvote. Checked again under the lock below.
@@ -248,7 +253,7 @@ export class ReportPipeline {
       const { issueId } = await createIssueFromReport(tx, {
         reportId: row.id,
         refCode: row.refCode,
-        status: valid ? 'reported' : analysis.ok ? 'rejected' : 'reported',
+        status: rejected ? 'rejected' : 'reported',
         category: analysis.ok ? analysis.category : 'other',
         severity: analysis.ok ? analysis.severity : 'medium',
         title: analysis.ok ? analysis.title : fallbackTitle,
@@ -269,14 +274,19 @@ export class ReportPipeline {
         reportedAt: row.createdAt,
         photos: row.photos,
         events:
-          analysis.ok && !analysis.valid
+          analysis.ok && rejected
             ? [
                 {
                   type: 'status_changed',
                   actorType: 'system',
                   fromStatus: 'reported',
                   toStatus: 'rejected',
-                  data: { confidence: analysis.confidence, reason: 'NOT_CIVIC' },
+                  data: {
+                    reason: 'NOT_CIVIC',
+                    confidence: analysis.confidence,
+                    category: analysis.category,
+                    ...(analysis.meta ? { ai: analysis.meta } : {}),
+                  },
                 },
               ]
             : analysis.ok
@@ -289,7 +299,13 @@ export class ReportPipeline {
                       confidence: analysis.confidence,
                       ...(analysis.hazards?.length ? { hazards: analysis.hazards } : {}),
                       ...(analysis.meta ? { ai: analysis.meta } : {}),
-                      ...(suspicious ? { reason: 'INSTRUCTIONS_IN_INPUT' } : {}),
+                      // The AI saw no civic issue but the report was not rejected: why.
+                      ...(analysis.valid ? {} : { valid: false }),
+                      ...(suspicious
+                        ? { reason: 'INSTRUCTIONS_IN_INPUT' }
+                        : analysis.valid
+                          ? {}
+                          : { reason: 'NOT_CIVIC' }),
                     },
                   },
                   ...(suggested
@@ -310,7 +326,7 @@ export class ReportPipeline {
               : [{ type: 'note', actorType: 'system', data: { reason: 'CLASSIFICATION_FAILED' } }],
       });
       return {
-        result: analysis.ok && !analysis.valid ? ('rejected' as const) : ('created' as const),
+        result: rejected ? ('rejected' as const) : ('created' as const),
         issueId,
         municipalityId,
       };

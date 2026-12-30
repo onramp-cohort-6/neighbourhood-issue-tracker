@@ -177,7 +177,9 @@ sure the managers are emailed once.
 3. Ask the AI (`CivicAI`, see `packages/shared/src/civic-ai.ts`): valid? category,
    severity, title. A failure or a 20-second timeout never stops the report: the issue
    is created with `needsReview`. So is an issue the AI was not sure of (a confidence
-   below `AI_REVIEW_BELOW_CONFIDENCE`, 0.5 unless set).
+   below `AI_REVIEW_BELOW_CONFIDENCE`, 0.9 unless set). "Not a civic issue" rejects the
+   report only when the AI was sure and the report gave it no orders; otherwise the issue
+   is created with `needsReview` and a person decides.
 4. In the municipality DB, one transaction, with an advisory lock on the category:
    - an open issue of the same category within 150 m, reported in the last 30 days:
      the report becomes an **upvote** on it;

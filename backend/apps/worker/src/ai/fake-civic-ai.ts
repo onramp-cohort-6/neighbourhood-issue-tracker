@@ -69,7 +69,8 @@ export class FakeCivicAI implements CivicAI {
       severity: SEVERITY[category] ?? 'low',
       title: TITLES[category],
       description: this.asIs(report),
-      confidence: category === 'other' ? 0.3 : 0.8,
+      // A keyword it knows: as sure as a fixed rule gets, so above the review threshold.
+      confidence: category === 'other' ? 0.3 : 0.95,
     };
   }
 
