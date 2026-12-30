@@ -152,6 +152,12 @@ without writing to a single issue and without anything to sync. Areas may overla
 one name is needed it is the smallest area that covers the point. A name is kept as a
 person wrote it: place names are not machine-translated.
 
+Reads (`packages/db/src/areas.ts`): an issue's `areaId` is a sub-select in the query that
+reads the issue (`areaIdAt`), and the staff list filters with `isInArea`. The public list
+reads the issue index in the main database, which has no areas: for `areaId` the API
+reads that one outline from the municipality's database (`areaOutline`) and hands it to
+the query on the index (`isInOutline`), so the filter needs `municipalityId` with it.
+
 Adding, changing and removing an area are in the audit log (`area.created`,
 `area.updated`, `area.deleted`); the entry of a removal carries the name, which is
 nowhere else afterwards.

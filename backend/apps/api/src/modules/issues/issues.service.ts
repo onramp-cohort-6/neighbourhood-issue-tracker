@@ -78,6 +78,7 @@ function toSummary(row: IssueSummaryRow): IssueSummary {
     priorityScore: row.priorityScore,
     fieldRoleId: row.fieldRoleId,
     assigneeId: row.assigneeId,
+    areaId: row.areaId,
     needsReview: row.needsReview,
     heldBack: row.heldBack,
     version: row.version,

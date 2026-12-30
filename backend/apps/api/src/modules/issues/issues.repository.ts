@@ -2,11 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   afterCursor,
   and,
+  areaIdAt,
   asc,
   containsText,
   desc,
   eq,
   inArray,
+  isInArea,
   latLngOf,
   mainSchema,
   municipalitySchema,
@@ -57,6 +59,8 @@ const summaryColumns = {
   priorityScore: issue.priorityScore,
   fieldRoleId: issue.fieldRoleId,
   assigneeId: issue.assigneeId,
+  // Asked now, from the outlines as they are: no issue stores its area.
+  areaId: areaIdAt(issue.location),
   needsReview: issue.needsReview,
   heldBack: issue.heldBack,
   version: issue.version,
@@ -157,6 +161,7 @@ export class IssuesRepository {
       query.category ? inArray(issue.category, query.category) : undefined,
       query.severity ? inArray(issue.severity, query.severity) : undefined,
       query.fieldRoleId ? eq(issue.fieldRoleId, query.fieldRoleId) : undefined,
+      query.areaId ? isInArea(query.areaId, issue.location) : undefined,
       query.assignedToMe ? eq(issue.assigneeId, accountId) : undefined,
       query.needsReview === undefined ? undefined : eq(issue.needsReview, query.needsReview),
       query.search

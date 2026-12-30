@@ -4,9 +4,10 @@ import {
   type Boundary,
   type LocalizedText,
 } from '@nit/shared';
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import { recordAudit } from './audit/audit-writes.js';
 import type { MunicipalityDb } from './client.js';
+import { geoPoint } from './keyset.js';
 import { localizedFrom, toLocalizedColumns } from './localized.js';
 import { area } from './municipality/schema.js';
 import { boundarySql } from './provisioning.js';
@@ -45,6 +46,49 @@ export async function listAreas(db: Reader): Promise<Area[]> {
 export async function findArea(db: Reader, id: string): Promise<Area | null> {
   const [row] = await db.select(AREA_COLUMNS).from(area).where(eq(area.id, id)).limit(1);
   return row ? toArea(row) : null;
+}
+
+/**
+ * The smallest area that covers a point: a value for a query on a table of the same
+ * municipality database. `location` is that table's column, or a point.
+ */
+export function areaIdAt(location: AnyColumn | SQL): SQL<string | null> {
+  return sql<
+    string | null
+  >`(select a.id from area a where ST_Covers(a.boundary, ${location}) order by ST_Area(a.boundary), a.id limit 1)`;
+}
+
+/** True for the rows whose `location` is inside the area. No such area: no rows. */
+export function isInArea(areaId: string, location: AnyColumn): SQL {
+  return sql`exists (select 1 from area a where a.id = ${areaId} and ST_Covers(a.boundary, ${location}))`;
+}
+
+export async function areaIdOfPoint(
+  db: Pick<MunicipalityDb, 'execute'>,
+  point: { lat: number; lng: number },
+): Promise<string | null> {
+  const found = await db.execute<{ id: string | null }>(
+    sql`select ${areaIdAt(geoPoint(point))} as id`,
+  );
+  return found.rows[0]?.id ?? null;
+}
+
+/**
+ * One outline as PostGIS writes it, to hand to a query on another database: the public
+ * list reads the index in the main database, which has no areas. Null: no such area.
+ */
+export async function areaOutline(db: Reader, id: string): Promise<string | null> {
+  const [row] = await db
+    .select({ outline: sql<string>`${area.boundary}::text` })
+    .from(area)
+    .where(eq(area.id, id))
+    .limit(1);
+  return row?.outline ?? null;
+}
+
+/** For a query on any database: the rows whose `location` an outline of `areaOutline` covers. */
+export function isInOutline(outline: string, location: AnyColumn): SQL {
+  return sql`ST_Covers(${outline}::geography, ${location})`;
 }
 
 /**

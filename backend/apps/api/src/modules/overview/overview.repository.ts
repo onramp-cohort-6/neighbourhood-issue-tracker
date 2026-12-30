@@ -10,6 +10,7 @@ import {
   geoPoint,
   gte,
   inArray,
+  isInOutline,
   isNotNull,
   latLngOf,
   mainSchema,
@@ -108,7 +109,7 @@ export class OverviewRepository {
   }
 
   /** Public issues, one page of the list residents browse. */
-  async list(query: PublicIssueListQuery) {
+  async list(query: PublicIssueListQuery & { outline?: string }) {
     const keys = SORT_KEYS[query.sort];
     return this.db
       .select({ ...PUBLIC_COLUMNS, severityRank: SEVERITY_RANK })
@@ -117,6 +118,7 @@ export class OverviewRepository {
         and(
           IS_PUBLIC,
           query.municipalityId ? eq(issueIndex.municipalityId, query.municipalityId) : undefined,
+          query.outline ? isInOutline(query.outline, issueIndex.location) : undefined,
           query.status ? inArray(issueIndex.status, query.status) : undefined,
           query.category ? inArray(issueIndex.category, query.category) : undefined,
           query.severity ? inArray(issueIndex.severity, query.severity) : undefined,

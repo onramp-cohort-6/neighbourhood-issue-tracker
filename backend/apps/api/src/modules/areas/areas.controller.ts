@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Inject,
   Param,
@@ -17,6 +18,7 @@ import {
   areaRemovedSchema,
   areaSchema,
   createAreaBodySchema,
+  municipalityIdParamsSchema,
   updateAreaBodySchema,
   type Area,
   type CreateAreaBody,
@@ -151,5 +153,36 @@ export class AreasController {
   ): Promise<{ removed: true }> {
     await this.areas.remove(staff, params.areaId);
     return { removed: true };
+  }
+}
+
+@ApiTags('municipalities')
+@Controller('municipalities/:municipalityId/areas')
+export class PublicAreasController {
+  constructor(@Inject(AreasService) private readonly areas: AreasService) {}
+
+  @Get()
+  @Header('Cache-Control', 'public, max-age=300')
+  @ApiDoc({
+    summary: 'The areas of a municipality',
+    description:
+      'The named parts of a municipality (neighbourhoods, markets, a stretch of coast) with their outlines, as its managers drew them.',
+    whenToUse:
+      'To offer a feed per neighbourhood (`GET /v1/issues` with `municipalityId` and `areaId`), draw the areas on the map, and show the name behind the `areaId` of an issue.',
+    usedBy: ['resident-app'],
+    access: 'public',
+    params: municipalityIdParamsSchema,
+    response: {
+      description: `All areas, oldest first. At most ${AREAS_PER_MUNICIPALITY_MAX}, not paginated. Empty when the managers drew none.`,
+      schema: z.object({ items: z.array(areaSchema) }),
+      example: { items: [AREA_EXAMPLE] },
+    },
+    errors: [{ code: 'NOT_FOUND', when: 'No such municipality, or it is not live.' }],
+    notes: ['Cached by browsers and proxies for 5 minutes.'],
+  })
+  async list(
+    @Param(new ZodValidationPipe(municipalityIdParamsSchema)) params: { municipalityId: string },
+  ): Promise<{ items: Area[] }> {
+    return { items: await this.areas.listOf(params.municipalityId) };
   }
 }
