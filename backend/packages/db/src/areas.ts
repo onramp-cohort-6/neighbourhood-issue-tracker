@@ -1,5 +1,7 @@
 import {
   AREAS_PER_MUNICIPALITY_MAX,
+  DEFAULT_LOCALE,
+  pickLocalized,
   type Area,
   type Boundary,
   type LocalizedText,
@@ -41,6 +43,21 @@ function nameColumns(name: LocalizedText) {
 export async function listAreas(db: Reader): Promise<Area[]> {
   const rows = await db.select(AREA_COLUMNS).from(area).orderBy(asc(area.id));
   return rows.map(toArea);
+}
+
+/**
+ * Each area's name in one language, for a sentence that has room for one: the platform's
+ * first language that the area has a name in.
+ */
+export async function areaNames(db: Reader): Promise<Map<string, string>> {
+  const { boundary: _outline, ...columns } = AREA_COLUMNS;
+  const rows = await db.select(columns).from(area);
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      pickLocalized(localizedFrom(row, 'name'), DEFAULT_LOCALE)?.value ?? row.id,
+    ]),
+  );
 }
 
 export async function findArea(db: Reader, id: string): Promise<Area | null> {

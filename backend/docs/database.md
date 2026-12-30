@@ -209,7 +209,12 @@ not counted as new. The figures are the request of the AI contract's `/summarize
 (`digestFigures` in `packages/shared/src/digest.ts`) plus three for the dashboard. The AI
 service only words it: a headline, a summary and up to five highlights, all stored (a
 highlight keeps only the reference codes that were in the figures). Without the AI, or when
-it fails, the worker writes three plain sentences itself and there is no headline.
+it fails, the worker writes a few plain sentences itself and there is no headline.
+
+**Hotspots** are the municipality's areas (see Areas) with at least two new reports in the
+week, the five busiest first, each under the smallest area that covers it. An area's name
+goes in as one string: the first of Arabic, English and French that it has. A municipality
+without areas has no hotspots. The worker's own summary names the busiest one.
 
 **The week** is the seven days before the moment the job was due, not the moment it ran: a
 worker that was down on Monday morning still writes Monday to Sunday. A job queued by hand

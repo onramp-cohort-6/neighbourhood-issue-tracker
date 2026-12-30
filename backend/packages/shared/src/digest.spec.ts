@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeDigestRequestSchema } from './ai-contract.js';
-import { digestFigures, digestFiguresSchema, digestPeriod, type DigestIssue } from './digest.js';
+import {
+  DIGEST_HOTSPOTS_MAX,
+  digestFigures,
+  digestFiguresSchema,
+  digestPeriod,
+  type DigestIssue,
+} from './digest.js';
 import {
   DEFAULT_JOB_OPTIONS,
   DIGEST_RETRY_JOB_OPTIONS,
@@ -152,5 +158,50 @@ describe('the weekly digest', () => {
       expect(request).not.toHaveProperty('urgentOpen');
       expect(request.overdueIssues.length).toBeLessThanOrEqual(20);
     }
+  });
+
+  it('names the areas the new reports of the week came from, the busiest first', () => {
+    const souk = { id: 'are_souk', name: 'Old Souk' };
+    const harbour = { id: 'are_harbour', name: 'Harbour' };
+    const hill = { id: 'are_hill', name: 'Hill' };
+    // Two areas may carry the same name: they stay two.
+    const otherHill = { id: 'are_hill_2', name: 'Hill' };
+    const figures = digestFigures(
+      [
+        issue('2026-12-21', { area: harbour }),
+        issue('2026-12-22', { area: harbour }),
+        issue('2026-12-22', { area: souk }),
+        issue('2026-12-23', { area: souk, status: 'acknowledged' }),
+        resolved('2026-12-24', 5, { area: souk }),
+        // Not issues of the week: a rejected report, a duplicate, the week before, no area.
+        issue('2026-12-24', { area: souk, status: 'rejected' }),
+        issue('2026-12-24', { area: souk, status: 'duplicate' }),
+        issue('2026-12-15', { area: souk }),
+        issue('2026-12-25'),
+        issue('2026-12-25', { area: null }),
+        // One report does not make a place a hotspot.
+        issue('2026-12-26', { area: hill }),
+        issue('2026-12-26', { area: otherHill }),
+      ],
+      period,
+    );
+    expect(figures.hotspots).toEqual([
+      { area: 'Old Souk', reported: 3 },
+      { area: 'Harbour', reported: 2 },
+    ]);
+    expect(
+      summarizeDigestRequestSchema.safeParse({ municipalityId: 'm', ...figures }).success,
+    ).toBe(true);
+
+    const busy = Array.from({ length: DIGEST_HOTSPOTS_MAX + 2 }, (_, n) => ({
+      id: `are_${n}`,
+      name: `Area ${n}`,
+    })).flatMap((area, n) => Array.from({ length: n + 2 }, () => issue('2026-12-22', { area })));
+    const most = digestFigures(busy, period).hotspots;
+    expect(most).toHaveLength(DIGEST_HOTSPOTS_MAX);
+    expect(most[0]).toEqual({
+      area: `Area ${DIGEST_HOTSPOTS_MAX + 1}`,
+      reported: DIGEST_HOTSPOTS_MAX + 3,
+    });
   });
 });

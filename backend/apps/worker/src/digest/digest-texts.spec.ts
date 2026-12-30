@@ -70,4 +70,17 @@ describe('the words of the weekly digest', () => {
     expect(french).toContain('Une route attend une décision');
     expect(french).toContain('A quiet week.');
   });
+
+  it('says in its own summary where most new reports came from', () => {
+    const souk = { id: 'are_souk', name: 'Old Souk' };
+    const inWeek = { ...open, reportedAt: new Date('2026-12-22T10:00:00Z'), area: souk };
+    const summary = templateSummary(
+      digestFigures([inWeek, { ...inWeek, refCode: '7K3Q-0002' }], period),
+    );
+    expect(summary.en).toContain('Most new reports came from Old Souk: 2.');
+    expect(summary.fr).toContain('Old Souk : 2.');
+    expect(summary.ar).toContain('Old Souk: 2.');
+    // No hotspot: no sentence.
+    expect(templateSummary(digestFigures([inWeek], period)).en).not.toContain('Most new reports');
+  });
 });

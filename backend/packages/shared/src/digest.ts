@@ -13,6 +13,9 @@ import { DAY_MS } from './time.js';
 export const DIGEST_TIME_ZONE = 'Asia/Beirut';
 /** An open issue is "overdue" from this age. No municipality has its own limit yet. */
 export const DIGEST_OVERDUE_DAYS = 14;
+/** An area is a hotspot of the week from this many new reports; the busiest few are named. */
+export const DIGEST_HOTSPOT_MIN_REPORTS = 2;
+export const DIGEST_HOTSPOTS_MAX = 5;
 
 const count = z.number().int().min(0);
 
@@ -64,6 +67,8 @@ export interface DigestIssue {
   title: z.infer<typeof localizedTextSchema>;
   reportedAt: Date;
   resolvedAt: Date | null;
+  /** The smallest area of the municipality that covers the issue, if any, in one language. */
+  area?: { id: string; name: string } | null;
 }
 
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: DIGEST_TIME_ZONE });
@@ -152,6 +157,18 @@ export function digestFigures(
     .filter((row) => row.reported + row.resolved > 0)
     .sort((a, b) => b.reported - a.reported || a.category.localeCompare(b.category));
 
+  // By ID: two areas may carry the same name.
+  const spots = new Map<string, { area: string; reported: number }>();
+  for (const { area, ...issue } of issues) {
+    if (!area || !counted(issue) || !within(issue.reportedAt)) continue;
+    const spot = spots.get(area.id) ?? { area: area.name, reported: 0 };
+    spots.set(area.id, { ...spot, reported: spot.reported + 1 });
+  }
+  const hotspots = [...spots.values()]
+    .filter((spot) => spot.reported >= DIGEST_HOTSPOT_MIN_REPORTS)
+    .sort((a, b) => b.reported - a.reported || a.area.localeCompare(b.area))
+    .slice(0, DIGEST_HOTSPOTS_MAX);
+
   return {
     period,
     totals: { ...counts(issues), open: open.length, overdue: overdue.length },
@@ -167,8 +184,7 @@ export function digestFigures(
       title,
       daysOpen,
     })),
-    // No area names are stored yet.
-    hotspots: [],
+    hotspots,
     urgentOpen: open.filter((issue) => issue.severity === 'high' || issue.severity === 'critical')
       .length,
     topCategories: byCategory

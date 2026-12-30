@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import {
   TenantDbProvider,
+  createArea,
   createIssueFromReport,
   eq,
   inArray,
@@ -16,6 +17,7 @@ import {
   QUEUES,
   digestPeriod,
   digestSchema,
+  type Boundary,
   type CivicAI,
   type SummarizeDigestRequest,
 } from '@nit/shared';
@@ -28,6 +30,7 @@ import { MunicipalitiesRepository } from '../../worker/src/municipalities/munici
 import { DigestProcessor } from '../../worker/src/processors/digest.processor.js';
 import { MAIN_DB } from '../src/infra/database/database.module.js';
 import { SEEDED, signIn, startApp } from './support/app.js';
+import { dropMunicipality, onboardMunicipality, squareAround } from './support/municipality.js';
 
 const { digest, issue, outbox } = municipalitySchema;
 const { account, issueIndex } = mainSchema;
@@ -353,5 +356,60 @@ describe('The weekly digest (e2e)', () => {
       .set(await bearer(SEEDED.manager))
       .expect(400);
     expect(bad.body.error.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('tells the AI, and keeps, the areas most reports of the week came from', async () => {
+    const town = await onboardMunicipality(app, (await signIn(app, SEEDED.admin)).accessToken);
+    try {
+      const db = await tenants.forMunicipality(town.id);
+      const { lat, lng } = town.center;
+      const around = (dLat: number) => squareAround(lat + dLat, lng) as Boundary;
+      // Two areas next to each other, each about a kilometre across.
+      await createArea(
+        db,
+        { id: newId('area'), name: { en: 'Harbour', ar: 'المرفأ' }, boundary: around(0) },
+        town.managerId,
+      );
+      await createArea(
+        db,
+        { id: newId('area'), name: { fr: 'Colline' }, boundary: around(0.02) },
+        town.managerId,
+      );
+      const reportAt = (dLat: number, status: 'reported' | 'rejected' = 'reported') =>
+        db.transaction((tx) =>
+          createIssueFromReport(tx, {
+            reportId: newId('report'),
+            refCode: newRefCode(),
+            status,
+            category: 'garbage',
+            severity: 'low',
+            title: { en: 'Hotspot test' },
+            description: null,
+            location: { lat: lat + dLat, lng },
+            fieldRoleId: null,
+            needsReview: false,
+            reportedAt: new Date('2031-03-05T10:00:00Z'),
+            photos: [],
+          }),
+        );
+      for (const dLat of [0, 0.001, -0.001]) await reportAt(dLat);
+      await reportAt(0.002, 'rejected');
+      for (const dLat of [0.02, 0.021]) await reportAt(dLat);
+      // In no area, and alone in its own.
+      await reportAt(0.01);
+
+      const asked: SummarizeDigestRequest[] = [];
+      await worker(writing(asked)).digestOf(town.id, NOW);
+      // The name in the platform's first language that the area has.
+      const hotspots = [
+        { area: 'المرفأ', reported: 3 },
+        { area: 'Colline', reported: 2 },
+      ];
+      expect(asked[0]?.hotspots).toEqual(hotspots);
+      const [row] = await db.select().from(digest).where(eq(digest.weekStart, WEEK));
+      expect(row?.figures).toMatchObject({ hotspots });
+    } finally {
+      await dropMunicipality(app, town.id, town.slug);
+    }
   });
 });
