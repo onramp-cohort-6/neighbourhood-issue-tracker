@@ -132,6 +132,12 @@ export const FOLLOWER_EMAIL_JOB_OPTIONS = {
 } as const;
 
 /**
+ * The job that asks the AI for its opinion on a fix. An AI that is busy stays busy for
+ * minutes: the same waits as an email to a follower, about two hours in all.
+ */
+export const AI_OPINION_JOB_OPTIONS = FOLLOWER_EMAIL_JOB_OPTIONS;
+
+/**
  * A report is given up on (left `received`, for a person to look at) after this many
  * jobs. The sweep starts each job after twice as long as the one before (2, 4, 8 ...
  * minutes after the report was sent), so the last one starts about 34 hours after it:

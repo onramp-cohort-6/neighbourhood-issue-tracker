@@ -121,6 +121,20 @@ export function decidedBy(meta: AnswerMeta | undefined): 'ai' | 'rule' {
   return meta && meta.model === null ? 'rule' : 'ai';
 }
 
+export interface ResolutionOpinion {
+  verdict: ResolutionVerdict;
+  confidence: number;
+  meta?: AnswerMeta;
+}
+
+/**
+ * The AI could not be asked, for a reason that may pass (no connection, a timeout, too
+ * busy). `busy` says which: whoever asked should ask again later.
+ */
+export interface AiBusy {
+  busy: string;
+}
+
 export interface CivicAI {
   analyzeReport(report: ReportForAnalysis): Promise<ReportAnalysis>;
   /**
@@ -146,14 +160,15 @@ export interface CivicAI {
   ): Promise<DuplicateMatch | null>;
   /**
    * Do the photos taken after the work show the reported problem fixed? An opinion
-   * only. Null when it cannot say (not offered, failed).
+   * only. Null when it cannot say and asking again would change nothing (not offered,
+   * refused); `busy` when it could not be asked for a reason that may pass.
    */
   verifyResolution(input: {
     category: IssueCategory;
     title: LocalizedText;
     beforePhotoPaths: readonly string[];
     afterPhotoPaths: readonly string[];
-  }): Promise<{ verdict: ResolutionVerdict; confidence: number; meta?: AnswerMeta } | null>;
+  }): Promise<ResolutionOpinion | AiBusy | null>;
   /** A week's figures in sentences. Null when it cannot (not offered, failed). */
   summarizeDigest(figures: SummarizeDigestRequest): Promise<SummarizeDigestResponse | null>;
 }

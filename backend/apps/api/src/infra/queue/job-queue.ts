@@ -1,6 +1,7 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  AI_OPINION_JOB_OPTIONS,
   FOLLOWER_EMAIL_JOB_OPTIONS,
   JOB_PAYLOADS,
   QUEUES,
@@ -77,7 +78,11 @@ export class JobQueue {
    * opinion is a nice-to-have, and the issue is resolved whether or not it arrives.
    */
   async requestResolutionCheck(municipalityId: string, issueId: string): Promise<void> {
-    await this.addBestEffort(QUEUES.verification, { municipalityId, issueId });
+    await this.addBestEffort(
+      QUEUES.verification,
+      { municipalityId, issueId },
+      AI_OPINION_JOB_OPTIONS,
+    );
   }
 
   /** Asks the worker to resize saved photos and make their thumbnails. Never throws. */

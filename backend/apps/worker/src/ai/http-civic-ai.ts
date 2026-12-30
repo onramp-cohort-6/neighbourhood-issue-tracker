@@ -16,7 +16,6 @@ import {
   type CivicAI,
   type DuplicateCandidate,
   type DuplicateMatch,
-  type AnswerMeta,
   type FieldRoleCandidate,
   type FieldRoleMatch,
   type IssueCategory,
@@ -25,7 +24,8 @@ import {
   type MatchFieldRoleRequest,
   type ReportAnalysis,
   type ReportForAnalysis,
-  type ResolutionVerdict,
+  type AiBusy,
+  type ResolutionOpinion,
   type SummarizeDigestRequest,
   type SummarizeDigestResponse,
   type VerifyResolutionRequest,
@@ -139,7 +139,7 @@ export class HttpCivicAI implements CivicAI, Translator {
     title: LocalizedText;
     beforePhotoPaths: readonly string[];
     afterPhotoPaths: readonly string[];
-  }): Promise<{ verdict: ResolutionVerdict; confidence: number; meta?: AnswerMeta } | null> {
+  }): Promise<ResolutionOpinion | AiBusy | null> {
     if (input.beforePhotoPaths.length === 0 || input.afterPhotoPaths.length === 0) return null;
     const photos = (paths: readonly string[]) =>
       paths.slice(0, PHOTOS_PER_SIDE).map((path) => this.photoUrl(path));
@@ -154,7 +154,8 @@ export class HttpCivicAI implements CivicAI, Translator {
       body,
       verifyResolutionResponseSchema,
     );
-    if (!answer.ok) return null;
+    // Busy, no connection, a timeout: worth asking again. Anything else is final.
+    if (!answer.ok) return answer.mayPass ? { busy: answer.reason } : null;
     const { verdict, confidence, meta } = answer.value;
     return { verdict, confidence, ...(meta ? { meta } : {}) };
   }
