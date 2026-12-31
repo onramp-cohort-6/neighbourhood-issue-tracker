@@ -64,9 +64,13 @@ async function withTimeout<T>(work: Promise<T>, fallback: T): Promise<T> {
 const { fieldRole } = municipalitySchema;
 
 export type PipelineOutcome =
-  | { result: 'created'; issueId: string; municipalityId: string }
-  | { result: 'upvoted'; issueId: string; municipalityId: string }
-  | { result: 'rejected'; issueId: string; municipalityId: string }
+  | {
+      result: 'created' | 'upvoted' | 'rejected';
+      issueId: string;
+      municipalityId: string;
+      /** The sender follows the issue once this follower confirms the address. */
+      confirmFollower?: string;
+    }
   | { result: 'unassigned' }
   | { result: 'skipped'; reason: 'not_found' | 'already_processed' };
 
@@ -177,7 +181,10 @@ export class ReportPipeline {
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(CIVIC_AI) private readonly ai: CivicAI,
     @Inject(ENV)
-    private readonly env: Pick<Env, 'AI_REVIEW_BELOW_CONFIDENCE' | 'MEDIA_URL_SECRET'>,
+    private readonly env: Pick<
+      Env,
+      'AI_REVIEW_BELOW_CONFIDENCE' | 'MEDIA_URL_SECRET' | 'FOLLOW_CONFIRM_URL'
+    >,
   ) {}
 
   /**
@@ -213,7 +220,7 @@ export class ReportPipeline {
 
       const tenantDb = await this.tenants.forMunicipality(row.municipalityId);
       const outcome = await this.route(row, row.municipalityId, tenantDb, attemptsLeft);
-      await this.follow(row, outcome);
+      const confirmFollower = await this.follow(row, outcome);
 
       await this.mainDb
         .update(report)
@@ -225,7 +232,7 @@ export class ReportPipeline {
           followEmail: null,
         })
         .where(eq(report.id, reportId));
-      return outcome;
+      return confirmFollower ? { ...outcome, confirmFollower } : outcome;
     } catch (thrown) {
       // A failed insert of the issue would otherwise carry the resident's words.
       const error = withoutQueryParameters(thrown);
@@ -435,19 +442,28 @@ export class ReportPipeline {
   /**
    * The resident asked to follow what the report becomes. Before the report is marked
    * routed, so a crash in between is retried; adding the same address twice changes nothing.
+   *
+   * With FOLLOW_CONFIRM_URL set the follow waits for the address to confirm it, as one from
+   * the issue page does. Returns the follower to send the confirmation email to, if any.
    */
-  private async follow(row: ReportRow, outcome: PipelineOutcome): Promise<void> {
-    if (!row.followEmail) return;
-    if (outcome.result !== 'created' && outcome.result !== 'upvoted') return;
+  private async follow(row: ReportRow, outcome: PipelineOutcome): Promise<string | undefined> {
+    if (!row.followEmail) return undefined;
+    if (outcome.result !== 'created' && outcome.result !== 'upvoted') return undefined;
     const locale = (CORE_LOCALES as readonly string[]).includes(row.locale)
       ? (row.locale as CoreLocale)
       : DEFAULT_LOCALE;
-    await addFollower(this.mainDb, this.env.MEDIA_URL_SECRET, {
-      municipalityId: outcome.municipalityId,
-      issueId: outcome.issueId,
-      email: row.followEmail,
-      locale,
-    });
+    const follower = await addFollower(
+      this.mainDb,
+      this.env.MEDIA_URL_SECRET,
+      {
+        municipalityId: outcome.municipalityId,
+        issueId: outcome.issueId,
+        email: row.followEmail,
+        locale,
+      },
+      this.env.FOLLOW_CONFIRM_URL === undefined,
+    );
+    return follower.confirmed ? undefined : follower.id;
   }
 
   /** Never throws and never hangs: a failure or a timeout becomes `{ ok: false }`. */

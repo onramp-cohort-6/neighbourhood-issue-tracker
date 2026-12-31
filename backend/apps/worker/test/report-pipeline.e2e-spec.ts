@@ -30,7 +30,7 @@ import {
 } from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
-import { parseEnv } from '../src/config/env.js';
+import { ENV, parseEnv, type Env } from '../src/config/env.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
 import { ReportPipeline } from '../src/reports/report-pipeline.js';
 
@@ -698,6 +698,29 @@ describe('Report pipeline and index sync (e2e)', () => {
     )) as { issueId: string };
     expect(await followers(rejected.issueId)).toEqual([]);
     await mainDb.delete(issueFollower).where(eq(issueFollower.issueId, created.issueId));
+  });
+
+  it('adds the follow unconfirmed, and names who to ask, where follows are confirmed', async () => {
+    const env = moduleRef.get<Env>(ENV);
+    const email = `form-${Date.now().toString(36)}@pipeline.test`;
+    env.FOLLOW_CONFIRM_URL = 'https://app.test/confirm-follow?token={token}';
+    try {
+      const reportId = await submit({
+        point: await freePoint('pothole'),
+        description: 'Deep pothole',
+        followEmail: email,
+      });
+      const outcome = await run(reportId);
+      const [follower] = await mainDb
+        .select()
+        .from(issueFollower)
+        .where(eq(issueFollower.email, email));
+      expect(follower).toMatchObject({ confirmedAt: null });
+      expect(outcome).toMatchObject({ result: 'created', confirmFollower: follower!.id });
+    } finally {
+      env.FOLLOW_CONFIRM_URL = undefined;
+      await mainDb.delete(issueFollower).where(eq(issueFollower.email, email));
+    }
   });
 
   it('records a report the AI rejects as a rejected issue with its reason', async () => {

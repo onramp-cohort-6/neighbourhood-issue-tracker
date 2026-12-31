@@ -65,6 +65,17 @@ export class FollowersService {
     return confirmationNeeded;
   }
 
+  /**
+   * The address to keep with a report that asks to follow its issue. While addresses are
+   * asked to confirm, the email this leads to is counted here, like one from the issue page:
+   * null once the address had its number for the day.
+   */
+  async addressForReport(email: string | undefined): Promise<string | null> {
+    if (!email) return null;
+    if (this.env.FOLLOW_CONFIRM_URL === undefined) return email;
+    return (await this.mayEmail(email)) ? email : null;
+  }
+
   confirm(token: string): Promise<void> {
     return confirmFollowerByToken(this.db, token);
   }

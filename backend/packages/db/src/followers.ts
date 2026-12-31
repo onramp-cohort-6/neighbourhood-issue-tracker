@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { CoreLocale, IssueStatus } from '@nit/shared';
-import { and, eq, inArray, isNotNull, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import type { MainDb } from './client.js';
 import { newId } from './ids.js';
 import { issueFollower, issueIndex } from './main/schema.js';
@@ -114,7 +114,8 @@ export async function markNotified(db: MainDb, id: string, token: string, change
 
 /**
  * Writes the hash of the token an email just carried, when that email is not about a
- * change (the weekly question): its link works even after the secret was replaced.
+ * change (the weekly question, a confirmation): its link works even after the secret was
+ * replaced.
  */
 export async function rememberToken(db: MainDb, id: string, token: string): Promise<void> {
   await db
@@ -130,25 +131,55 @@ export async function removeFollowersOf(db: MainDb, issueId: string): Promise<nu
 
 /**
  * After a merge: the followers of the merged issue follow the kept one, which is in the same
- * municipality. An address that followed both keeps its follow of the kept issue. Returns
- * how many moved and how many were dropped as already there.
+ * municipality. An address that followed both keeps its follow of the kept issue, which
+ * counts as confirmed if either was. Returns how many moved and how many were dropped as
+ * already there.
+ *
+ * `exceptWaitingFor`: leave behind the followers not yet emailed about that change, who
+ * must still be found by the next try of the job.
  */
 export async function moveFollowers(
   db: MainDb,
   fromIssueId: string,
   toIssueId: string,
+  exceptWaitingFor?: number,
 ): Promise<{ moved: number; removed: number }> {
+  const leaving = and(
+    eq(issueFollower.issueId, fromIssueId),
+    exceptWaitingFor === undefined
+      ? undefined
+      : or(isNull(issueFollower.confirmedAt), gte(issueFollower.notifiedChange, exceptWaitingFor)),
+  );
   return db.transaction(async (tx) => {
+    const confirmed = await tx
+      .select({ email: issueFollower.email })
+      .from(issueFollower)
+      .where(and(leaving, isNotNull(issueFollower.confirmedAt)));
+    if (confirmed.length > 0) {
+      await tx
+        .update(issueFollower)
+        .set({ confirmedAt: sql`now()` })
+        .where(
+          and(
+            eq(issueFollower.issueId, toIssueId),
+            isNull(issueFollower.confirmedAt),
+            inArray(
+              issueFollower.email,
+              confirmed.map((row) => row.email),
+            ),
+          ),
+        );
+    }
     const moved = await tx
       .update(issueFollower)
       .set({ issueId: toIssueId })
       .where(
         and(
-          eq(issueFollower.issueId, fromIssueId),
+          leaving,
           sql`${issueFollower.email} not in (select email from issue_follower where issue_id = ${toIssueId})`,
         ),
       );
-    const removed = await tx.delete(issueFollower).where(eq(issueFollower.issueId, fromIssueId));
+    const removed = await tx.delete(issueFollower).where(leaving);
     return { moved: moved.rowCount ?? 0, removed: removed.rowCount ?? 0 };
   });
 }

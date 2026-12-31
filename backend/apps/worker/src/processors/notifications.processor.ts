@@ -97,7 +97,15 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
         }
       }
       // The job is tried again for those who got nothing; nobody is deleted before that.
-      if (failed > 0) throw new Error(`${failed} of ${followers.length} emails not sent`);
+      if (failed > 0) {
+        // Those told that they follow the kept issue now do: one address that never takes
+        // an email must not cost the others its news.
+        if (notice.status === 'duplicate' && notice.mergedInto) {
+          const { issueId, mergedInto, changeId } = notice;
+          await moveFollowers(this.mainDb, issueId, mergedInto, changeId);
+        }
+        throw new Error(`${failed} of ${followers.length} emails not sent`);
+      }
     }
     // Also when nobody was left to email: the emails may have gone out in a run that died
     // before this step, and an address that never confirmed got none.
@@ -134,6 +142,7 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
     const token = followerToken(this.env.MEDIA_URL_SECRET, follower.id);
     const to = { email: follower.email, locale: follower.locale, token };
     await this.mailer.send(confirmEmail(to, followed, confirmUrl));
+    await rememberToken(this.mainDb, follower.id, token);
     return { sent: 1 };
   }
 

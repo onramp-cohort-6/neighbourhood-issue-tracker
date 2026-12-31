@@ -89,9 +89,12 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
       connection: redisConnection(parseEnv().REDIS_URL),
       prefix: `test-${newId('report')}`,
     };
-    queues = [QUEUES.reportProcessing, QUEUES.indexSync, QUEUES.translation].map(
-      (name) => new Queue(name, redis),
-    );
+    queues = [
+      QUEUES.reportProcessing,
+      QUEUES.indexSync,
+      QUEUES.translation,
+      QUEUES.notifications,
+    ].map((name) => new Queue(name, redis));
     reports = queues[0] as Queue;
 
     moduleRef = await Test.createTestingModule({
