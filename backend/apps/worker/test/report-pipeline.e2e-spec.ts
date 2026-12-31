@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { inspect } from 'node:util';
 import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
@@ -671,6 +672,37 @@ describe('Report pipeline and index sync (e2e)', () => {
     await syncIssueIndex({ mainDb, tenantDb, municipalityId: MUNICIPALITY });
     const [after] = await mainDb.select().from(issueIndex).where(eq(issueIndex.issueId, issueId));
     expect(after).toMatchObject({ upvoteCount: 1, sourceVersion: 2 });
+  });
+
+  it("keeps the resident's words out of the error when the issue cannot be saved", async () => {
+    const words = `WORDS-OF-THE-RESIDENT-${newId('report')}`;
+    const reportId = await submit({ point: randomPointInDemo(), description: words });
+    // A category the database refuses: the insert of the issue fails.
+    const spy = vi.spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'analyzeReport').mockResolvedValueOnce({
+      ok: true,
+      valid: true,
+      category: 'volcano' as IssueCategory,
+      severity: 'low',
+      title: { en: 'A title' },
+      description: { en: words },
+      confidence: 0.99,
+    });
+
+    const error = await pipeline.process(reportId).then(
+      () => null,
+      (thrown: unknown) => thrown as Error,
+    );
+    spy.mockRestore();
+
+    // What a queue or a logger may keep of it: message, stack and the chain of causes.
+    expect(error?.message).toContain('issue_category_valid');
+    expect([error?.message, error?.stack, inspect(error, { depth: 5 })].join('\n')).not.toContain(
+      words,
+    );
+    const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
+    expect(stored?.status).toBe('received');
+    expect(stored?.lastError).toContain('issue_category_valid');
+    expect(stored?.lastError).not.toContain(words);
   });
 
   describe('a report the AI calls not a civic issue', () => {

@@ -16,6 +16,8 @@ export {
   sql,
   type SQL,
 } from 'drizzle-orm';
+// The error of a failed query, for tests that need one.
+export { DrizzleQueryError } from 'drizzle-orm';
 export * from './audit/audit-writes.js';
 export * from './client.js';
 export * from './digests.js';
@@ -34,6 +36,7 @@ export * from './password.js';
 export * from './photo-backup.js';
 export * from './photo-bucket.js';
 export * from './provisioning.js';
+export * from './query-error.js';
 export * from './reports.js';
 export * from './search.js';
 export * from './strip-metadata.js';
