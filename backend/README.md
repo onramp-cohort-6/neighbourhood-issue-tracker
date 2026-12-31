@@ -4,7 +4,7 @@ The backend of the Neighbourhood Issue Tracker: the REST API, the background wor
 database. Everything backend lives in this `backend/` folder; run every command below from
 here.
 
-Owner: Mariam Srour.
+Owner: Maroun, since 30 December 2026. Built by Mariam Srour until then.
 
 ## What is in this folder
 

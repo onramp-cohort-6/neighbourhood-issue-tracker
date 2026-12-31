@@ -322,21 +322,32 @@ and what the AI said (`ai`: confidence, verdict, model, prompt) to managers only
 
 ## Jobs
 
-| Queue               | Job                   | When                     | Does                                                                                     |
-| ------------------- | --------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
-| `report-processing` | `{ reportId }`        | After intake             | The pipeline above                                                                       |
-| `report-processing` | `{ sweep: true }`     | Every 2 minutes          | Re-queues stuck reports whose next job is due                                            |
-| `report-processing` | `{ reanalyse: true }` | Every hour               | Asks the AI again about issues it missed                                                 |
-| `index-sync`        | `{ municipalityId }`  | After every issue change | Copies the outbox to the index                                                           |
-| `index-sync`        | `{ sweep: true }`     | Every 30 seconds         | Queues a sync for every active municipality                                              |
-| `cleanup`           | `{}`                  | Daily                    | Deletes published outbox rows, dead sessions and addresses that never confirmed a follow |
-| `notifications`     | One status change     | From the outbox          | Emails the followers of the issue                                                        |
-| `digest`            | `{}` or one ID        | Mondays 08:00, Beirut    | Stores the week's digest, emails the managers                                            |
+| Queue               | Job                           | When                                             | Does                                                                                                                                       |
+| ------------------- | ----------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `report-processing` | `{ reportId }`                | After intake                                     | The pipeline above                                                                                                                         |
+| `report-processing` | `{ sweep: true }`             | Every 2 minutes                                  | Re-queues stuck reports whose next job is due                                                                                              |
+| `report-processing` | `{ reanalyse: true }`         | Every hour                                       | Asks the AI again about issues it missed                                                                                                   |
+| `media`             | `{ path }`                    | After each upload                                | Resizes the photo, strips its metadata, makes the thumbnail                                                                                |
+| `media`             | `{ sweep: true }`             | Daily                                            | Queues the photos that have no thumbnail yet                                                                                               |
+| `index-sync`        | `{ municipalityId }`          | After every issue change                         | Copies the outbox to the index, queues the status notices                                                                                  |
+| `index-sync`        | `{ sweep: true }`             | Every 30 seconds                                 | Queues a sync for every active municipality                                                                                                |
+| `notifications`     | One status change             | From the outbox                                  | Emails the followers of the issue; after a merge, moves them to the issue that is kept                                                     |
+| `notifications`     | `{ confirmFollower }`         | After a follow, when `FOLLOW_CONFIRM_URL` is set | Emails the link that confirms the follow                                                                                                   |
+| `notifications`     | `{ sweep: true }`             | Mondays 09:00, Beirut                            | Asks the followers of old open issues whether the problem is still there                                                                   |
+| `translation`       | One issue or field role       | New issue, edit, transfer, team change           | Fills the languages nobody entered                                                                                                         |
+| `translation`       | `{ sweep: true }`             | Every hour                                       | Queues recent issues and roles still missing a language                                                                                    |
+| `verification`      | `{ municipalityId, issueId }` | After each resolve                               | Asks the AI whether the photos show the problem fixed                                                                                      |
+| `sla`               | `{}`                          | Every hour                                       | Refreshes the priority score of open issues                                                                                                |
+| `digest`            | `{}` or one municipality      | Mondays 08:00, Beirut                            | Stores the week's digest, emails the managers                                                                                              |
+| `cleanup`           | `{}`                          | Daily                                            | Deletes published outbox rows, dead sessions, followers of long-closed issues, addresses that never confirmed a follow and orphaned photos |
 
 Every payload has a zod schema in `packages/shared/src/jobs.ts`. The API checks it
 before adding a job and the worker checks it again (`JobProcessor`); a malformed job
-fails at once without retries. Other jobs retry 3 times with exponential backoff, then
-stay in the failed set for review.
+fails at once without retries. Other jobs are tried 3 times with exponential backoff
+(5, 10 seconds). Three kinds wait longer, because what they need stays away for minutes: an
+email to a follower and the AI's opinion on a fix are tried 8 times over about two hours,
+and a digest that could not be finished 6 times over about two and a half hours. After its last
+try a job stays in the failed set for 14 days for review.
 
 ## Changing the schema
 

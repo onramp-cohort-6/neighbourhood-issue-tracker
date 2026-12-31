@@ -125,13 +125,13 @@ the API and not from the dictionaries.
 The prototype and the API disagreed here. The frontend now does what the API does; these stay open
 until the team chooses.
 
-| Question                              | Prototype                          | API today                                                                          |
-| ------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------- |
-| Is a photo required?                  | Optional                           | Required, 1 to 3: the AI classifies from it                                        |
-| Who writes the title and category?    | The resident                       | The AI; staff can correct the category                                             |
-| Is there a street name?               | Required text                      | No field; only the map position                                                    |
-| Who picks the municipality?           | Two options, undecided             | Assigned from verified boundaries; `geo/resolve` lets the app show it              |
-| Are the description and photo public? | Shown to everyone                  | Hidden: they can identify someone. Only photos of the fix are public               |
-| Are staff notes public?               | Shown in the public timeline       | Hidden from residents                                                              |
-| Weekly email updates                  | A form that saves an email address | Not built: it needs an email provider, and a resident would no longer be anonymous |
-| A `violations` category               | Yes                                | No                                                                                 |
+| Question                              | Prototype                          | API today                                                                                                                                                           |
+| ------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is a photo required?                  | Optional                           | Required, 1 to 3: the AI classifies from it                                                                                                                         |
+| Who writes the title and category?    | The resident                       | The AI; staff can correct the category                                                                                                                              |
+| Is there a street name?               | Required text                      | No field; only the map position                                                                                                                                     |
+| Who picks the municipality?           | Two options, undecided             | Assigned from verified boundaries; `geo/resolve` lets the app show it                                                                                               |
+| Are the description and photo public? | Shown to everyone                  | Hidden: they can identify someone. Only photos of the fix are public                                                                                                |
+| Are staff notes public?               | Shown in the public timeline       | Hidden from residents                                                                                                                                               |
+| Weekly email updates                  | A form that saves an email address | Built another way: an email per status change of one issue, for an address left on that issue (`POST /v1/issues/{issueId}/followers`). No weekly email to residents |
+| A `violations` category               | Yes                                | No                                                                                                                                                                  |
