@@ -34,6 +34,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // The worker's own processors, run in-process: this test plays the worker's part.
 import { MunicipalitiesRepository } from '../../worker/src/municipalities/municipalities.repository.js';
+import { CleanupProcessor } from '../../worker/src/processors/cleanup.processor.js';
 import { IndexSyncProcessor } from '../../worker/src/processors/index-sync.processor.js';
 import { NotificationsProcessor } from '../../worker/src/processors/notifications.processor.js';
 import { ENV, type Env } from '../src/config/env.js';
@@ -319,6 +320,23 @@ describe('Following an issue by email (e2e)', () => {
     await markNotified(mainDb, row!.id, followerToken(secret, row!.id), closed.changeId);
     expect(await notices.handle(closed)).toEqual({ sent: 0, removed: 1 });
     expect(mailer.sent).toHaveLength(0);
+    expect(await followersOf(id)).toHaveLength(0);
+  });
+
+  it('deletes old addresses also on a day the photo sweep fails', async () => {
+    const id = await newIssue();
+    await follow(id, { email: address('stale') }).expect(202);
+    await mainDb
+      .update(issueIndex)
+      .set({ status: 'resolved', updatedAt: new Date(Date.now() - 31 * DAY_MS) })
+      .where(eq(issueIndex.issueId, id));
+    // The photo sweep reads every municipality's database: one that is away fails it.
+    const photos = { sweep: () => Promise.reject(new Error('A municipality database is away')) };
+    const municipalities = { forEachActive: async () => ({ results: [], failed: [] }) };
+    const cleanup = new CleanupProcessor(mainDb, municipalities as never, photos as never);
+    const job = { id: 'cleanup-test', data: {}, attemptsMade: 0, opts: {} };
+    // The job still fails, so it is tried again and seen; the addresses are gone all the same.
+    await expect(cleanup.process(job as never)).rejects.toThrow('is away');
     expect(await followersOf(id)).toHaveLength(0);
   });
 
