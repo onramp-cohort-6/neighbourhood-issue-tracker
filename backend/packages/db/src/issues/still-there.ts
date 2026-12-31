@@ -96,6 +96,8 @@ export async function claimIssuesToAsk(
     .where(
       and(
         inArray(issue.id, issueIds),
+        // Held back: residents have no page to answer on.
+        eq(issue.heldBack, false),
         inArray(issue.status, [...OPEN]),
         lt(sql`greatest(${issue.reportedAt}, ${issue.confirmedAt})`, daysFromNow(-afterDays)),
         or(
