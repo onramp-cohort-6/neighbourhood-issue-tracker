@@ -39,6 +39,10 @@ import { ENV, type Env } from '../config/env.js';
  * Never throws and never trusts an answer: a timeout, a non-2xx status or a body that
  * does not match the schema all count as "the AI could not do it", and the pipeline
  * carries on without it.
+ *
+ * A failure says whether it may pass. The service was busy, down or too slow: asking
+ * again is worth it. It refused the request or answered outside the contract: the same
+ * answer would come back.
  */
 @Injectable()
 export class HttpCivicAI implements CivicAI, Translator {
@@ -56,7 +60,7 @@ export class HttpCivicAI implements CivicAI, Translator {
       location: report.location,
     };
     const answer = await this.call(AI_ENDPOINTS.analyzeReport, body, analyzeReportResponseSchema);
-    if (!answer.ok) return { ok: false, reason: answer.reason };
+    if (!answer.ok) return { ok: false, reason: answer.reason, mayPass: answer.mayPass };
     const { embedding, ...analysis } = answer.value;
     return {
       ok: true,
@@ -178,7 +182,7 @@ export class HttpCivicAI implements CivicAI, Translator {
     endpoint: string,
     body: unknown,
     schema: S,
-  ): Promise<{ ok: true; value: z.infer<S> } | { ok: false; reason: string }> {
+  ): Promise<{ ok: true; value: z.infer<S> } | Failure> {
     const url = new URL(endpoint.replace(/^\//, ''), withSlash(this.env.CIVIC_AI_URL as string));
     // The ID on this job's log lines, so the AI service's lines can be joined to them.
     const { requestId, jobId } = currentLogContext();
@@ -197,21 +201,40 @@ export class HttpCivicAI implements CivicAI, Translator {
       });
       // An optional endpoint the service does not offer: expected, so not worth a warning.
       if (response.status === 404 && OPTIONAL.has(endpoint))
-        return { ok: false, reason: 'not offered' };
-      if (!response.ok) return this.fail(endpoint, `status ${response.status}`);
+        return { ok: false, reason: 'not offered', mayPass: false };
+      if (response.status === 401) {
+        // A wrong setting, not a bad moment: every call fails until someone fixes it.
+        this.logger.error(`AI ${endpoint} refused the token (status 401): check CIVIC_AI_TOKEN`);
+        return { ok: false, reason: 'status 401', mayPass: false };
+      }
+      if (!response.ok) {
+        return this.fail(endpoint, `status ${response.status}`, PASSING.has(response.status));
+      }
       const parsed = schema.safeParse(await response.json());
-      if (!parsed.success) return this.fail(endpoint, 'answer does not match the contract');
+      if (!parsed.success) {
+        return this.fail(endpoint, 'answer does not match the contract', false);
+      }
       return { ok: true, value: parsed.data };
     } catch (error) {
-      return this.fail(endpoint, error instanceof Error ? error.name : 'error');
+      // The service could not be reached, or did not answer in time.
+      return this.fail(endpoint, error instanceof Error ? error.name : 'error', true);
     }
   }
 
-  private fail(endpoint: string, reason: string): { ok: false; reason: string } {
+  private fail(endpoint: string, reason: string, mayPass: boolean): Failure {
     this.logger.warn(`AI ${endpoint} failed: ${reason}`);
-    return { ok: false, reason };
+    return { ok: false, reason, mayPass };
   }
 }
+
+interface Failure {
+  ok: false;
+  reason: string;
+  mayPass: boolean;
+}
+
+/** Statuses of a bad moment (busy, over its limit, model unreachable or too slow). */
+const PASSING = new Set([429, 502, 503, 504]);
 
 /** The contract takes three photo links at most per report and per issue. */
 const PHOTOS_PER_SIDE = 3;

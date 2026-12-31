@@ -12,6 +12,8 @@ import type { ResolutionVerdict } from './resolution.js';
  *
  * - Never throw. A failure returns `{ ok: false }` and the backend carries on: the
  *   issue is created with `needsReview` so staff still get it.
+ * - Say whether a failure may pass (`mayPass`): the backend runs such a report again
+ *   before it carries on without the analysis.
  * - Return only codes from the lists in @nit/shared (categories, severities).
  * - Stay under `CIVIC_AI_TIMEOUT_MS`; the backend gives up after that.
  *
@@ -58,7 +60,17 @@ export type ReportAnalysis =
       /** What produced the analysis. Kept in the issue's history. */
       meta?: { model: string; promptVersion: string; latencyMs: number };
     }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      /** A short code-like reason (`status 503`, `TimeoutError`). Never resident text. */
+      reason: string;
+      /**
+       * True when asking again may succeed (the service was busy, down or too slow).
+       * False or absent when the same answer would come back (a refused request, a bad
+       * answer).
+       */
+      mayPass?: boolean;
+    };
 
 export interface IssueEmbedding {
   model: string;
