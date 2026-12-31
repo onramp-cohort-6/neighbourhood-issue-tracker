@@ -235,6 +235,12 @@ export const issueDetailSchema = issueSummarySchema.extend({
   allowedTransitions: z
     .array(z.enum(ISSUE_STATUSES))
     .describe('Statuses the issue can move to now. Show only these buttons.'),
+  residentCategory: z
+    .enum(ISSUE_CATEGORIES)
+    .nullable()
+    .describe(
+      'The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.',
+    ),
   machineTranslated: machineTranslatedSchema.describe(
     'The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good.',
   ),

@@ -86,6 +86,7 @@ type ReportRow = Pick<
   | 'refCode'
   | 'municipalityId'
   | 'description'
+  | 'category'
   | 'locale'
   | 'photos'
   | 'separate'
@@ -327,7 +328,10 @@ export class ReportPipeline {
         reportId: row.id,
         refCode: row.refCode,
         status: rejected ? 'rejected' : 'reported',
-        category: analysis.ok ? analysis.category : 'other',
+        // Without an analysis, what the resident chose says more than "other"; it stays
+        // flagged and held back, and a later analysis replaces it.
+        category: analysis.ok ? analysis.category : (row.category ?? 'other'),
+        residentCategory: row.category,
         severity: analysis.ok ? analysis.severity : 'medium',
         title: analysis.ok ? analysis.title : fallbackTitle,
         titleMachineTranslated: analysis.ok ? Object.keys(analysis.title) : [],
@@ -641,6 +645,7 @@ export class ReportPipeline {
         refCode: report.refCode,
         municipalityId: report.municipalityId,
         description: report.description,
+        category: report.category,
         locale: report.locale,
         photos: report.photos,
         separate: report.separate,

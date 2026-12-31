@@ -12,7 +12,7 @@ import {
   type MainDb,
   type StoredPhoto,
 } from '@nit/db';
-import type { ReportStatus } from '@nit/shared';
+import type { IssueCategory, ReportStatus } from '@nit/shared';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { report, issueIndex } = mainSchema;
@@ -26,6 +26,7 @@ export interface NewReport {
   municipalityId: string | null;
   location: { lat: number; lng: number };
   description: string | null;
+  category: IssueCategory | null;
   locale: string;
   photos: StoredPhoto[];
   separate: boolean;
@@ -50,6 +51,7 @@ export class ReportsRepository {
           municipalityId: input.municipalityId,
           location: geoPoint(input.location),
           description: input.description,
+          category: input.category,
           locale: input.locale,
           photos: input.photos,
           separate: input.separate,

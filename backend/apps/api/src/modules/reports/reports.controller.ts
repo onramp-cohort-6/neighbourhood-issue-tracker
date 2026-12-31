@@ -107,7 +107,7 @@ export class ReportsController {
   @ApiDoc({
     summary: 'Suggest a category while the resident types',
     description:
-      'Reads what the resident has typed and suggests the category it describes. A suggestion only: the category of the issue is still decided from the photos after the report is sent. Stores nothing.',
+      'Reads what the resident has typed and suggests the category it describes. With `lat` and `lng` it also names the team that handles that category there, when exactly one does. A suggestion only: the category and the team of the issue are still decided from the photos after the report is sent. Stores nothing. Send the category the resident keeps or changes as `category` with the report.',
     whenToUse: `While the description field of the report form is filled, after the resident pauses typing (debounce about one second). Preselect the category when \`confidence\` is at least ${CATEGORY_SUGGESTION_MIN_CONFIDENCE}; otherwise suggest nothing.`,
     usedBy: ['resident-app'],
     access: 'device',
@@ -115,7 +115,11 @@ export class ReportsController {
     response: {
       description: 'The suggestion. `category` is null when the text does not say enough.',
       schema: categorySuggestionSchema,
-      example: { category: 'pothole', confidence: 0.82 },
+      example: {
+        category: 'pothole',
+        confidence: 0.82,
+        team: { name: { en: 'Roads and sidewalks', ar: 'الطرقات والأرصفة' } },
+      },
     },
     errors: [
       {

@@ -85,6 +85,13 @@
       "when": 1798643569286,
       "tag": "0011_issue_index_held_back",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798646522061,
+      "tag": "0012_report_category",
+      "breakpoints": true
     }
   ]
 }

@@ -72,6 +72,7 @@ const detailColumns = {
   descriptionFr: issue.descriptionFr,
   descriptionI18n: issue.descriptionI18n,
   descriptionMt: issue.descriptionMt,
+  residentCategory: issue.residentCategory,
   resolvedAt: issue.resolvedAt,
   hazards: issue.hazards,
   confirmedAt: issue.confirmedAt,

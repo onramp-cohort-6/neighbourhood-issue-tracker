@@ -147,6 +147,8 @@ export const issue = pgTable(
      * finds a civic issue, or by any change a staff member makes; never set again.
      */
     heldBack: flag('held_back', false),
+    /** What the resident chose on the report form, if anything. Never changed afterwards. */
+    residentCategory: text('resident_category').$type<IssueCategory>(),
     /**
      * The issue as a vector, from the AI's analysis of the report that created it, and the
      * model that made it. Null without AI. Compared by cosine distance in the duplicate
@@ -195,6 +197,7 @@ export const issue = pgTable(
     }),
     oneOf('issue_status_valid', t.status, ISSUE_STATUSES),
     oneOf('issue_category_valid', t.category, ISSUE_CATEGORIES),
+    oneOf('issue_resident_category_valid', t.residentCategory, ISSUE_CATEGORIES),
     oneOf('issue_severity_valid', t.severity, ISSUE_SEVERITIES),
     check('issue_version_positive', sql`${t.version} > 0`),
     check('issue_upvotes_non_negative', sql`${t.upvoteCount} >= 0`),

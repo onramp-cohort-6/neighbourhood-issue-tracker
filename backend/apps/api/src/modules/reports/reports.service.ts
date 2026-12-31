@@ -74,6 +74,7 @@ export class ReportsService {
         municipalityId: municipality?.id ?? null,
         location,
         description: fields.description ?? null,
+        category: fields.category ?? null,
         locale: fields.locale,
         photos: stored,
         separate: fields.separate,
