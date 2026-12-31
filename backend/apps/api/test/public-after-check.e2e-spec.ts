@@ -3,6 +3,7 @@ import {
   ISSUE_CHANGED_TOPIC,
   TenantDbProvider,
   and,
+  claimIssuesToAsk,
   createIssueFromReport,
   eq,
   geoPoint,
@@ -156,6 +157,11 @@ describe('What is public before anyone has checked it (e2e)', () => {
       .set(as)
       .send({ answer: 'yes' })
       .expect(404);
+
+    // Nor does the weekly email send its followers to a page they cannot open.
+    const shown = await newIssue({ daysOld: 20 });
+    const asked = await claimIssuesToAsk(db, [held.id, shown.id], 14);
+    expect(asked.map((row) => row.issueId)).toEqual([shown.id]);
   });
 
   it('tells the device that sent the report that it is still being checked', async () => {

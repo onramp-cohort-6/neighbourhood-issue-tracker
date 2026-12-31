@@ -615,6 +615,24 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect(original).toEqual({ upvoteCount: 0 });
   });
 
+  it('does not hide a good report inside one that is held back', async () => {
+    const point = await freePoint('pothole');
+    const held = await run(await submit({ point, description: 'Huge pothole here' }));
+    const heldId = (held as { issueId: string }).issueId;
+    await tenantDb.update(issue).set({ heldBack: true }).where(eq(issue.id, heldId));
+
+    const good = await run(await submit({ point: north(point, 20), description: 'Pothole' }));
+
+    expect(good).toMatchObject({ result: 'created' });
+    const goodId = (good as { issueId: string }).issueId;
+    const [row] = await tenantDb.select().from(issue).where(eq(issue.id, goodId));
+    expect(row).toMatchObject({ category: 'pothole', heldBack: false });
+    // The next report joins the one residents can see.
+    expect(
+      await run(await submit({ point: north(point, 10), description: 'Pothole again' })),
+    ).toMatchObject({ result: 'upvoted', issueId: goodId });
+  });
+
   it('is safe to run twice for the same report', async () => {
     const point = await freePoint('streetlight');
     const reportId = await submit({ point, description: 'Street light is off' });

@@ -486,6 +486,8 @@ async function changeUpvotes(tx: MunicipalityTx, issueId: string, by: 1 | -1): P
 /**
  * The nearest open issue of the same category within the duplicate radius, reported
  * in the duplicate window. Uses the partial GIST index on open issues.
+ *
+ * Never one that is held back: a good report added to it would be hidden with it.
  */
 export async function findDuplicateCandidate(
   db: MunicipalityExecutor,
@@ -507,6 +509,7 @@ export async function findDuplicateCandidate(
         inArray(issue.status, ['reported', 'acknowledged', 'in_progress']),
         eq(issue.category, input.category),
         gte(issue.reportedAt, since),
+        eq(issue.heldBack, false),
         sql`ST_DWithin(${issue.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
         input.except ? ne(issue.id, input.except) : undefined,
       ),
@@ -521,6 +524,7 @@ export async function findDuplicateCandidate(
  * compare a new report with each, within the duplicate radius and window. Those of the
  * report's category come first, then the nearest: on a busy street, closer issues about
  * something else must not crowd out the one the report is most likely about.
+ * Issues that are held back are left out, as in `findDuplicateCandidate`.
  *
  * `similarity` is the cosine similarity of the report's vector and the issue's, computed
  * by the database. Null when either has no vector or another model made the issue's.
@@ -574,6 +578,7 @@ export async function findNearbyOpenIssues(
       and(
         inArray(issue.status, ['reported', 'acknowledged', 'in_progress']),
         gte(issue.reportedAt, since),
+        eq(issue.heldBack, false),
         sql`ST_DWithin(${issue.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
         input.except ? ne(issue.id, input.except) : undefined,
       ),

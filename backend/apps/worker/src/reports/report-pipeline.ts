@@ -343,7 +343,8 @@ export class ReportPipeline {
         residentCategory: row.category,
         severity: analysis.ok ? analysis.severity : 'medium',
         title: analysis.ok ? analysis.title : fallbackTitle,
-        titleMachineTranslated: analysis.ok ? Object.keys(analysis.title) : [],
+        // The placeholder is nobody's words: a title staff write replaces it in every language.
+        titleMachineTranslated: Object.keys(analysis.ok ? analysis.title : fallbackTitle),
         description: analysis.ok
           ? analysis.description
           : row.description

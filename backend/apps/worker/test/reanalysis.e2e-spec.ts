@@ -140,6 +140,8 @@ describe('Analysing again what the AI missed (e2e)', () => {
       heldBack: true,
       fieldRoleId: null,
     });
+    // The placeholder counts as machine-written, so a title staff write replaces it all.
+    expect([...(before?.titleMt ?? [])].sort()).toEqual(['ar', 'en', 'fr']);
     const candidates = await waiting(issueId);
     expect(candidates).toHaveLength(1);
 

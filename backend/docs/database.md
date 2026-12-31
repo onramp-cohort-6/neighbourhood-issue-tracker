@@ -265,7 +265,7 @@ Why not hold back everything flagged: at the 0.9 threshold about a quarter of re
 flagged for a low confidence alone, and most of those were classified correctly. Hiding
 them would empty the map of real issues to protect residents from a wrong category label.
 
-Issues created before migrations `main/0008` and `municipality/0013` keep `held_back =
+Issues created before migrations `main/0011` and `municipality/0013` keep `held_back =
 false`: nothing is hidden after the fact.
 
 ## Report → issue (worker)
