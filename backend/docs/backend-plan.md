@@ -201,7 +201,7 @@ there, the backend answers from its fixed rules and nothing fails.
   then one email per follower in their language. Addresses stay in the main database, are never
   logged or returned, and go when the issue is closed: [database.md](database.md#followers).
 - Added since: `followEmail` with `POST /v1/reports`, and the followers of a merged duplicate
-  move to the issue it was merged into.
+  move to the issue it was merged into (`backend/fix-merge-followers`: the last email links to it).
 - Added in `backend/follow-confirm`: a confirmation email before the first update, behind
   `FOLLOW_CONFIRM_URL` (empty until the resident app has the page).
 

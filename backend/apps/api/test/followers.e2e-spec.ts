@@ -265,36 +265,53 @@ describe('Following an issue by email (e2e)', () => {
     expect(await followersOf(id)).toHaveLength(0);
   });
 
-  it('moves the followers of a merged issue to the one that stays open', async () => {
-    const [closed, kept] = [await newIssue(), await newIssue()];
-    const [both, onlyClosed] = [address('both'), address('only-closed')];
-    await follow(closed, { email: both, locale: 'en' }).expect(202);
-    await follow(closed, { email: onlyClosed, locale: 'fr' }).expect(202);
+  it('moves the followers of a merged issue to the one that is kept', async () => {
+    const [merged, kept] = [await newIssue(), await newIssue()];
+    const [onlyMerged, both] = [address('only-merged'), address('both')];
+    await follow(merged, { email: onlyMerged, locale: 'en' }).expect(202);
+    await follow(merged, { email: both, locale: 'fr' }).expect(202);
     await follow(kept, { email: both, locale: 'ar' }).expect(202);
 
-    const detail = await request(http).get(`/v1/staff/issues/${closed}`).set(manager).expect(200);
+    const detail = await request(http).get(`/v1/staff/issues/${merged}`).set(manager).expect(200);
     await request(http)
-      .post(`/v1/staff/issues/${closed}/merge`)
+      .post(`/v1/staff/issues/${merged}/merge`)
       .set(manager)
       .send({ intoIssueId: kept, version: detail.body.version as number })
       .expect(200);
-    // Both are told about the merge; the one already following the kept issue is not doubled.
-    expect(await notices.handle(await noticeOf(closed, 'duplicate'))).toEqual({
-      sent: 2,
-      removed: 1,
-      moved: 1,
-    });
-    expect(await followersOf(closed)).toHaveLength(0);
-    const now = (await followersOf(kept)).map((row) => [row.email, row.locale]).sort();
-    expect(now).toEqual(
-      [
-        [both, 'ar'],
-        [onlyClosed, 'fr'],
-      ].sort(),
-    );
+    const notice = await noticeOf(merged, 'duplicate');
+    expect(await notices.handle(notice)).toEqual({ sent: 2, removed: 1, moved: 1 });
 
-    // The next change of the kept issue reaches both.
+    // The last email about the merged report says where its news comes from now.
+    const toMoved = mailer.sent.find((mail) => mail.to === onlyMerged)!;
+    expect(toMoved.text).toContain('merged with another report');
+    expect(toMoved.text).toContain(`https://app.test/resident?issue=${kept}`);
+    expect(toMoved.text).not.toContain(`issue=${merged}`);
+
+    // Nobody follows the merged issue any more; the kept one has each address once, in the
+    // language it chose there.
+    expect(await followersOf(merged)).toHaveLength(0);
+    const now = (await followersOf(kept)).map((row) => `${row.email} ${row.locale}`).sort();
+    expect(now).toEqual([`${onlyMerged} en`, `${both} ar`].sort());
+    // The job runs again: nothing is sent or moved twice.
+    expect(await notices.handle(notice)).toEqual({ sent: 0, removed: 0, moved: 0 });
+
+    // The next change of the kept issue reaches both, once each.
     expect(await notices.handle(await staffMove(kept, 'acknowledged'))).toMatchObject({ sent: 2 });
+    expect(mailer.sent.map((mail) => mail.to).sort()).toEqual([onlyMerged, both].sort());
+  });
+
+  it('ends the follows of a closed issue also when the emails went out in a run that died', async () => {
+    const id = await newIssue();
+    await follow(id, { email: address('late') }).expect(202);
+    await notices.handle(await staffMove(id, 'acknowledged'));
+    const closed = await staffMove(id, 'cant_fix');
+    if (!('changeId' in closed)) throw new Error('not a status change');
+    // The first run sent its email and recorded it, then died before it deleted anybody.
+    const [row] = await followersOf(id);
+    await markNotified(mainDb, row!.id, followerToken(secret, row!.id), closed.changeId);
+    expect(await notices.handle(closed)).toEqual({ sent: 0, removed: 1 });
+    expect(mailer.sent).toHaveLength(0);
+    expect(await followersOf(id)).toHaveLength(0);
   });
 
   it('forgets the followers of an issue closed a month ago, and no others', async () => {

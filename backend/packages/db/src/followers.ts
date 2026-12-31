@@ -112,11 +112,21 @@ export async function markNotified(db: MainDb, id: string, token: string, change
   await db.update(issueFollower).set(done).where(eq(issueFollower.id, id));
 }
 
+export async function removeFollowersOf(db: MainDb, issueId: string): Promise<number> {
+  const result = await db.delete(issueFollower).where(eq(issueFollower.issueId, issueId));
+  return result.rowCount ?? 0;
+}
+
 /**
- * Followers of an issue merged into another keep following: they move to the issue that
- * stays open, unless their address already follows it. Returns how many moved.
+ * After a merge: the followers of the merged issue follow the kept one, which is in the same
+ * municipality. An address that followed both keeps its follow of the kept issue. Returns
+ * how many moved and how many were dropped as already there.
  */
-export async function moveFollowers(db: MainDb, fromIssueId: string, toIssueId: string) {
+export async function moveFollowers(
+  db: MainDb,
+  fromIssueId: string,
+  toIssueId: string,
+): Promise<{ moved: number; removed: number }> {
   return db.transaction(async (tx) => {
     const moved = await tx
       .update(issueFollower)
@@ -124,17 +134,12 @@ export async function moveFollowers(db: MainDb, fromIssueId: string, toIssueId: 
       .where(
         and(
           eq(issueFollower.issueId, fromIssueId),
-          sql`not exists (select 1 from issue_follower kept where kept.issue_id = ${toIssueId} and kept.email = issue_follower.email)`,
+          sql`${issueFollower.email} not in (select email from issue_follower where issue_id = ${toIssueId})`,
         ),
       );
-    await tx.delete(issueFollower).where(eq(issueFollower.issueId, fromIssueId));
-    return moved.rowCount ?? 0;
+    const removed = await tx.delete(issueFollower).where(eq(issueFollower.issueId, fromIssueId));
+    return { moved: moved.rowCount ?? 0, removed: removed.rowCount ?? 0 };
   });
-}
-
-export async function removeFollowersOf(db: MainDb, issueId: string): Promise<number> {
-  const result = await db.delete(issueFollower).where(eq(issueFollower.issueId, issueId));
-  return result.rowCount ?? 0;
 }
 
 /** The daily cleanup: followers of an issue no longer open and unchanged since `before`. */

@@ -146,7 +146,11 @@ same transaction. The index sync adds a `notifications` job for it **before** ma
 published, with the row's ID as job ID: a crash queues the job again, never loses it. The job
 emails each follower whose `notified_change` is older and then sets it, so a retry reaches only
 those who got nothing. Followers are deleted after the email of a final status (rejected,
-duplicate, can't fix), and by the daily cleanup 30 days after any other closing.
+can't fix), and by the daily cleanup 30 days after any other closing. After a merge the
+notice names the issue that is kept (`mergedInto`): the last email links to it, and the
+followers of the merged issue then follow the kept one (an address that followed both stays
+once). This step also runs when nobody is left to email, so a run that died after its emails
+still ends or moves the follows.
 
 `confirmed_at` says since when the address counts. With `FOLLOW_CONFIRM_URL` unset it is set
 when the row is added. With it set, a new row has none: the API queues a `notifications` job

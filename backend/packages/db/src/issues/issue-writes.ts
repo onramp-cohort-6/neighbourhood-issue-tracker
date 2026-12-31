@@ -48,6 +48,8 @@ export const STATUS_NOTICE_TOPIC = 'issue.status_notice';
 export interface StatusNotice {
   issueId: string;
   status: NotifiedStatus;
+  /** For `duplicate`: the issue that is kept, which the followers move to. */
+  mergedInto?: string;
 }
 
 /** The issue as the index stores it. Carried in the outbox payload. */
@@ -198,9 +200,14 @@ export async function recordIssueChange(
   });
   // One more outbox row per status change residents can see: the worker turns each into
   // emails to the followers. In the outbox, so a crash cannot lose it.
-  for (const { type, toStatus } of events) {
+  for (const { type, toStatus, data } of events) {
     if (type !== 'status_changed' || !isNotifiedStatus(toStatus)) continue;
-    const payload = { issueId, status: toStatus } satisfies StatusNotice;
+    const keptId = toStatus === 'duplicate' ? data?.duplicateOf : undefined;
+    const payload = {
+      issueId,
+      status: toStatus,
+      ...(typeof keptId === 'string' ? { mergedInto: keptId } : {}),
+    } satisfies StatusNotice;
     await tx.insert(outbox).values({ topic: STATUS_NOTICE_TOPIC, aggregateId: issueId, payload });
   }
   await recordAudit(tx, auditEntriesOf(snapshot, events));
