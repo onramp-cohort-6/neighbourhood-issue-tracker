@@ -10,6 +10,14 @@ export interface PhotoLoadOptions {
   retryBefore?: number;
 }
 
+/** For how long, and up to how many bytes, re-encoded photos are kept in memory. */
+export interface PhotoReuse {
+  ttlMs: number;
+  maxBytes: number;
+  /** The clock, for tests. */
+  now?: () => number;
+}
+
 /** Turns a report's photo links into pictures ready for a model: normalised JPEGs. */
 export type PhotoLoader = (
   urls: readonly string[],
@@ -24,10 +32,17 @@ export type PhotoLoader = (
  * and may be asked again), otherwise the first (the caller answers 422, and the worker
  * falls back to manual review).
  */
-export function httpPhotoLoader(options: PhotoFetchOptions): PhotoLoader {
+export function httpPhotoLoader(options: PhotoFetchOptions & { reuse?: PhotoReuse }): PhotoLoader {
+  const kept = options.reuse ? new KeptPhotos(options.reuse) : null;
+  const ready = async (url: string, retryBefore?: number) =>
+    (await normalisePhoto(await download(url, retryBefore))).jpeg;
+
   return async (urls, { retryBefore } = {}) => {
     const results = await Promise.allSettled(
-      urls.map(async (url) => (await normalisePhoto(await download(url, retryBefore))).jpeg),
+      urls.map((url) => {
+        const name = kept && nameOf(url);
+        return name ? kept.get(name, () => ready(url, retryBefore)) : ready(url, retryBefore);
+      }),
     );
     const photos = results.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : [],
@@ -52,6 +67,78 @@ export function httpPhotoLoader(options: PhotoFetchOptions): PhotoLoader {
       if (!(error instanceof PhotoError && error.mayPass && inTime)) throw error;
       return fetchPhoto(url, options);
     }
+  }
+}
+
+/** What a link names, without its signature: the same photo keeps it from link to link. */
+function nameOf(url: string): string | null {
+  try {
+    const { origin, pathname } = new URL(url);
+    return origin + pathname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Re-encoded photos, kept in memory for a few minutes under what their link names.
+ *
+ * A report's photos are asked for several times within seconds: to analyse it, to
+ * compare it with the issues around it, and again when the worker sends the report a
+ * second time. Downloading and re-encoding is most of the time those answers take on a
+ * small server, so it is done once.
+ *
+ * Only a photo that was downloaded with a link the API accepted is kept. A later link to
+ * it is not checked by the API again while it is kept: every caller already holds the
+ * service's token, and the time is far shorter than the hour a link is valid for.
+ */
+class KeptPhotos {
+  /** In the order they were last used: the first is the one to drop. */
+  private readonly photos = new Map<string, { jpeg: Buffer; until: number }>();
+  private readonly underWay = new Map<string, Promise<Buffer>>();
+  private bytes = 0;
+
+  constructor(private readonly reuse: PhotoReuse) {}
+
+  /** The kept photo, or the one `make` gives, shared by everyone asking meanwhile. */
+  get(name: string, make: () => Promise<Buffer>): Promise<Buffer> {
+    const now = (this.reuse.now ?? Date.now)();
+    const held = this.photos.get(name);
+    if (held) {
+      this.drop(name);
+      if (held.until > now) {
+        this.keep(name, held);
+        return Promise.resolve(held.jpeg);
+      }
+    }
+    const pending = this.underWay.get(name);
+    if (pending) return pending;
+    const made = make()
+      .then((jpeg) => {
+        this.keep(name, { jpeg, until: now + this.reuse.ttlMs });
+        return jpeg;
+      })
+      .finally(() => this.underWay.delete(name));
+    this.underWay.set(name, made);
+    return made;
+  }
+
+  private keep(name: string, photo: { jpeg: Buffer; until: number }): void {
+    if (photo.jpeg.length > this.reuse.maxBytes) return;
+    this.drop(name);
+    this.photos.set(name, photo);
+    this.bytes += photo.jpeg.length;
+    for (const oldest of this.photos.keys()) {
+      if (this.bytes <= this.reuse.maxBytes) break;
+      this.drop(oldest);
+    }
+  }
+
+  private drop(name: string): void {
+    const photo = this.photos.get(name);
+    if (!photo) return;
+    this.photos.delete(name);
+    this.bytes -= photo.jpeg.length;
   }
 }
 
