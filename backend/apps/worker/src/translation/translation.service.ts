@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   gte,
+  isNotNull,
   isNull,
   municipalitySchema,
   or,
@@ -134,8 +135,18 @@ export class TranslationService {
     return updated.length === 1;
   }
 
-  /** Recent records still missing a core language, for the sweep. */
+  /**
+   * Recent records still missing a core language, for the sweep: in the title, or in a
+   * description that exists. An issue the AI did not analyse has a title in every
+   * language (the fallback) and the resident's words in one.
+   */
   async missing(db: MunicipalityDb): Promise<{ target: 'issue' | 'field_role'; id: string }[]> {
+    const hasDescription = or(
+      isNotNull(issue.descriptionEn),
+      isNotNull(issue.descriptionAr),
+      isNotNull(issue.descriptionFr),
+      sql`${issue.descriptionI18n} <> '{}'::jsonb`,
+    );
     const [issues, roles] = await Promise.all([
       db
         .select({ id: issue.id })
@@ -143,7 +154,19 @@ export class TranslationService {
         .where(
           and(
             gte(issue.reportedAt, sql`now() - make_interval(days => ${SWEEP_WINDOW_DAYS})`),
-            or(isNull(issue.titleEn), isNull(issue.titleAr), isNull(issue.titleFr)),
+            or(
+              isNull(issue.titleEn),
+              isNull(issue.titleAr),
+              isNull(issue.titleFr),
+              and(
+                hasDescription,
+                or(
+                  isNull(issue.descriptionEn),
+                  isNull(issue.descriptionAr),
+                  isNull(issue.descriptionFr),
+                ),
+              ),
+            ),
           ),
         )
         // Newest first (IDs sort by time): a few records the model keeps failing on
