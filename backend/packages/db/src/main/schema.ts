@@ -238,6 +238,8 @@ export const report = pgTable(
     attempts: integer('attempts').notNull().default(0),
     lastError: text('last_error'),
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
+    /** When a municipality got it from the unassigned pool: its jobs are spaced from here. */
+    adoptedAt: timestampColumn('adopted_at'),
     routedAt: timestampColumn('routed_at'),
   },
   (t) => [

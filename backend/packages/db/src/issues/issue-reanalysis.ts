@@ -69,7 +69,7 @@ export function findIssuesToAnalyseAgain(
       and(
         eq(issue.status, 'reported'),
         eq(issue.needsReview, true),
-        gte(issue.reportedAt, sql`now() - make_interval(days => ${REANALYSIS_MAX_AGE_DAYS})`),
+        gte(issue.createdAt, sql`now() - make_interval(days => ${REANALYSIS_MAX_AGE_DAYS})`),
         sql`${tries} < ${REANALYSIS_MAX_TRIES}`,
         // Analysed since, or a person has acted: theirs now.
         sql`not exists (

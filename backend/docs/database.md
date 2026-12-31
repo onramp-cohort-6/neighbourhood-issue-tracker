@@ -43,13 +43,13 @@ visible to staff:** the device behind a report.
 
 ## Main database
 
-| Table          | Key points                                                                                                                                               |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `municipality` | `db_ref` says where its database is; the password is a secret's name, never the password                                                                 |
-| `account`      | Email is unique and lower case. `master_admin` has no municipality; every other role has exactly one (CHECK)                                             |
-| `auth_session` | Hash of the current refresh token, plus the previous one to catch a stolen token being reused                                                            |
-| `report`       | `status`: `received` → `routed` (has `issue_id`) or `unassigned`. 1 to 3 photos (CHECK). `attempts`, `last_error`                                        |
-| `issue_index`  | Key (municipality, issue). `source_version` = the issue's `version` when copied; only a newer one overwrites it. `held_back`: not shown to residents yet |
+| Table          | Key points                                                                                                                                                 |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `municipality` | `db_ref` says where its database is; the password is a secret's name, never the password                                                                   |
+| `account`      | Email is unique and lower case. `master_admin` has no municipality; every other role has exactly one (CHECK)                                               |
+| `auth_session` | Hash of the current refresh token, plus the previous one to catch a stolen token being reused                                                              |
+| `report`       | `status`: `received` → `routed` (has `issue_id`) or `unassigned`. 1 to 3 photos (CHECK). `attempts`, `last_error`, `adopted_at` (left the unassigned pool) |
+| `issue_index`  | Key (municipality, issue). `source_version` = the issue's `version` when copied; only a newer one overwrites it. `held_back`: not shown to residents yet   |
 
 ## Municipality database
 

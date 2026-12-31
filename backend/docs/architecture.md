@@ -194,7 +194,7 @@ its own database. **Never visible to staff:** resident device data, which stays 
    not processed. **Built**
 5. An outline covers the point later (a municipality is activated, or its outline is
    corrected): within a few minutes the worker's sweep hands the report to that municipality
-   and it is processed like a new one. **Built**
+   and it is processed like a new one; its tries are spaced from that moment. **Built**
 
 The platform admin reads the waiting reports with `GET /v1/admin/reports/unassigned`: where
 each one is and which outline is nearest, and nothing the resident wrote or photographed.

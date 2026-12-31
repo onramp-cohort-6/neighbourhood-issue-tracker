@@ -4,7 +4,7 @@ import {
   type MunicipalityStatus,
   type UnassignedReport,
 } from '@nit/shared';
-import { and, asc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, lt, or, sql } from 'drizzle-orm';
 import type { MainDb } from './client.js';
 import { toLocalizedText } from './localized.js';
 import { report } from './main/schema.js';
@@ -22,6 +22,10 @@ import { report } from './main/schema.js';
  * Reports whose next job is due, oldest first. The first comes
  * `REPORT_STUCK_AFTER_SECONDS` after the report was sent, and each later one when the
  * report is twice as old as it was for the one before: 2, 4, 8 ... minutes.
+ *
+ * A report from the unassigned pool is as old as its adoption here, and its first job is due
+ * at once. Counted from when it was sent, all its jobs would be due together, and an outage
+ * of half an hour would use them up.
  */
 export function findReportsToRunAgain(
   mainDb: MainDb,
@@ -35,7 +39,10 @@ export function findReportsToRunAgain(
       and(
         eq(report.status, 'received'),
         lt(report.attempts, REPORT_MAX_ATTEMPTS),
-        lt(report.createdAt, sql`now() - make_interval(secs => ${dueAfterSeconds})`),
+        or(
+          and(isNotNull(report.adoptedAt), eq(report.attempts, 0)),
+          sql`coalesce(${report.adoptedAt}, ${report.createdAt}) < now() - make_interval(secs => ${dueAfterSeconds})`,
+        ),
       ),
     )
     .orderBy(asc(report.createdAt))
@@ -86,7 +93,8 @@ export async function adoptUnassignedReports(
       for update of r skip locked
     )
     update report r
-    set municipality_id = covered.municipality_id, status = 'received', attempts = 0, last_error = null
+    set municipality_id = covered.municipality_id, status = 'received', attempts = 0, last_error = null,
+        adopted_at = now()
     from covered
     where r.id = covered.id
     returning r.id, r.municipality_id
