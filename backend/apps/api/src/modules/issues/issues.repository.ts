@@ -21,6 +21,8 @@ import {
   type StoredPhoto,
 } from '@nit/db';
 import {
+  DASHBOARD_ACTIVITY_LIMIT,
+  DASHBOARD_ACTIVITY_TYPES,
   ISSUE_STATUSES,
   isOpen,
   type IssueListQuery,
@@ -243,7 +245,7 @@ export class IssuesRepository {
   }
 
   /**
-   * Counts for the dashboard. The four queries share one connection and one snapshot:
+   * Counts for the dashboard. The five queries share one connection and one snapshot:
    * run in parallel they took four of the municipality's five connections, so two
    * dashboards opening at once filled the pool.
    */
@@ -257,7 +259,10 @@ export class IssuesRepository {
   private async summaryIn(db: MunicipalityDb, scope: IssueScope) {
     const where = scopeCondition(scope);
     const open = inArray(issue.status, OPEN_STATUSES);
-    const [byStatus, byCategory, bySeverity, totals] = await Promise.all([
+    const resolvedLately = sql`${issue.resolvedAt} > now() - interval '30 days'`;
+    const reportedLately = sql`${issue.reportedAt} > now() - interval '30 days'`;
+    const hoursToResolve = sql`extract(epoch from ${issue.resolvedAt} - ${issue.reportedAt}) / 3600`;
+    const [byStatus, byCategory, bySeverity, totals, activity] = await Promise.all([
       db
         .select({ key: issue.status, count: sql<number>`count(*)::int` })
         .from(issue)
@@ -276,15 +281,45 @@ export class IssuesRepository {
       db
         .select({
           needsReview: sql<number>`count(*) filter (where ${issue.needsReview} and ${issue.status} in ('reported', 'acknowledged', 'in_progress'))::int`,
-          resolved30: sql<number>`count(*) filter (where ${issue.resolvedAt} > now() - interval '30 days')::int`,
+          resolved30: sql<number>`count(*) filter (where ${resolvedLately})::int`,
           medianHours: sql<
             number | null
-          >`percentile_cont(0.5) within group (order by extract(epoch from ${issue.resolvedAt} - ${issue.reportedAt}) / 3600) filter (where ${issue.resolvedAt} > now() - interval '30 days')`,
+          >`percentile_cont(0.5) within group (order by ${hoursToResolve}) filter (where ${resolvedLately})`,
+          averageHours: sql<
+            number | null
+          >`(avg(${hoursToResolve}) filter (where ${resolvedLately}))::float8`,
+          // A rejected report was no issue and a duplicate lives on in another one:
+          // neither is something to resolve.
+          reportedLately: sql<number>`count(*) filter (where ${reportedLately} and ${issue.status} not in ('rejected', 'duplicate'))::int`,
+          resolvedOfThose: sql<number>`count(*) filter (where ${reportedLately} and ${issue.status} = 'resolved')::int`,
         })
         .from(issue)
         .where(where),
+      // Newest first by the entry's own ID, which is the primary key: the newest few
+      // are read from its end.
+      db
+        .select({
+          id: issueEvent.id,
+          type: issueEvent.type,
+          fromStatus: issueEvent.fromStatus,
+          toStatus: issueEvent.toStatus,
+          actorType: issueEvent.actorType,
+          at: issueEvent.createdAt,
+          issueId: issue.id,
+          refCode: issue.refCode,
+          category: issue.category,
+          titleEn: issue.titleEn,
+          titleAr: issue.titleAr,
+          titleFr: issue.titleFr,
+          titleI18n: issue.titleI18n,
+        })
+        .from(issueEvent)
+        .innerJoin(issue, eq(issue.id, issueEvent.issueId))
+        .where(and(where, inArray(issueEvent.type, DASHBOARD_ACTIVITY_TYPES)))
+        .orderBy(desc(issueEvent.id))
+        .limit(DASHBOARD_ACTIVITY_LIMIT),
     ]);
-    return { byStatus, byCategory, bySeverity, totals: totals[0] };
+    return { byStatus, byCategory, bySeverity, totals: totals[0], activity };
   }
 
   /** Statuses an issue can be in while it still counts as open. */

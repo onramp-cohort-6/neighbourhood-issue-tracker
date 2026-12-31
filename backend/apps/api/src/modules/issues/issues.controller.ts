@@ -158,7 +158,7 @@ export class IssuesController {
   @Get('dashboard/summary')
   @ApiDoc({
     summary: 'Dashboard numbers',
-    description: `Counts by status, category and severity, plus resolution speed. Covers what the caller can see: ${VISIBILITY}`,
+    description: `Counts by status, category and severity, the resolution rate and speed over the last 30 days, and the latest activity. Covers what the caller can see: ${VISIBILITY}`,
     whenToUse: 'The cards and charts at the top of the staff dashboard.',
     usedBy: ['staff-dashboard'],
     access: MUNICIPAL_READERS,
@@ -179,8 +179,28 @@ export class IssuesController {
         needsReview: 1,
         resolvedLast30Days: 9,
         medianHoursToResolve: 31.5,
+        averageHoursToResolve: 44.2,
+        resolutionRate: 0.643,
+        recentActivity: [
+          {
+            id: 4821,
+            type: 'status_changed',
+            issueId: SUMMARY_EXAMPLE.id,
+            refCode: SUMMARY_EXAMPLE.refCode,
+            title: SUMMARY_EXAMPLE.title,
+            category: SUMMARY_EXAMPLE.category,
+            fromStatus: 'reported',
+            toStatus: 'acknowledged',
+            actorType: 'staff',
+            at: '2026-12-30T09:12:44.000Z',
+          },
+        ],
       },
     },
+    notes: [
+      '`resolutionRate` is of the issues reported in the last 30 days, without rejected reports and duplicates. Show it as a percentage.',
+      '`recentActivity` holds codes and the issue it is about, never what a person typed. Write your own line for each `type`.',
+    ],
   })
   summary(@CurrentStaff() staff: StaffPrincipal): Promise<DashboardSummary> {
     return this.issues.summary(staff);
