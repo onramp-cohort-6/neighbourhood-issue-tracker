@@ -15,7 +15,7 @@
     "format:check": "prettier --check \"**/*.{ts,json,md,yml,yaml}\"",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:e2e": "turbo run test:e2e --concurrency=1",
+    "test:e2e": "pnpm db:bucket && turbo run test:e2e --concurrency=1",
     "verify:quick": "pnpm format:check && pnpm lint && pnpm build && pnpm typecheck && pnpm test",
     "verify": "pnpm verify:quick && pnpm infra:up && pnpm db:migrate && pnpm db:seed && pnpm test:e2e",
     "infra:up": "docker compose up -d --wait",
