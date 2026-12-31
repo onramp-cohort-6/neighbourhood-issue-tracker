@@ -64,14 +64,17 @@ Response:
 ```
 
 - `valid: false` for anything that is not a civic issue (spam, a selfie, a blank photo).
-  The report is then rejected and never shown publicly.
+  The report is then rejected and never shown publicly, when the answer is sure: with a
+  `confidence` below the worker's `AI_REVIEW_BELOW_CONFIDENCE`, or with
+  `instructionsInInput`, the issue is created `reported` with `needsReview` and a person
+  decides.
 - `category` is one of: `pothole`, `road_damage`, `streetlight`, `garbage`, `water_leak`,
   `sewage`, `sidewalk`, `traffic_sign`, `fallen_tree`, `graffiti`, `stray_animals`, `other`.
 - `severity` is one of: `low`, `medium`, `high`, `critical`.
 - `title` and `description` are objects of language code to text. Give every language
   you can; the backend fills the rest through `/translate`.
 - `confidence` is 0 to 1. It is kept in the issue history, for staff and for tuning the model.
-  Below the worker's `AI_REVIEW_BELOW_CONFIDENCE` (0.5 unless set) the issue is marked
+  Below the worker's `AI_REVIEW_BELOW_CONFIDENCE` (0.9 unless set) the issue is marked
   `needsReview`, so staff check what the AI chose.
 
 Optional fields. Send any of them, or none. One that is malformed is dropped on its own;

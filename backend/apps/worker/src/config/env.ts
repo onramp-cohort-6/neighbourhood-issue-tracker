@@ -24,11 +24,13 @@ const envSchema = z
     CIVIC_AI_PHOTO_BASE_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
     /**
      * An analysis the AI is less sure of than this (0 to 1) marks the issue `needsReview`,
-     * so staff check the category it chose. 0 turns the check off.
+     * so staff check what it chose; a "not a civic issue" below it goes to staff and is
+     * not rejected. 0 turns the check off. 0.9 because the model in use was measured
+     * never to state less than 0.8: a lower threshold catches nothing.
      */
     AI_REVIEW_BELOW_CONFIDENCE: z.preprocess(
       (v) => (v === '' ? undefined : v),
-      z.coerce.number().min(0).max(1).default(0.5),
+      z.coerce.number().min(0).max(1).default(0.9),
     ),
     /** Same secret as the API's: signs photo links for the AI and makes unsubscribe tokens. */
     MEDIA_URL_SECRET: z.string().min(32),

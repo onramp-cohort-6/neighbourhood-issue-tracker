@@ -669,4 +669,79 @@ describe('Report pipeline and index sync (e2e)', () => {
     const [after] = await mainDb.select().from(issueIndex).where(eq(issueIndex.issueId, issueId));
     expect(after).toMatchObject({ upvoteCount: 1, sourceVersion: 2 });
   });
+
+  describe('a report the AI calls not a civic issue', () => {
+    const meta = { model: 'test-model', promptVersion: 'v9', latencyMs: 12 };
+
+    async function analysed(answer: { confidence: number; instructionsInInput?: boolean }) {
+      const spy = vi
+        .spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'analyzeReport')
+        .mockResolvedValueOnce({
+          ok: true,
+          valid: false,
+          category: 'other',
+          severity: 'low',
+          title: { en: 'A photo of a person' },
+          description: null,
+          meta,
+          ...answer,
+        });
+      const outcome = await run(await submit({ point: randomPointInDemo() }));
+      spy.mockRestore();
+      const issueId = (outcome as { issueId: string }).issueId;
+      const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
+      const events = await tenantDb
+        .select()
+        .from(issueEvent)
+        .where(eq(issueEvent.issueId, issueId))
+        .orderBy(asc(issueEvent.id));
+      return { outcome, issue: row, events };
+    }
+
+    it('is rejected when the AI was sure, and the entry keeps what the analysis said', async () => {
+      const { outcome, issue: row, events } = await analysed({ confidence: 0.97 });
+
+      expect(outcome).toMatchObject({ result: 'rejected' });
+      expect(row).toMatchObject({ status: 'rejected', needsReview: false });
+      expect(events[1]).toMatchObject({ type: 'status_changed', toStatus: 'rejected' });
+      expect(events[1]?.data).toEqual({
+        reason: 'NOT_CIVIC',
+        confidence: 0.97,
+        category: 'other',
+        ai: meta,
+      });
+    });
+
+    it('goes to a person, not to the rejected ones, when the AI was not sure', async () => {
+      const confidence = parseEnv().AI_REVIEW_BELOW_CONFIDENCE - 0.01;
+      const { outcome, issue: row, events } = await analysed({ confidence });
+
+      expect(outcome).toMatchObject({ result: 'created' });
+      expect(row).toMatchObject({ status: 'reported', needsReview: true, fieldRoleId: null });
+      expect(events.some((event) => event.toStatus === 'rejected')).toBe(false);
+      expect(events[1]).toMatchObject({ type: 'classified' });
+      expect(events[1]?.data).toMatchObject({
+        reason: 'NOT_CIVIC',
+        valid: false,
+        confidence,
+        ai: meta,
+      });
+    });
+
+    it('goes to a person when the report gives the AI orders, however sure the answer', async () => {
+      const {
+        outcome,
+        issue: row,
+        events,
+      } = await analysed({
+        confidence: 0.99,
+        instructionsInInput: true,
+      });
+
+      expect(outcome).toMatchObject({ result: 'created' });
+      expect(row).toMatchObject({ status: 'reported', needsReview: true });
+      expect(events[1]).toMatchObject({ type: 'classified' });
+      expect(events[1]?.data).toMatchObject({ reason: 'INSTRUCTIONS_IN_INPUT', valid: false });
+    });
+  });
 });

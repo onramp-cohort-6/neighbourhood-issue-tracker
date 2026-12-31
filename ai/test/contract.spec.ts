@@ -84,6 +84,21 @@ describe(`POST ${AI_ENDPOINTS.analyzeReport}`, () => {
     expect(answer.confidence).toBeLessThan(0.5);
   });
 
+  // The worker sends what the service states under 0.9 to a person (its
+  // AI_REVIEW_BELOW_CONFIDENCE). A fixed rule that matched is not in doubt.
+  it.each([
+    ['a keyword it knows', report.description],
+    ['an obvious non-report', 'spam'],
+  ])(
+    'states %s at 0.9 or more, so the stand-in does not flag every issue',
+    async (_case, description) => {
+      const response = await post(AI_ENDPOINTS.analyzeReport, { ...report, description });
+      expect(analyzeReportResponseSchema.parse(response.json()).confidence).toBeGreaterThanOrEqual(
+        0.9,
+      );
+    },
+  );
+
   it('marks an obvious non-report as not valid', async () => {
     const response = await post(AI_ENDPOINTS.analyzeReport, { ...report, description: 'spam' });
     expect(analyzeReportResponseSchema.parse(response.json()).valid).toBe(false);
