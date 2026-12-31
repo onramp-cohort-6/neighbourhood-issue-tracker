@@ -1,3 +1,4 @@
+import type { AnswerMeta } from '@nit/shared';
 import type { LlmProvider } from '../ports/llm-provider.js';
 import type { ConcurrencyLimit } from './concurrency-limit.js';
 
@@ -27,3 +28,31 @@ export function inTurn<T>(options: ModelWork, work: (deadline: number) => Promis
   const deadline = Date.now() + options.deadlineMs;
   return options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, () => work(deadline));
 }
+
+/**
+ * Notes what produced one answer, for the contract's optional `meta`. Made when the
+ * request arrives; told of the model once one has answered. An answer no model had a
+ * part in (a rule decided, the photos could not be used) says so with nulls.
+ */
+export class Made {
+  private readonly since = Date.now();
+  private model: string | null = null;
+
+  constructor(private readonly promptVersion: string) {}
+
+  /** A model answered. Returns what it was given, to wrap a call. */
+  by<T extends { model: string }>(answer: T): T {
+    this.model = answer.model;
+    return answer;
+  }
+
+  get meta(): AnswerMeta {
+    const latencyMs = Date.now() - this.since;
+    return this.model === null
+      ? { model: null, promptVersion: null, latencyMs }
+      : { model: this.model, promptVersion: this.promptVersion, latencyMs };
+  }
+}
+
+/** The note of an adapter that has no model at all. */
+export const NO_MODEL: AnswerMeta = { model: null, promptVersion: null, latencyMs: 0 };

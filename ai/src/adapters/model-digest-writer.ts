@@ -13,7 +13,7 @@ import {
   digestSchema,
   summarizeDigestUserText,
 } from '../prompts/summarize-digest.v1.js';
-import { inTurn, type ModelWork } from './model-work.js';
+import { inTurn, Made, type ModelWork } from './model-work.js';
 
 const MAX_HIGHLIGHTS = 4;
 
@@ -36,19 +36,22 @@ export class ModelDigestWriter implements DigestWriter {
 
   async summarizeDigest(request: SummarizeDigestRequest): Promise<SummarizeDigestResponse> {
     // Nothing happened: there is nothing for a model to choose or to get wrong.
-    if (isQuietPeriod(request)) return quietDigest();
+    const made = new Made(SUMMARIZE_DIGEST_VERSION);
+    if (isQuietPeriod(request)) return { ...quietDigest(), meta: made.meta };
 
-    const { value } = await inTurn(this.options, (deadline) =>
-      this.options.llm.generate({
-        task: 'summarize-digest',
-        promptVersion: SUMMARIZE_DIGEST_VERSION,
-        system: SUMMARIZE_DIGEST_SYSTEM,
-        userText: summarizeDigestUserText(request),
-        schemaName: 'weekly_digest',
-        schema: digestSchema,
-        maxOutputTokens: this.options.maxOutputTokens,
-        deadline,
-      }),
+    const { value } = await inTurn(this.options, async (deadline) =>
+      made.by(
+        await this.options.llm.generate({
+          task: 'summarize-digest',
+          promptVersion: SUMMARIZE_DIGEST_VERSION,
+          system: SUMMARIZE_DIGEST_SYSTEM,
+          userText: summarizeDigestUserText(request),
+          schemaName: 'weekly_digest',
+          schema: digestSchema,
+          maxOutputTokens: this.options.maxOutputTokens,
+          deadline,
+        }),
+      ),
     );
 
     const known = new Set(request.overdueIssues.map((issue) => issue.refCode));
@@ -77,7 +80,7 @@ export class ModelDigestWriter implements DigestWriter {
       this.options.onUngrounded?.(invented.length);
       throw new ProviderError('bad_output', 'the digest contains a number that was not supplied');
     }
-    return digest;
+    return { ...digest, meta: made.meta };
   }
 }
 

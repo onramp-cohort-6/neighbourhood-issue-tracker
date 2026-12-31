@@ -1183,18 +1183,32 @@
             "additionalProperties": false
           },
           "meta": {
-            "description": "What produced this analysis. Kept in the issue's history.",
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
             "type": "object",
             "properties": {
               "model": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "promptVersion": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "latencyMs": {
                 "type": "integer",
@@ -1287,14 +1301,28 @@
             "type": "object",
             "properties": {
               "model": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "promptVersion": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "latencyMs": {
                 "type": "integer",
@@ -1561,6 +1589,47 @@
               "string",
               "null"
             ]
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -1602,6 +1671,47 @@
               "type": "string"
             },
             "description": "Language code to text. Leave out a language you could not translate."
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2024,6 +2134,47 @@
               ],
               "additionalProperties": false
             }
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2263,6 +2414,47 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2378,6 +2570,47 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

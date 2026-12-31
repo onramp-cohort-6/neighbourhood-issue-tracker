@@ -1,6 +1,7 @@
 import type { SummarizeDigestRequest, SummarizeDigestResponse } from '@nit/shared';
 import { templateDigest } from '../domain/digest-figures.js';
 import type { DigestWriter } from '../ports/digest-writer.js';
+import { NO_MODEL } from './model-work.js';
 
 /**
  * Writes the digest from a fixed template, with no model: what the service answers
@@ -9,6 +10,6 @@ import type { DigestWriter } from '../ports/digest-writer.js';
  */
 export class TemplateDigestWriter implements DigestWriter {
   async summarizeDigest(request: SummarizeDigestRequest): Promise<SummarizeDigestResponse> {
-    return templateDigest(request);
+    return { ...templateDigest(request), meta: NO_MODEL };
   }
 }

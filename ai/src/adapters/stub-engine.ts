@@ -14,6 +14,7 @@ import type {
   MatchFieldRoleResponse,
   TranslateResponse,
 } from '../ports/civic-engine.js';
+import { NO_MODEL } from './model-work.js';
 import type { PhotoLoader } from './photo-loader.js';
 
 const SEVERITY: Partial<Record<IssueCategory, IssueSeverity>> = {
@@ -71,6 +72,7 @@ export class StubEngine implements CivicEngine {
         title: TITLES.other,
         description,
         confidence: 0.9,
+        meta: NO_MODEL,
       };
     }
     const category = categoryFromKeywords(text) ?? 'other';
@@ -82,17 +84,19 @@ export class StubEngine implements CivicEngine {
       description,
       // A keyword it knows: as sure as a fixed rule gets, so above the review threshold.
       confidence: category === 'other' ? 0.3 : 0.95,
+      meta: NO_MODEL,
     };
   }
 
   async matchFieldRole({ issue, roles }: MatchFieldRoleRequest): Promise<MatchFieldRoleResponse> {
     return {
       fieldRoleId: roles.find((role) => role.categories.includes(issue.category))?.id ?? null,
+      meta: NO_MODEL,
     };
   }
 
   /** A language it cannot translate is left out; it can translate none. */
   async translate(): Promise<TranslateResponse> {
-    return { translations: {} };
+    return { translations: {}, meta: NO_MODEL };
   }
 }

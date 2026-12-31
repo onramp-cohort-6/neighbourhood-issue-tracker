@@ -21,6 +21,7 @@ import {
 } from '../src/prompts/analyze-report.v3.js';
 import { TRANSLATE_SYSTEM, TRANSLATE_VERSION } from '../src/prompts/translate.v1.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
+import { answerOf } from './support/answer-of.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 const analysis: Analysis = {
@@ -318,8 +319,15 @@ describe('over HTTP', () => {
 
 describe('translation', () => {
   const translated = { detectedLanguage: 'en', en: '', ar: 'حفرة كبيرة', fr: 'Grand nid-de-poule' };
-  const ask = (llm: LlmProvider, change: Record<string, unknown> = {}) =>
-    engineWith(llm).translate({ text: 'Large pothole', from: 'en', to: ['ar', 'fr'], ...change });
+  const ask = async (llm: LlmProvider, change: Record<string, unknown> = {}) =>
+    answerOf(
+      await engineWith(llm).translate({
+        text: 'Large pothole',
+        from: 'en',
+        to: ['ar', 'fr'],
+        ...change,
+      }),
+    );
 
   it('asks for the listed languages and keeps the text out of the instructions', async () => {
     const llm = new FakeLlm([translated]);

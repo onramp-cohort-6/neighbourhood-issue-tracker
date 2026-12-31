@@ -12,6 +12,7 @@ import { parseEnv } from '../src/config/env.js';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { Digest } from '../src/prompts/summarize-digest.v1.js';
 import { FEATURE_ENDPOINTS, featureRoutes, type Features } from '../src/routes/feature-routes.js';
+import { answerOf } from './support/answer-of.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 /**
@@ -148,7 +149,7 @@ describe('the digest endpoint', () => {
 
     expect(answer.statusCode).toBe(200);
     const digest = summarizeDigestResponseSchema.parse(answer.json());
-    expect(digest).toEqual(written);
+    expect(answerOf(digest)).toEqual(written);
     expect(model.requests).toHaveLength(1);
   });
 

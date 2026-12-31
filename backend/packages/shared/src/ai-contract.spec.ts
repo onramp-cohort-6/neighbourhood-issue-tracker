@@ -6,6 +6,7 @@ import {
   AI_ENDPOINTS,
   AI_OPTIONAL_ENDPOINTS,
   analysisExtrasSchema,
+  answerMetaSchema,
   analyzeReportRequestSchema,
   analyzeReportResponseSchema,
   matchDuplicateRequestSchema,
@@ -238,5 +239,54 @@ describe('optional analysis fields', () => {
       matchDuplicateResponseSchema.safeParse({ ...base, verdict: 'different', issueId: null })
         .success,
     ).toBe(true);
+  });
+});
+
+describe('what produced an answer', () => {
+  const made = { model: 'vendor/model', promptVersion: 'task.v1', latencyMs: 1200 };
+  const byRule = { model: null, promptVersion: null, latencyMs: 0 };
+  const ANSWERS: [string, z.ZodType, object][] = [
+    [
+      AI_ENDPOINTS.analyzeReport,
+      analyzeReportResponseSchema,
+      {
+        valid: true,
+        category: 'pothole',
+        severity: 'high',
+        title: { en: 'Pothole' },
+        description: null,
+        confidence: 0.9,
+      },
+    ],
+    [AI_ENDPOINTS.matchFieldRole, matchFieldRoleResponseSchema, { fieldRoleId: 'rol_roads' }],
+    [AI_ENDPOINTS.translate, translateResponseSchema, { translations: { en: 'Pothole' } }],
+    [
+      AI_OPTIONAL_ENDPOINTS.matchDuplicate,
+      matchDuplicateResponseSchema,
+      { verdict: 'different', issueId: null, confidence: 0.9 },
+    ],
+    [
+      AI_OPTIONAL_ENDPOINTS.verifyResolution,
+      verifyResolutionResponseSchema,
+      { verdict: 'resolved', confidence: 0.9 },
+    ],
+    [
+      AI_OPTIONAL_ENDPOINTS.summarizeDigest,
+      summarizeDigestResponseSchema,
+      { headline: { en: 'A quiet week' }, summary: { en: 'Nothing new.' }, highlights: [] },
+    ],
+  ];
+
+  it.each(ANSWERS)('%s may name the model and the prompt version', (_, schema, answer) => {
+    expect(schema.parse({ ...answer, meta: made })).toEqual({ ...answer, meta: made });
+  });
+
+  it.each(ANSWERS)('%s may say that a rule decided and no model was asked', (_, schema, answer) => {
+    expect(schema.parse({ ...answer, meta: byRule })).toEqual({ ...answer, meta: byRule });
+  });
+
+  it.each(ANSWERS)('%s keeps its answer when that note is malformed', (_, schema, answer) => {
+    expect(schema.parse({ ...answer, meta: { model: 7 } })).toEqual(answer);
+    expect(answerMetaSchema.safeParse({ model: 7 }).success).toBe(false);
   });
 });

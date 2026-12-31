@@ -17,6 +17,7 @@ import { PhotoError } from '../src/media/photo-error.js';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { ResolutionCheck } from '../src/prompts/verify-resolution.v1.js';
 import { FEATURE_ENDPOINTS, featureRoutes, type Features } from '../src/routes/feature-routes.js';
+import { answerOf } from './support/answer-of.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 /**
@@ -80,7 +81,7 @@ function modelApp(llm: LlmProvider, photos = fakePhotos()) {
 
 async function verdictOf(response: { statusCode: number; json(): unknown }) {
   expect(response.statusCode).toBe(200);
-  return verifyResolutionResponseSchema.parse(response.json());
+  return answerOf(verifyResolutionResponseSchema.parse(response.json()));
 }
 
 describe('the resolution check while its switch is off', () => {
@@ -138,7 +139,7 @@ describe('the resolution check', () => {
     const { ask } = modelApp(new FakeLlm([says('resolved')]));
     const answer = await ask({ ...fixed, issueId: 'iss_1', status: 'resolved' });
     expect(answer.statusCode).toBe(200);
-    expect(Object.keys(answer.json()).sort()).toEqual(['confidence', 'verdict']);
+    expect(Object.keys(answer.json()).sort()).toEqual(['confidence', 'meta', 'verdict']);
   });
 
   it('shows the model the photos from before, then those from after, two of each at most', async () => {

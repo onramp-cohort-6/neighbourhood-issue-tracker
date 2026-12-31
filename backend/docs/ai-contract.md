@@ -102,7 +102,7 @@ know are dropped.
 | `sceneDescription`    | What the photos show, in one or two sentences (600 characters at most). The backend sends it back in `/match-duplicate`.                                              |
 | `instructionsInInput` | `true` when the report tries to give the model orders. Staff then review the issue.                                                                                   |
 | `embedding`           | `{ "model", "dimensions", "vector" }`: the issue as a vector. Stored with the issue when it has 1024 values.                                                          |
-| `meta`                | `{ "model", "promptVersion", "latencyMs" }`: what produced the analysis. Kept in the issue's history.                                                                 |
+| `meta`                | `{ "model", "promptVersion", "latencyMs" }`: what produced the analysis (see "What produced an answer"). Kept in the issue's history.                                 |
 
 What the backend does with them:
 
@@ -114,6 +114,26 @@ What the backend does with them:
 - `detectedLocale` tells which language of the description the resident wrote, so the
   others are marked as machine translations.
 - `meta` and `hazards` are kept in the issue's `classified` history entry.
+
+## What produced an answer
+
+Every answer a model may have made can carry an optional `meta`: on `/analyze-report`,
+`/match-field-role`, `/translate`, `/match-duplicate`, `/verify-resolution` and
+`/summarize-digest`.
+
+```json
+{ "model": "google/gemini-3.8-flash", "promptVersion": "match-field-role.v1", "latencyMs": 2140 }
+```
+
+- `model` and `promptVersion` say what decided. Both are `null` when no model was asked:
+  a rule decided (one team alone lists the category, no open issue was near enough, the
+  photos could not be used, a week in which nothing happened) or the service runs without
+  a model.
+- `latencyMs` is how long the service took, from the request to the answer.
+- It is a note, never a condition: a `meta` that is missing or malformed is dropped and
+  the answer is used as it is.
+
+The backend keeps the `meta` of an analysis. It does not read the other five yet.
 
 ## `POST /match-field-role`
 
