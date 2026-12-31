@@ -1,12 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
 import {
   adoptUnassignedReports,
+  findReportsToRunAgain,
   eq,
   geoPoint,
   inArray,
   mainSchema,
   newId,
   newRefCode,
+  sql,
   type MainDb,
   type MainDbHandle,
 } from '@nit/db';
@@ -172,6 +174,30 @@ describe('Reports outside every municipality (e2e)', () => {
     const ids = (await listed()).map((item) => item.reportId);
     expect(ids).not.toContain(inside);
     expect(ids).toContain(outside);
+  });
+
+  it('spaces the jobs of a handed-over report from that moment, however old the report is', async () => {
+    const isDue = async () =>
+      (await findReportsToRunAgain(mainDb, 10_000)).some((row) => row.id === inside);
+    const after = (attempts: number, minutes: number) =>
+      mainDb
+        .update(report)
+        .set({
+          attempts,
+          createdAt: sql`now() - interval '10 days'`,
+          adoptedAt: sql`now() - make_interval(mins => ${minutes})`,
+        })
+        .where(eq(report.id, inside));
+
+    await after(0, 0);
+    expect(await isDue()).toBe(true); // the first job, in the same sweep
+    await after(1, 1);
+    expect(await isDue()).toBe(false);
+    await after(1, 3);
+    expect(await isDue()).toBe(true);
+    // Half an hour of outage leaves most of its jobs for later.
+    await after(6, 30);
+    expect(await isDue()).toBe(false);
   });
 
   it('does not hand over the same report twice', async () => {

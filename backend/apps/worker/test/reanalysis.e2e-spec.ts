@@ -83,6 +83,7 @@ describe('Analysing again what the AI missed (e2e)', () => {
   async function reported(
     description: string,
     location: { lat: number; lng: number },
+    separate = false,
   ): Promise<string> {
     const id = newId('report');
     await mainDb.insert(report).values({
@@ -94,6 +95,7 @@ describe('Analysing again what the AI missed (e2e)', () => {
       description,
       locale: 'en',
       photos: [{ path: `test/${id}.jpg`, contentType: 'image/jpeg', bytes: 1 }],
+      separate,
     });
     reportIds.push(id);
     const outcome = await pipeline.process(id);
@@ -106,9 +108,10 @@ describe('Analysing again what the AI missed (e2e)', () => {
   async function missedByTheAi(
     description = 'Huge pothole here',
     location?: { lat: number; lng: number },
+    separate = false,
   ): Promise<string> {
     vi.spyOn(ai, 'analyzeReport').mockResolvedValueOnce(BUSY);
-    const issueId = await reported(description, location ?? (await freePoint('pothole')));
+    const issueId = await reported(description, location ?? (await freePoint('pothole')), separate);
     vi.restoreAllMocks();
     return issueId;
   }
@@ -212,6 +215,26 @@ describe('Analysing again what the AI missed (e2e)', () => {
       (entry) => entry.data.reason === 'POSSIBLE_DUPLICATE',
     );
     expect(note?.data).toMatchObject({ possibleDuplicateOf: first });
+    expect(note?.data).not.toHaveProperty('residentSaysDifferent');
+  });
+
+  it('leaves it to a person when the resident said it is not the issue nearby', async () => {
+    const point = await freePoint('pothole');
+    const first = await reported('Huge pothole here', point);
+    const issueId = await missedByTheAi('Another pothole, not that one', point, true);
+
+    await reanalysis.sweep(db, await waiting(issueId));
+
+    // Analysed, so residents see it, and still in the review list.
+    expect(await stored(issueId)).toMatchObject({
+      category: 'pothole',
+      needsReview: true,
+      heldBack: false,
+    });
+    const note = (await history(issueId)).find(
+      (entry) => entry.data.reason === 'POSSIBLE_DUPLICATE',
+    );
+    expect(note?.data).toMatchObject({ possibleDuplicateOf: first, residentSaysDifferent: true });
   });
 
   it('never rejects: what the AI now calls not a civic issue stays with a person', async () => {
@@ -288,8 +311,16 @@ describe('Analysing again what the AI missed (e2e)', () => {
     const issueId = await missedByTheAi();
     await db
       .update(issue)
-      .set({ reportedAt: sql`now() - make_interval(days => ${REANALYSIS_MAX_AGE_DAYS + 1})` })
+      .set({ createdAt: sql`now() - make_interval(days => ${REANALYSIS_MAX_AGE_DAYS + 1})` })
       .where(eq(issue.id, issueId));
     expect(await waiting(issueId)).toHaveLength(0);
+
+    // Sent long ago, made into an issue today: it waited in the unassigned pool.
+    const adopted = await missedByTheAi();
+    await db
+      .update(issue)
+      .set({ reportedAt: sql`now() - interval '30 days'` })
+      .where(eq(issue.id, adopted));
+    expect(await waiting(adopted)).toHaveLength(1);
   });
 });

@@ -64,12 +64,15 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
       // First, so that a report handed over now is run by this same sweep when it is due.
       const adopted = await this.pipeline.adoptUnassigned();
       const stuck = await this.pipeline.findStuck();
-      // A distinct job ID per job: the earlier ones may still sit in the failed set.
+      // A job ID per try, so that a job still waiting is not added twice. A finished one is
+      // removed at once: BullMQ ignores an ID it still keeps, and a job that failed before
+      // its try was counted (main database down) would block the report for two weeks.
+      // Why it failed is in report.last_error and in the log.
       await this.reports.addBulk(
         stuck.map(({ id, attempts }) => ({
           name: 'process',
           data: { reportId: id },
-          opts: { jobId: `${id}-retry-${attempts}` },
+          opts: { jobId: `${id}-retry-${attempts}`, removeOnComplete: true, removeOnFail: true },
         })),
       );
       return { requeued: stuck.length, adopted: adopted.length };

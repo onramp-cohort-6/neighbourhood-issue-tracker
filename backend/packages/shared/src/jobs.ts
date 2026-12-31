@@ -203,7 +203,8 @@ export const REPORT_STUCK_AFTER_SECONDS = 120;
 
 /**
  * The hourly sweep that asks the AI again about issues it could not analyse at intake:
- * how far back it goes, how many it takes per municipality in one run, and how many
+ * how far back it goes (from when the issue was made, which for a report that waited in the
+ * unassigned pool is long after it was sent), how many it takes per municipality in one run, and how many
  * failures of its own an issue gets before it is left to staff for good.
  */
 export const REANALYSIS_MAX_AGE_DAYS = 7;

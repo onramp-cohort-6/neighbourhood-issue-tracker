@@ -106,6 +106,8 @@ export class ReanalysisService {
     const possibleDuplicate = comparable
       ? await this.pipeline.possibleDuplicate(db, row, analysis, candidate.issueId)
       : null;
+    // As at intake: the resident said it is not the issue nearby, so a person compares them.
+    const apart = row.separate && possibleDuplicate !== null;
     const routing =
       analysis.valid && candidate.fieldRoleId === null
         ? await this.pipeline.matchFieldRole(db, analysis)
@@ -135,7 +137,11 @@ export class ReanalysisService {
             {
               type: 'note' as const,
               actorType: 'system' as const,
-              data: { reason: 'POSSIBLE_DUPLICATE', ...possibleDuplicate },
+              data: {
+                reason: 'POSSIBLE_DUPLICATE',
+                ...possibleDuplicate,
+                ...(apart ? { residentSaysDifferent: true } : {}),
+              },
             },
           ]
         : []),
@@ -155,7 +161,7 @@ export class ReanalysisService {
         hazards: analysis.valid ? (analysis.hazards ?? []) : [],
         embedding: analysis.valid ? (analysis.embedding ?? null) : null,
         fieldRoleId: routing?.fieldRoleId ?? null,
-        needsReview: !analysis.valid || suspicious || unsure,
+        needsReview: !analysis.valid || suspicious || unsure || apart,
         heldBack: !analysis.valid || suspicious,
         events,
       }),
