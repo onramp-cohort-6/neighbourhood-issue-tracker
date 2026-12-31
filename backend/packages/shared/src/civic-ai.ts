@@ -105,18 +105,32 @@ export interface DuplicateMatch {
   /** One of the candidates, or null when the verdict is `different`. */
   issueId: string | null;
   confidence: number;
+  /** What produced the verdict, when the service says. */
+  meta?: AnswerMeta;
+}
+
+export interface FieldRoleMatch {
+  /** One of the roles given, or null when none fits. */
+  fieldRoleId: string | null;
+  /** What chose it, when the service says. A null `model` in it: a rule, not a model. */
+  meta?: AnswerMeta;
+}
+
+/** Whether a model had a part in an answer: no, when the answer says that a rule decided. */
+export function decidedBy(meta: AnswerMeta | undefined): 'ai' | 'rule' {
+  return meta && meta.model === null ? 'rule' : 'ai';
 }
 
 export interface CivicAI {
   analyzeReport(report: ReportForAnalysis): Promise<ReportAnalysis>;
   /**
    * Picks the field role that should handle an issue from the municipality's roles.
-   * Null when none fits; the issue then waits for a manager to assign it.
+   * No role when none fits; the issue then waits for a manager to assign it.
    */
   matchFieldRole(
     issue: { category: IssueCategory; title: LocalizedText; description: LocalizedText | null },
     roles: readonly FieldRoleCandidate[],
-  ): Promise<string | null>;
+  ): Promise<FieldRoleMatch>;
   /**
    * Is the report one of these open issues? Null when it cannot say (the service does
    * not offer it, or failed): the backend then falls back on distance and category.
@@ -139,7 +153,7 @@ export interface CivicAI {
     title: LocalizedText;
     beforePhotoPaths: readonly string[];
     afterPhotoPaths: readonly string[];
-  }): Promise<{ verdict: ResolutionVerdict; confidence: number } | null>;
+  }): Promise<{ verdict: ResolutionVerdict; confidence: number; meta?: AnswerMeta } | null>;
   /** A week's figures in sentences. Null when it cannot (not offered, failed). */
   summarizeDigest(figures: SummarizeDigestRequest): Promise<SummarizeDigestResponse | null>;
 }

@@ -218,6 +218,23 @@ issue's own (a photo that cannot be used, a bad answer, no answer in time) is co
 `tries` on the `CLASSIFICATION_FAILED` entry, three at most; when the whole service is
 down, busy or out of budget the run stops for that municipality and counts nothing.
 
+**Why the system decided.** Each automatic step leaves its reason in `issue_event.data`, so
+the history alone answers "why this category, why this team, why merged":
+
+| Step                  | Entry                               | What `data` holds                                           |
+| --------------------- | ----------------------------------- | ----------------------------------------------------------- |
+| Category and severity | `classified`, by the system         | `category`, `confidence`, `hazards`, `ai`                   |
+| Team                  | `assigned`, by the system           | `fieldRoleId`, `matchedBy` (`ai` or `rule`), `ai`           |
+| Report merged         | `upvoted`, with a `reportId`        | `matchedBy`; from the AI also `verdict`, `confidence`, `ai` |
+| Suggested duplicate   | `note`, reason `POSSIBLE_DUPLICATE` | `possibleDuplicateOf`, `matchedBy`, `verdict`, `confidence` |
+| Photos of the fix     | `note`, reason `RESOLUTION_CHECK`   | `verdict`, `confidence`, `ai`                               |
+
+`ai` is the `meta` of the AI's answer: `model`, `promptVersion`, `latencyMs`. `matchedBy` is
+`rule` when no model answered (`meta.model` is null): the team came from the fixed category
+rule, or distance and category alone merged the report. No `assigned` entry is written when
+no team was found. The API returns `category`, `fieldRoleId` and `matchedBy` to all staff
+and what the AI said (`ai`: confidence, verdict, model, prompt) to managers only.
+
 ## Jobs
 
 | Queue               | Job                   | When                     | Does                                            |

@@ -20,6 +20,7 @@ import {
   type MainDb,
   type MunicipalityDb,
   type MunicipalityTx,
+  type NewIssueEvent,
   type Report,
   withoutQueryParameters,
 } from '@nit/db';
@@ -31,8 +32,10 @@ import {
   DUPLICATE_MAX_CANDIDATES,
   UNCLASSIFIED_TITLE,
   REPORT_MAX_ATTEMPTS,
+  type AnswerMeta,
   type CivicAI,
   type CoreLocale,
+  decidedBy,
   type DuplicateMatch,
   type FieldRoleCandidate,
   type IssueCategory,
@@ -96,6 +99,40 @@ type ReportRow = Pick<
 export interface JobAttempt {
   attempt: number;
   of: number;
+}
+
+/** The team an issue goes to, and what chose it. */
+export interface Routing {
+  fieldRoleId: string;
+  /** `rule`: the service says no model was asked (one team alone lists the category). */
+  matchedBy: 'ai' | 'rule';
+  meta?: AnswerMeta;
+}
+
+/**
+ * The history entry of a routing. Without it the detail of an issue could not say why
+ * it is with this team.
+ */
+export function routingEntry(routing: Routing): NewIssueEvent {
+  return {
+    type: 'assigned',
+    actorType: 'system',
+    data: {
+      fieldRoleId: routing.fieldRoleId,
+      matchedBy: routing.matchedBy,
+      ...(routing.meta ? { ai: routing.meta } : {}),
+    },
+  };
+}
+
+/** What a history entry keeps of the AI's opinion on a duplicate. */
+function byTheAi(match: DuplicateMatch): Record<string, unknown> {
+  return {
+    matchedBy: 'ai',
+    verdict: match.verdict,
+    confidence: match.confidence,
+    ...(match.meta ? { ai: match.meta } : {}),
+  };
 }
 
 /** The AI's opinion on whether a report is an issue that is already open. */
@@ -252,7 +289,7 @@ export class ReportPipeline {
     // merged here. Staff get the nearby issue as a suggestion and can merge the two.
     const apart = row.separate && !suspicious;
     const suggested = apart ? (likelyDuplicate ?? maybeSameAs) : maybeSameAs;
-    const fieldRoleId =
+    const routing =
       valid && analysis.ok && (!likelyDuplicate || apart)
         ? await this.matchFieldRole(tenantDb, analysis)
         : null;
@@ -303,7 +340,7 @@ export class ReportPipeline {
           ? Object.keys(analysis.description ?? {}).filter((locale) => locale !== writtenIn)
           : [],
         location,
-        fieldRoleId,
+        fieldRoleId: routing?.fieldRoleId ?? null,
         needsReview: !analysis.ok || suspicious || unsure || (apart && suggested !== null),
         embedding: analysis.ok && analysis.valid ? analysis.embedding : null,
         hazards: analysis.ok && analysis.valid ? (analysis.hazards ?? []) : [],
@@ -344,6 +381,7 @@ export class ReportPipeline {
                           : { reason: 'NOT_CIVIC' }),
                     },
                   },
+                  ...(routing ? [routingEntry(routing)] : []),
                   ...(suggested
                     ? [
                         {
@@ -353,7 +391,9 @@ export class ReportPipeline {
                             reason: 'POSSIBLE_DUPLICATE',
                             possibleDuplicateOf: suggested,
                             ...(apart ? { residentSaysDifferent: true } : {}),
-                            confidence: judged?.match.confidence,
+                            ...(judged?.match.issueId === suggested
+                              ? byTheAi(judged.match)
+                              : { matchedBy: 'rule' }),
                           },
                         },
                       ]
@@ -477,10 +517,10 @@ export class ReportPipeline {
     row: ReportRow,
     analysis: Extract<ReportAnalysis, { ok: true }>,
     issueId: string,
-  ): Promise<{ possibleDuplicateOf: string; confidence?: number } | null> {
+  ): Promise<({ possibleDuplicateOf: string } & Record<string, unknown>) | null> {
     const judged = await this.judgeDuplicate(tenantDb, row, analysis, issueId);
     if (judged?.match.issueId) {
-      return { possibleDuplicateOf: judged.match.issueId, confidence: judged.match.confidence };
+      return { possibleDuplicateOf: judged.match.issueId, ...byTheAi(judged.match) };
     }
     const nearest = await this.byFixedRule(tenantDb, {
       category: analysis.category,
@@ -488,7 +528,7 @@ export class ReportPipeline {
       judged,
       except: issueId,
     });
-    return nearest ? { possibleDuplicateOf: nearest } : null;
+    return nearest ? { possibleDuplicateOf: nearest, matchedBy: 'rule' } : null;
   }
 
   /**
@@ -509,11 +549,13 @@ export class ReportPipeline {
     if (input.sameAs && (await this.lockIfOpen(tx, input.sameAs))) {
       return {
         issueId: input.sameAs,
-        data: { matchedBy: 'ai', confidence: input.judged?.match.confidence },
+        data: input.judged ? byTheAi(input.judged.match) : { matchedBy: 'ai' },
       };
     }
     const nearest = await this.byFixedRule(tx, input);
-    return nearest && (await this.lockIfOpen(tx, nearest)) ? { issueId: nearest } : null;
+    return nearest && (await this.lockIfOpen(tx, nearest))
+      ? { issueId: nearest, data: { matchedBy: 'rule' } }
+      : null;
   }
 
   /**
@@ -550,10 +592,11 @@ export class ReportPipeline {
     return target !== undefined && isOpen(target.status);
   }
 
+  /** The team for an issue and what chose it. Null: no team, a manager assigns it. */
   async matchFieldRole(
     tenantDb: MunicipalityDb,
     analysis: Extract<ReportAnalysis, { ok: true }>,
-  ): Promise<string | null> {
+  ): Promise<Routing | null> {
     const roles = await tenantDb
       .select()
       .from(fieldRole)
@@ -575,7 +618,9 @@ export class ReportPipeline {
         null,
       );
       // Only accept an ID that is really one of this municipality's roles.
-      return candidates.some((role) => role.id === chosen) ? chosen : null;
+      const fieldRoleId = chosen?.fieldRoleId;
+      if (!fieldRoleId || !candidates.some((role) => role.id === fieldRoleId)) return null;
+      return { fieldRoleId, matchedBy: decidedBy(chosen.meta), meta: chosen.meta };
     } catch {
       return null;
     }

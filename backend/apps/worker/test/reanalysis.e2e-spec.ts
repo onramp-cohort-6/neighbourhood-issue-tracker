@@ -147,8 +147,14 @@ describe('Analysing again what the AI missed (e2e)', () => {
     });
     expect(after?.fieldRoleId).not.toBeNull();
     const entries = await history(issueId);
-    expect(entries.at(-1)).toMatchObject({ type: 'classified', actorType: 'system' });
-    expect(entries.at(-1)?.data).toMatchObject({ category: 'pothole', reanalysed: true });
+    expect(entries.at(-2)).toMatchObject({ type: 'classified', actorType: 'system' });
+    expect(entries.at(-2)?.data).toMatchObject({ category: 'pothole', reanalysed: true });
+    // The team it was given, and what chose it: here the municipality's own list.
+    expect(entries.at(-1)).toMatchObject({ type: 'assigned', actorType: 'system' });
+    expect(entries.at(-1)?.data).toMatchObject({
+      fieldRoleId: after?.fieldRoleId,
+      matchedBy: 'rule',
+    });
     // The index must hear of it.
     const changes = await db.select().from(outbox).where(eq(outbox.aggregateId, issueId));
     expect(changes.length).toBeGreaterThanOrEqual(2);
