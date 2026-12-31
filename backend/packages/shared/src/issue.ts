@@ -148,6 +148,31 @@ export const issueMediaSchema = z.object({
 });
 export type IssueMedia = z.infer<typeof issueMediaSchema>;
 
+/** Who settled an automatic step: a model, or a rule that needs none. */
+export const DECIDED_BY = ['ai', 'rule'] as const;
+export type DecidedBy = (typeof DECIDED_BY)[number];
+
+export const issueEventAiSchema = z.object({
+  confidence: z
+    .number()
+    .min(0)
+    .max(1)
+    .nullable()
+    .describe('How sure the AI was, 0 to 1. Null when the step has no confidence.'),
+  model: z.string().nullable().describe('The model that answered. Null when a rule did.'),
+  promptVersion: z
+    .string()
+    .nullable()
+    .describe('The version of the instructions the model was given.'),
+  verdict: z
+    .string()
+    .nullable()
+    .describe(
+      'On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere.',
+    ),
+});
+export type IssueEventAi = z.infer<typeof issueEventAiSchema>;
+
 export const issueEventSchema = z.object({
   id: z.number().int(),
   type: z.enum(ISSUE_EVENT_TYPES),
@@ -161,6 +186,26 @@ export const issueEventSchema = z.object({
     .nullable()
     .describe(
       'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `POSSIBLE_DUPLICATE`: the AI thinks this may be the issue in `possibleDuplicateOf`; a manager decides. `RESOLUTION_CHECK`: the AI opinion on the photos of the fix, in `resolutionCheck`. `TRANSFERRED`: another municipality passed the issue on to this one. `RESIDENTS_SAY_GONE`: three residents answered that the problem is no longer there; staff should check. Show your own text for each.',
+    ),
+  category: z
+    .enum(ISSUE_CATEGORIES)
+    .nullable()
+    .describe('On a `classified` entry: the category it set. Null on every other entry.'),
+  fieldRoleId: idSchema('fieldRole')
+    .nullable()
+    .describe(
+      'On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.',
+    ),
+  matchedBy: z
+    .enum(DECIDED_BY)
+    .nullable()
+    .describe(
+      'What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.',
+    ),
+  ai: issueEventAiSchema
+    .nullable()
+    .describe(
+      'What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI.',
     ),
   at: z.iso.datetime(),
 });

@@ -18,7 +18,6 @@ import {
   type DashboardSummary,
   type IssueDetail,
   type IssueListQuery,
-  isIssueEventReason,
   type IssueStatus,
   type IssueSummary,
   type Page,
@@ -39,6 +38,7 @@ import { JobQueue } from '../../infra/queue/job-queue.js';
 import { MediaUrlSigner } from '../../infra/storage/media-url-signer.js';
 import { PhotoStorage } from '../../infra/storage/photo-storage.js';
 import { TeamService } from '../team/team.service.js';
+import { historyEntry } from './history-entry.js';
 import {
   IssuesRepository,
   type IssueDetailRow,
@@ -482,17 +482,7 @@ export class IssuesService {
         ...this.signer.links(item.path),
         contentType: item.contentType,
       })),
-      history: history.map((event) => ({
-        id: event.id,
-        type: event.type,
-        fromStatus: event.fromStatus,
-        toStatus: event.toStatus,
-        actorType: event.actorType,
-        actorId: event.actorId,
-        note: event.note,
-        reason: isIssueEventReason(event.data.reason) ? event.data.reason : null,
-        at: event.createdAt.toISOString(),
-      })),
+      history: history.map((event) => historyEntry(event, role)),
     } as IssueDetail;
   }
 }
