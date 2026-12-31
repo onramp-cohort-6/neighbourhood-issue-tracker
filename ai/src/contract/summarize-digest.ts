@@ -5,8 +5,9 @@ import { localizedSchema } from './localized.js';
 /**
  * POST /summarize-digest: the week of one municipality, in words
  *
- * Proposed for the contract, not yet agreed with the backend, so the endpoint is
- * off unless FEATURE_SUMMARIZE_DIGEST is set.
+ * In the backend's contract since its weekly digest calls it; the request here must
+ * accept whatever `summarizeDigestRequestSchema` of `@nit/shared` lets through. The
+ * endpoint is off unless FEATURE_SUMMARIZE_DIGEST is set.
  *
  * THE BACKEND OWNS EVERY FIGURE. It computes them in SQL and sends them; this
  * service only puts them into sentences, and refuses its own answer when the text
@@ -42,7 +43,8 @@ export const summarizeDigestRequestSchema = z.object({
         refCode: z.string().regex(REF_CODE_PATTERN),
         category: z.enum(ISSUE_CATEGORIES),
         severity: z.enum(ISSUE_SEVERITIES),
-        title: localizedSchema(200),
+        // As long as the backend allows. Where a title is used it is cut short.
+        title: localizedSchema(2000),
         daysOpen: count,
       }),
     )

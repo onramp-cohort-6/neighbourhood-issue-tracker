@@ -6,8 +6,9 @@ import { localizedSchema } from './localized.js';
  * POST /verify-resolution: do the photos taken after the work show the reported
  * problem fixed?
  *
- * Proposed for the contract, not yet agreed with the backend, so the endpoint is
- * off unless FEATURE_VERIFY_RESOLUTION is set.
+ * In the backend's contract as an optional endpoint; the request here must accept
+ * whatever `verifyResolutionRequestSchema` of `@nit/shared` lets through. The endpoint
+ * is off unless FEATURE_VERIFY_RESOLUTION is set.
  *
  * ADVISORY ONLY. The answer is an opinion about photos, for a supervisor to read.
  * It carries no issue ID and no status, and nothing in this service can change an
@@ -18,7 +19,8 @@ const photoUrls = z.array(z.string().min(1).max(2000)).min(1).max(3);
 
 export const verifyResolutionRequestSchema = z.object({
   category: z.enum(ISSUE_CATEGORIES),
-  title: localizedSchema(200),
+  // As long as the backend allows. The prompt shows the first 200 characters.
+  title: localizedSchema(2000),
   /** Photos from the residents' reports: the problem as it was. */
   beforePhotoUrls: photoUrls,
   /** Photos taken by the team as proof of the work. */

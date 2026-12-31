@@ -225,9 +225,11 @@ export function buildOpenApi(version: string) {
       get: {
         operationId: 'health',
         summary: 'Is the service up?',
-        description: 'Open, for container health checks. Says nothing about the model provider.',
+        description:
+          'Open, for container health checks. A caller that does send an Authorization header has its token checked, so the backend can find out at start that its token is wrong. Says nothing about the model provider.',
         security: [],
         responses: {
+          ...errorResponses(['UNAUTHENTICATED']),
           '200': {
             description: 'The service is up',
             content: {
@@ -261,7 +263,7 @@ export function buildOpenApi(version: string) {
         operationId: operation.name.charAt(0).toLowerCase() + operation.name.slice(1),
         summary: operation.summary,
         description: operation.flag
-          ? `${operation.description}\n\nNot in contract v1. The endpoint exists only when ${operation.flag}=true; otherwise it answers 404.`
+          ? `${operation.description}\n\nOptional in the contract. The endpoint exists only when ${operation.flag}=true; otherwise it answers 404, and the backend does without it.`
           : operation.description,
         tags: [operation.flag ? 'Beyond contract v1' : 'Contract v1'],
         parameters: [{ $ref: '#/components/parameters/ContractVersion' }],
@@ -295,7 +297,7 @@ export function buildOpenApi(version: string) {
       {
         name: 'Beyond contract v1',
         description:
-          'Proposed additions. Each exists only behind its own environment switch, off by default.',
+          'Optional endpoints of the contract, added after v1. Each exists only behind its own environment switch, off by default.',
       },
     ],
     security: [{ workerToken: [] }],

@@ -5,8 +5,9 @@ import { z } from 'zod';
  * POST /suggest-category: which category is the resident describing, from the text
  * alone, while the report form is still open?
  *
- * Proposed for the contract, not yet agreed with the backend, so the endpoint is
- * off unless FEATURE_SUGGEST_CATEGORY is set.
+ * In the backend's contract as an optional endpoint; the request here must accept
+ * whatever `suggestCategoryRequestSchema` of `@nit/shared` lets through. The endpoint
+ * is off unless FEATURE_SUGGEST_CATEGORY is set.
  *
  * A SUGGESTION ONLY. It may preselect a field of the form that the resident can
  * change. The category an issue is filed under still comes from /analyze-report,

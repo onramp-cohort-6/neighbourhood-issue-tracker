@@ -150,6 +150,7 @@ services:
       FEATURE_MATCH_DUPLICATE: ${FEATURE_MATCH_DUPLICATE:-true}
       FEATURE_VERIFY_RESOLUTION: ${FEATURE_VERIFY_RESOLUTION:-true}
       FEATURE_SUGGEST_CATEGORY: ${FEATURE_SUGGEST_CATEGORY:-true}
+      FEATURE_SUMMARIZE_DIGEST: ${FEATURE_SUMMARIZE_DIGEST:-true}
       LOG_LEVEL: ${AI_LOG_LEVEL:-info}
     # Same limits as ai/docker-compose.yml: the service writes nothing to disk.
     read_only: true

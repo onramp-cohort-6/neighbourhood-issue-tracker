@@ -8,9 +8,10 @@ import {
   OUTSIDE,
   api,
   apiDocument,
-  askAi,
+  mailTo,
   moveIssue,
   mustApi,
+  queueDigest,
   quietPlace,
   reportRow,
   resident,
@@ -18,9 +19,9 @@ import {
   sendReport,
   staff,
 } from './backend.mjs';
-import { AI_URL, mode, start, stop } from './services.mjs';
-import { main, shared, tenant } from './store.mjs';
-import { trace } from './trace.mjs';
+import { AI_URL, MAIL_URL, mode, start, stop } from './services.mjs';
+import { demoMunicipality, job, main, shared, tenant } from './store.mjs';
+import { calls as recorded, kindOf, trace } from './trace.mjs';
 
 const WAIT_MS = 60_000;
 
@@ -280,17 +281,135 @@ export const SCENARIOS = {
 
   digest: {
     title: 'The weekly summary',
-    about: 'Asks the AI service directly, because nothing in the backend does yet.',
+    about:
+      'Starts the weekly digest of the demo municipality now, as the worker does on Mondays, and reads what it stored. Managers are emailed the first time in a week only.',
     paid: true,
     async run() {
-      const answer = await askAi('/summarize-digest', EXAMPLES['/summarize-digest']);
-      const languages = Object.keys(answer.body?.headline ?? {});
-      const handledBy = shared.PROCESSED_QUEUES.includes(shared.QUEUES.digest);
+      const { id: municipalityId } = await demoMunicipality();
+      const began = Date.now();
+      const jobId = await queueDigest(municipalityId);
+      const done = await until('the worker to finish the digest', async () => {
+        const found = await job(shared.QUEUES.digest, jobId);
+        return found?.finishedAt ? found : null;
+      });
+      // The recorder reports a call just after it ends, so give it a moment.
+      const question = await until(
+        'a recorded call to /summarize-digest',
+        async () =>
+          recorded.find((call) => kindOf(call) === '/summarize-digest' && call.startedAt >= began),
+        8000,
+      ).catch(() => null);
+      const { items } = await mustApi('GET', '/staff/digests', { headers: await staff() });
+      const stored = items.find((item) => item.weekStart === done.result?.weekStart);
+      const languages = Object.keys(stored?.summary ?? {});
       return {
         checks: [
-          check('the AI service writes one', answer.status === 200, answer.body),
+          check('the worker finished the job', !done.failed, done.failed ?? done.result),
+          aiCheck('/summarize-digest', question),
+          check('the AI service wrote the summary', done.result?.byAi === true, done.result),
+          check('the digest of the week is stored', stored, stored?.weekStart ?? 'not found'),
           check('in three languages', languages.length === 3, languages.join(', ')),
-          check('the backend has a job that asks for it', handledBy, handledBy),
+        ],
+      };
+    },
+  },
+
+  follow: {
+    title: 'Following an issue by email',
+    about:
+      "A resident follows a new issue, staff acknowledge it, the email arrives, and its link ends the follow. The email is read from Mailpit, so the services must send theirs there. It can take half a minute: a change made within a second of another waits for the worker's next sweep.",
+    paid: true,
+    async run() {
+      const { row, issue } = await handled({ ...(await quietPlace()), ...pothole() });
+      const address = `follower-${Date.now()}@demo.test`;
+      const followers = async () =>
+        (await main('select count(*)::int as n from issue_follower where email = $1', [address]))[0]
+          .n;
+      // Only an issue on the public map can be followed, and the worker puts it there.
+      await until(
+        'the issue to be public',
+        async () => (await api('GET', `/issues/${issue.id}`)).ok,
+      );
+      // A device of its own: one device may follow only so often in a day.
+      const followed = await api('POST', `/issues/${issue.id}/followers`, {
+        headers: { 'X-Device-Id': (await mustApi('POST', '/devices')).deviceId },
+        json: { email: address, locale: 'en' },
+      });
+      const stored = await followers();
+      const moved = await moveIssue(issue.id, 'acknowledged');
+      const changed = Date.now();
+      // The worker's sweep is the last to notice a change: every 30 s.
+      const mail = await until('the email', () => mailTo(address), 45_000).catch(() => null);
+      const took = `after ${Math.round((Date.now() - changed) / 1000)} s`;
+      const token = /[?&]token=([\w-]{43})/.exec(mail?.text ?? '')?.[1];
+      const left = token
+        ? await api('POST', '/followers/unsubscribe', { json: { token } })
+        : { status: 'no link to follow' };
+      const noMail = MAIL_URL
+        ? `nothing for ${address} in Mailpit (${MAIL_URL})`
+        : 'the services do not send email to a Mailpit here: copy the SMTP_* and MAIL_FROM lines of backend/.env.example into backend/.env';
+      return {
+        reportId: row.id,
+        checks: [
+          check(
+            'the follow is accepted',
+            followed.status === 202,
+            followed.body ?? followed.status,
+          ),
+          check('the address is stored', stored === 1, stored),
+          check('staff acknowledge the issue', moved.ok, moved.body),
+          check(
+            'the follower is emailed about it',
+            mail,
+            mail ? `${mail.subject} (${took})` : noMail,
+          ),
+          check('the email names the issue', mail?.text.includes(issue.ref_code), issue.ref_code),
+          check('its link ends the follow', left.status === 200, left.status),
+          check('the address is gone', token && (await followers()) === 0, await followers()),
+        ],
+      };
+    },
+  },
+
+  stillThere: {
+    title: 'Is it still there?',
+    about:
+      'Residents answer "no" on a new issue, each from another device. A device counts once in seven days, and the last "no" the backend asks for marks the issue for review.',
+    paid: true,
+    async run() {
+      const { row, issue } = await handled({ ...(await quietPlace()), ...pothole() });
+      const answer = async (device, said) =>
+        api('POST', `/issues/${issue.id}/still-there`, {
+          headers: { 'X-Device-Id': device },
+          json: { answer: said },
+        });
+      const enough = shared.STILL_THERE_NO_TO_FLAG;
+      const devices = [];
+      for (let index = 0; index < enough; index += 1) {
+        devices.push((await mustApi('POST', '/devices')).deviceId);
+      }
+      const first = await answer(devices[0], 'no');
+      const again = await answer(devices[0], 'no');
+      for (const device of devices.slice(1, -1)) await answer(device, 'no');
+      const before = await mustApi('GET', `/staff/issues/${issue.id}`, { headers: await staff() });
+      const last = await answer(devices.at(-1), 'no');
+      const after = await mustApi('GET', `/staff/issues/${issue.id}`, { headers: await staff() });
+      return {
+        reportId: row.id,
+        checks: [
+          check('a first answer is counted', first.body?.counted === true, first.body),
+          check('a second from the same device is not', again.body?.counted === false, again.body),
+          check(
+            `${enough - 1} "no" do not mark the issue`,
+            before.needsReview === false,
+            before.needsReview,
+          ),
+          check(
+            `"no" number ${enough} is counted`,
+            last.body?.stillThere?.no === enough,
+            last.body?.stillThere,
+          ),
+          check('and marks the issue for review', after.needsReview === true, after.needsReview),
         ],
       };
     },

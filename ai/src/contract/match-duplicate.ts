@@ -5,7 +5,8 @@ import { localizedSchema } from './localized.js';
 /**
  * POST /match-duplicate: is this new report about an issue that is already open?
  *
- * Proposed for the contract, not yet agreed with the backend, so the endpoint is
+ * In the backend's contract as an optional endpoint; the request here must accept
+ * whatever `matchDuplicateRequestSchema` of `@nit/shared` lets through. The endpoint is
  * off unless FEATURE_MATCH_DUPLICATE is set.
  *
  * The backend finds the candidates (open issues near the report, with its own
@@ -18,7 +19,8 @@ const photoUrls = z.array(z.string().min(1).max(2000)).min(1).max(3);
 export const matchDuplicateRequestSchema = z.object({
   report: z.object({
     category: z.enum(ISSUE_CATEGORIES),
-    title: localizedSchema(200),
+    // As long as the backend allows. The prompt shows the first 200 characters.
+    title: localizedSchema(2000),
     /** What the analysis said the photos show. Helps the comparison; not required. */
     sceneDescription: z.string().trim().max(600).optional(),
     photoUrls,
@@ -28,7 +30,7 @@ export const matchDuplicateRequestSchema = z.object({
       z.object({
         issueId: z.string().min(1).max(100),
         category: z.enum(ISSUE_CATEGORIES),
-        title: localizedSchema(200),
+        title: localizedSchema(2000),
         photoUrls,
         /** From the new report's location to the issue's. */
         distanceMeters: z.number().min(0).max(100_000),

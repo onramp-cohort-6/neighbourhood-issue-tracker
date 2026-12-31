@@ -8,18 +8,25 @@
  * Follows one problem from a resident's phone to a finished repair, through the running
  * API, worker and AI service, and exits 0 when the AI service answered every question the
  * backend asked on the way. For CI (.github/workflows/link.yml): the AI service runs without
- * a model, so it costs nothing. Needs a seeded database and nothing installed.
+ * a model, so it costs nothing. Needs a seeded database, the built worker (its command that
+ * queues a digest) and nothing installed.
  *
  * Without the AI service the backend carries on with its own rules, and its answers look
  * much the same. So the answers alone prove nothing: the logs of the three programs do.
  */
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const api = (process.env.API_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 const email = process.env.STAFF_EMAIL ?? 'manager@demo.test';
 const password = process.env.STAFF_PASSWORD;
 const { AI_LOG, WORKER_LOG, API_LOG } = process.env;
 const WAIT_MS = 60_000;
+/** The backend's own way to start the weekly digest by hand. It reads backend/.env itself. */
+const BACKEND = fileURLToPath(new URL('../../backend/', import.meta.url));
+const QUEUE_DIGEST = 'apps/worker/dist/cli/enqueue-digest.js';
 
 /** Inside the demo municipality, far from every seeded issue. */
 const PLACE = { lat: '33.9645', lng: '35.6550' };
@@ -93,6 +100,7 @@ const answered = (endpoint) =>
 
 let device;
 let staff;
+let municipalityId;
 let issueId;
 
 /** Sends a report and waits for the worker: the ID of the issue it became part of. */
@@ -111,8 +119,9 @@ const steps = {
   'the API is ready': async () => {
     await until('the API', () => call('GET', '/health/ready').catch(() => null));
     device = { 'X-Device-Id': (await call('POST', '/devices')).deviceId };
-    const { accessToken } = await call('POST', '/auth/sign-in', { json: { email, password } });
-    staff = { Authorization: `Bearer ${accessToken}` };
+    const signedIn = await call('POST', '/auth/sign-in', { json: { email, password } });
+    staff = { Authorization: `Bearer ${signedIn.accessToken}` };
+    municipalityId = signedIn.staff.municipalityId;
   },
 
   'a category is suggested while the resident types': async () => {
@@ -154,6 +163,16 @@ const steps = {
       form: withPhoto({ note: 'Filled', version }),
     });
     await answered('/verify-resolution');
+  },
+
+  'the weekly digest is written in words': async () => {
+    await promisify(execFile)(process.execPath, [QUEUE_DIGEST, municipalityId], { cwd: BACKEND });
+    await answered('/summarize-digest');
+    const digest = await until('the worker to store the digest', async () => {
+      const { items } = await call('GET', '/staff/digests', { headers: staff });
+      return items[0];
+    });
+    expectEqual('languages of the summary', Object.keys(digest.summary).sort().join(), 'ar,en,fr');
   },
 
   'every question got an answer the backend accepted': async () => {

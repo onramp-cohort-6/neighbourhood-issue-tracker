@@ -5,15 +5,14 @@ import { HAZARDS } from '../domain/hazards.js';
 /**
  * WHAT /analyze-report ANSWERS BEYOND CONTRACT v1
  *
- * Fields the backend does not read yet. The worker checks an answer with a schema
- * that drops what it does not know, so these can be sent today without breaking
- * anything, and the backend starts using each one when its side is ready.
+ * Optional fields of the answer. The backend's contract names them too and checks each
+ * leniently: one it cannot use is dropped, and the analysis stays.
  *
  * Every field is optional, and none of them can cost the answer itself: when one is
  * malformed, the route sends the contract's own fields without the extras.
  *
- * Proposed for the contract (backend/packages/shared/src/ai-contract.ts), not yet
- * agreed with the backend:
+ * In the contract (backend/packages/shared/src/ai-contract.ts) since the backend
+ * started to read them:
  *
  *   hazards          for the priority score
  *   detectedLocale   the language the resident really wrote in, when it is not `locale`

@@ -5,7 +5,13 @@
  * goes to the page or into the recorded calls: they are replaced by "(hidden)" on the way.
  */
 import { randomUUID } from 'node:crypto';
-import { Refused, addressOf, describeApi, hideSecrets } from './api-forms.mjs';
+import {
+  Refused,
+  addressOf,
+  describeApi,
+  hideSecrets,
+  keptCredentialRefused,
+} from './api-forms.mjs';
 import { api, apiDocument, formOf, resident, staff } from './backend.mjs';
 import { API_URL } from './services.mjs';
 import { shorten } from './shorten.mjs';
@@ -74,7 +80,7 @@ export async function askBackend(input) {
   try {
     let answer = await ask(false);
     // The token ran out, or the API no longer knows the device: once more with a new one.
-    if (answer.status === 401 && as !== 'nobody') answer = await ask(true);
+    if (keptCredentialRefused(as, answer)) answer = await ask(true);
     const { status, ms, requestId, retryAfter } = answer;
     const shown = hideSecrets(answer.body);
     const reportId = typeof answer.body?.reportId === 'string' ? answer.body.reportId : null;
