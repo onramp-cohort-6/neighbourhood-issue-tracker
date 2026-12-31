@@ -219,7 +219,8 @@ pnpm db:boundary jounieh lebanon-municipalities.geojson --where "NAME_EN=Jounieh
 
 - A file that holds several municipalities is refused until `--where PROPERTY=value` chooses
   the features; the command lists the property names. The value is compared without regard
-  to case. Several matching features are joined into one outline.
+  to case. Several matching features are joined into one outline, as separate parts: parts
+  that share a border are refused, so merge them in a GIS tool first.
 - Altitudes are dropped. An outline that crosses itself, or has more than 20 000 points, is
   refused, as it is by the admin API.
 - Storing an outline replaces the one the municipality has. Reports that waited inside it are
