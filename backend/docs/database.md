@@ -43,13 +43,13 @@ visible to staff:** the device behind a report.
 
 ## Main database
 
-| Table          | Key points                                                                                                        |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `municipality` | `db_ref` says where its database is; the password is a secret's name, never the password                          |
-| `account`      | Email is unique and lower case. `master_admin` has no municipality; every other role has exactly one (CHECK)      |
-| `auth_session` | Hash of the current refresh token, plus the previous one to catch a stolen token being reused                     |
-| `report`       | `status`: `received` → `routed` (has `issue_id`) or `unassigned`. 1 to 3 photos (CHECK). `attempts`, `last_error` |
-| `issue_index`  | Key (municipality, issue). `source_version` = the issue's `version` when copied; only a newer one overwrites it   |
+| Table          | Key points                                                                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `municipality` | `db_ref` says where its database is; the password is a secret's name, never the password                                                                 |
+| `account`      | Email is unique and lower case. `master_admin` has no municipality; every other role has exactly one (CHECK)                                             |
+| `auth_session` | Hash of the current refresh token, plus the previous one to catch a stolen token being reused                                                            |
+| `report`       | `status`: `received` → `routed` (has `issue_id`) or `unassigned`. 1 to 3 photos (CHECK). `attempts`, `last_error`                                        |
+| `issue_index`  | Key (municipality, issue). `source_version` = the issue's `version` when copied; only a newer one overwrites it. `held_back`: not shown to residents yet |
 
 ## Municipality database
 
@@ -187,6 +187,40 @@ database away) gets its own job for the same week: it starts after 5 minutes and
 failed jobs. Two runs of one week at the same moment can email a manager twice; a retry
 never does.
 
+## What residents see
+
+One condition decides it, `IS_PUBLIC_ISSUE` in `packages/db/src/sync/index-sync.ts`: the
+status is `reported`, `acknowledged`, `in_progress` or `resolved`, **and** the issue is not
+held back. The public list, the map, the nearby search, the figures, the public page,
+support, followers and "is it still there?" all use it.
+
+| The report                                                         | `needs_review` | `held_back` |
+| ------------------------------------------------------------------ | -------------- | ----------- |
+| Analysed, a civic issue, the AI was sure                           | no             | no          |
+| Analysed, a civic issue, confidence under the threshold            | yes            | no          |
+| The analysis failed (AI down, timeout, an answer it could not use) | yes            | **yes**     |
+| It gave the AI orders                                              | yes            | **yes**     |
+| The AI saw no civic issue but was not sure enough to reject it     | yes            | **yes**     |
+
+A held issue is released, and never held again:
+
+- by a later analysis that finds a civic issue in a report that gave no orders (the hourly
+  sweep, `ReanalysisService`);
+- by any change a staff member makes to it: confirming or correcting the classification,
+  a status change, an assignment, a merge, a transfer. `recordIssueChange` clears the flag
+  for every entry whose actor is staff, so no route can forget to.
+
+Until then staff see it as usual, with `heldBack: true`; the resident who sent it sees it
+in "My reports" with `heldBack: true` and nobody else does. Residents' "no" answers to "is
+it still there?" set `needs_review` and never hide an issue.
+
+Why not hold back everything flagged: at the 0.9 threshold about a quarter of reports are
+flagged for a low confidence alone, and most of those were classified correctly. Hiding
+them would empty the map of real issues to protect residents from a wrong category label.
+
+Issues created before migrations `main/0008` and `municipality/0013` keep `held_back =
+false`: nothing is hidden after the fact.
+
 ## Report → issue (worker)
 
 `apps/worker/src/reports/report-pipeline.ts`:
@@ -199,6 +233,10 @@ never does.
    below `AI_REVIEW_BELOW_CONFIDENCE`, 0.9 unless set). "Not a civic issue" rejects the
    report only when the AI was sure and the report gave it no orders; otherwise the issue
    is created with `needsReview` and a person decides.
+
+   An issue nothing vouches for is also created **held back** (`held_back`): residents do
+   not see it until someone has checked it. See "What residents see" below.
+
 4. In the municipality DB, one transaction, with an advisory lock on the category:
    - an open issue of the same category within 150 m, reported in the last 30 days:
      the report becomes an **upvote** on it;

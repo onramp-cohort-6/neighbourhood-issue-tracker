@@ -75,6 +75,7 @@ export class ReportsRepository {
         status: report.status,
         municipalityId: report.municipalityId,
         issueStatus: issueIndex.status,
+        heldBack: issueIndex.heldBack,
         issueId: issueIndex.issueId,
         titleEn: issueIndex.titleEn,
         titleAr: issueIndex.titleAr,

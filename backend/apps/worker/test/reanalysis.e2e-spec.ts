@@ -131,7 +131,12 @@ describe('Analysing again what the AI missed (e2e)', () => {
   it('classifies and routes the issue once the AI answers, and writes it in the history', async () => {
     const issueId = await missedByTheAi();
     const before = await stored(issueId);
-    expect(before).toMatchObject({ category: 'other', needsReview: true, fieldRoleId: null });
+    expect(before).toMatchObject({
+      category: 'other',
+      needsReview: true,
+      heldBack: true,
+      fieldRoleId: null,
+    });
     const candidates = await waiting(issueId);
     expect(candidates).toHaveLength(1);
 
@@ -142,6 +147,8 @@ describe('Analysing again what the AI missed (e2e)', () => {
       status: 'reported',
       category: 'pothole',
       needsReview: false,
+      // Checked by the AI now: residents may see it.
+      heldBack: false,
       titleEn: 'Pothole',
       version: (before?.version ?? 0) + 1,
     });
@@ -212,7 +219,11 @@ describe('Analysing again what the AI missed (e2e)', () => {
 
     await reanalysis.sweep(db, await waiting(issueId));
 
-    expect(await stored(issueId)).toMatchObject({ status: 'reported', needsReview: true });
+    expect(await stored(issueId)).toMatchObject({
+      status: 'reported',
+      needsReview: true,
+      heldBack: true,
+    });
     expect((await history(issueId)).at(-1)?.data).toMatchObject({
       reason: 'NOT_CIVIC',
       valid: false,

@@ -200,7 +200,11 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
 
     expect(analyses).toBe(3);
     expect(result.links).toHaveLength(1);
-    expect(result.issue).toMatchObject({ category: 'pothole', needsReview: false });
+    expect(result.issue).toMatchObject({
+      category: 'pothole',
+      needsReview: false,
+      heldBack: false,
+    });
     expect(result.history.map((entry) => entry.type)).toContain('classified');
     expect(failure(result.history)).toBeUndefined();
     // One job, however many attempts it took.
@@ -214,7 +218,8 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
 
     expect(analyses).toBe(3);
     expect(result.links).toHaveLength(1);
-    expect(result.issue).toMatchObject({ category: 'other', needsReview: true });
+    // Nobody has checked it, neither the AI nor a person: residents do not see it yet.
+    expect(result.issue).toMatchObject({ category: 'other', needsReview: true, heldBack: true });
     expect(failure(result.history)?.data).toEqual({
       reason: 'CLASSIFICATION_FAILED',
       cause: 'status 503 BUSY',

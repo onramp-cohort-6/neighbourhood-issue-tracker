@@ -128,6 +128,11 @@ export const issueSummarySchema = z.object({
   needsReview: z
     .boolean()
     .describe('True when the AI could not classify it: check category and severity by hand.'),
+  heldBack: z
+    .boolean()
+    .describe(
+      'True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue.',
+    ),
   version: z
     .number()
     .int()

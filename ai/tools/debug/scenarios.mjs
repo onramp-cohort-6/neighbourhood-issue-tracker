@@ -293,11 +293,17 @@ export const SCENARIOS = {
           check('the report is not lost', row.status === 'routed', row.status),
           check('staff are asked to review it', issue.needs_review, issue.needs_review),
           check('its category is "other" at first', issue.category === 'other', issue.category),
+          check('residents do not see it before anyone has checked it', issue.held_back, {
+            heldBack: issue.held_back,
+          }),
           check('once the service is back, the sweep classifies it', later.category !== 'other', {
             category: later.category,
             needsReview: later.needs_review,
             team: later.field_role_id,
             sweeps,
+          }),
+          check('and residents see it from then on', later.held_back === false, {
+            heldBack: later.held_back,
           }),
         ],
       };

@@ -342,6 +342,9 @@ export class ReportPipeline {
         location,
         fieldRoleId: routing?.fieldRoleId ?? null,
         needsReview: !analysis.ok || suspicious || unsure || (apart && suggested !== null),
+        // Nothing vouches for it yet: no analysis, one that may have been steered, or one
+        // that saw no civic issue. Merely unsure of the category is not a reason to hide.
+        heldBack: !analysis.ok || suspicious || !analysis.valid,
         embedding: analysis.ok && analysis.valid ? analysis.embedding : null,
         hazards: analysis.ok && analysis.valid ? (analysis.hazards ?? []) : [],
         reportedAt: row.createdAt,

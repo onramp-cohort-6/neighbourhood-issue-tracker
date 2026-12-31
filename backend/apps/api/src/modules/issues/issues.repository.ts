@@ -58,6 +58,7 @@ const summaryColumns = {
   fieldRoleId: issue.fieldRoleId,
   assigneeId: issue.assigneeId,
   needsReview: issue.needsReview,
+  heldBack: issue.heldBack,
   version: issue.version,
   reportedAt: issue.reportedAt,
   updatedAt: issue.updatedAt,

@@ -92,7 +92,12 @@ export const myReportSchema = z.object({
   issueId: idSchema('issue')
     .nullable()
     .describe(
-      'The issue it became part of: open it with `GET /v1/issues/{issueId}`, unless `issueStatus` is `rejected`, `duplicate` or `cant_fix`. Null until it is routed.',
+      'The issue it became part of: open it with `GET /v1/issues/{issueId}`, unless `heldBack` is true or `issueStatus` is `rejected`, `duplicate` or `cant_fix`. Null until it is routed.',
+    ),
+  heldBack: z
+    .boolean()
+    .describe(
+      'True while the issue waits for the municipality to check it: nobody else sees it yet, and `GET /v1/issues/{issueId}` answers 404. Say that the report is being checked.',
     ),
   title: localizedTextSchema.nullable().describe("The issue's title. Null until it is routed."),
   municipalityId: z.string().nullable(),

@@ -155,6 +155,7 @@ export class ReportsController {
             status: 'routed',
             issueStatus: 'in_progress',
             issueId: 'iss_01jf3k8q2m7x9v4t6r1p0s5n8b',
+            heldBack: false,
             title: { en: 'Pothole near the bakery', ar: 'حفرة قرب المخبز' },
             municipalityId: 'mun_demo',
             submittedAt: '2026-12-12T09:30:00.000Z',
@@ -165,6 +166,7 @@ export class ReportsController {
     },
     notes: [
       '`issueStatus` can lag a change by staff by a few seconds: it is read from the issue index.',
+      'An issue nobody has checked yet (`heldBack: true`) is in this list and nowhere else a resident can look: not in the public list, the map or the nearby search, and it has no public page.',
     ],
   })
   mine(
