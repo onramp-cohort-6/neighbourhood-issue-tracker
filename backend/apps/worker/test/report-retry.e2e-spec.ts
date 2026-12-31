@@ -262,4 +262,39 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
     );
     vi.restoreAllMocks();
   });
+
+  it('hands a report nobody covered to its municipality once an outline covers it, and runs it', async () => {
+    const id = newId('report');
+    await mainDb.insert(report).values({
+      id,
+      refCode: newRefCode(),
+      deviceKey: `test-${id}`,
+      // Unassigned when it came in; the demo outline covers the place now.
+      municipalityId: null,
+      status: 'unassigned',
+      location: geoPoint(await freePoint()),
+      description: 'A hole in the road',
+      locale: 'en',
+      photos: [{ path: `test/${id}.jpg`, contentType: 'image/jpeg', bytes: 1 }],
+      // Sent long enough ago for its first job to be due at once.
+      createdAt: new Date(Date.now() - 10 * 60_000),
+    });
+    reportIds.push(id);
+
+    const job = await reports.add('sweep', { sweep: true }, JOB_OPTIONS);
+    const result = await job.waitUntilFinished(events, 25_000);
+
+    expect(result.adopted).toBeGreaterThanOrEqual(1);
+    expect(result.requeued).toBeGreaterThanOrEqual(1);
+    await vi.waitFor(
+      async () => {
+        const [stored] = await mainDb.select().from(report).where(eq(report.id, id));
+        expect(stored).toMatchObject({ status: 'routed', municipalityId: MUNICIPALITY });
+      },
+      { timeout: 20_000, interval: 200 },
+    );
+    const links = await tenantDb.select().from(issueReport).where(eq(issueReport.reportId, id));
+    for (const link of links) issueIds.add(link.issueId);
+    expect(links).toHaveLength(1);
+  });
 });

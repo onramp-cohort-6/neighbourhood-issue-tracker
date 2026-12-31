@@ -1,6 +1,12 @@
-import { REPORT_MAX_ATTEMPTS, REPORT_STUCK_AFTER_SECONDS } from '@nit/shared';
+import {
+  REPORT_MAX_ATTEMPTS,
+  REPORT_STUCK_AFTER_SECONDS,
+  type MunicipalityStatus,
+  type UnassignedReport,
+} from '@nit/shared';
 import { and, asc, eq, gte, lt, sql } from 'drizzle-orm';
 import type { MainDb } from './client.js';
+import { toLocalizedText } from './localized.js';
 import { report } from './main/schema.js';
 
 /**
@@ -43,4 +49,106 @@ export async function countReportsGivenUp(mainDb: MainDb): Promise<number> {
     .from(report)
     .where(and(eq(report.status, 'received'), gte(report.attempts, REPORT_MAX_ATTEMPTS)));
   return row?.count ?? 0;
+}
+
+/**
+ * REPORTS NO MUNICIPALITY COVERS
+ *
+ * A report sent from outside every outline is `unassigned`. Outlines change: a
+ * municipality joins, is activated, or has its outline corrected. The worker's sweep
+ * then hands the waiting reports over, and the platform admin can see which ones wait.
+ */
+
+/**
+ * Hands each unassigned report to the active municipality whose outline now covers its
+ * place (the smallest when several do, as at intake). The report is `received` again
+ * with no job counted, so the sweep that follows runs it like a new one. Returns what
+ * it handed over; a report is handed over once.
+ */
+export async function adoptUnassignedReports(
+  mainDb: MainDb,
+  limit = 500,
+): Promise<{ id: string; municipalityId: string }[]> {
+  const result = await mainDb.execute<{ id: string; municipality_id: string }>(sql`
+    with covered as (
+      select r.id, m.id as municipality_id
+      from report r
+      cross join lateral (
+        select id
+        from municipality
+        where status = 'active' and ST_Covers(boundary, r.location)
+        order by ST_Area(boundary) asc, id asc
+        limit 1
+      ) m
+      where r.status = 'unassigned'
+      order by r.created_at asc
+      limit ${limit}
+      for update of r skip locked
+    )
+    update report r
+    set municipality_id = covered.municipality_id, status = 'received', attempts = 0, last_error = null
+    from covered
+    where r.id = covered.id
+    returning r.id, r.municipality_id
+  `);
+  return result.rows.map((row) => ({ id: row.id, municipalityId: row.municipality_id }));
+}
+
+interface UnassignedRow extends Record<string, unknown> {
+  id: string;
+  ref_code: string;
+  lat: number;
+  lng: number;
+  created_at: Date | string;
+  nearest_id: string | null;
+  en: string | null;
+  ar: string | null;
+  fr: string | null;
+  i18n: Record<string, string> | null;
+  nearest_status: MunicipalityStatus | null;
+  distance: number | null;
+}
+
+/**
+ * The unassigned reports, newest first (IDs sort by time), each with the municipality
+ * whose outline is nearest, of any status. `afterId` is the last ID of the page before.
+ */
+export async function listUnassignedReports(
+  mainDb: MainDb,
+  limit: number,
+  afterId?: string,
+): Promise<UnassignedReport[]> {
+  const result = await mainDb.execute<UnassignedRow>(sql`
+    select r.id, r.ref_code, r.created_at,
+           ST_Y(r.location::geometry) as lat, ST_X(r.location::geometry) as lng,
+           n.id as nearest_id, n.name_en as en, n.name_ar as ar, n.name_fr as fr,
+           n.name_i18n as i18n, n.status as nearest_status, n.distance
+    from report r
+    left join lateral (
+      select m.id, m.name_en, m.name_ar, m.name_fr, m.name_i18n, m.status,
+             ST_Distance(m.boundary, r.location) as distance
+      from municipality m
+      where m.boundary is not null
+      order by distance asc, m.id asc
+      limit 1
+    ) n on true
+    where r.status = 'unassigned' ${afterId === undefined ? sql`` : sql`and r.id < ${afterId}`}
+    order by r.id desc
+    limit ${limit}
+  `);
+  return result.rows.map((row) => ({
+    reportId: row.id,
+    refCode: row.ref_code,
+    location: { lat: Number(row.lat), lng: Number(row.lng) },
+    submittedAt: new Date(row.created_at).toISOString(),
+    nearest:
+      row.nearest_id === null || row.nearest_status === null
+        ? null
+        : {
+            municipalityId: row.nearest_id,
+            name: toLocalizedText({ en: row.en, ar: row.ar, fr: row.fr, i18n: row.i18n ?? {} }),
+            status: row.nearest_status,
+            distanceMeters: Math.round(Number(row.distance ?? 0)),
+          },
+  }));
 }

@@ -8,6 +8,7 @@ import {
   type PageQuery,
   type ReportReceipt,
   type SubmitReportFields,
+  type UnassignedReport,
 } from '@nit/shared';
 import { deviceKey } from '../../common/auth/device-id.js';
 import { cursorValues } from '../../common/pagination/cursor.js';
@@ -126,5 +127,17 @@ export class ReportsService {
   /** Reports the worker gave up on: still waiting after their last job. */
   countGivenUp(): Promise<number> {
     return this.reports.countGivenUp();
+  }
+
+  /** The unassigned pool for the platform admin: where each report is, newest first. */
+  async listUnassigned(query: PageQuery): Promise<Page<UnassignedReport>> {
+    const [afterId] = (cursorValues(query.cursor, ['string']) ?? []) as [string?];
+    const rows = await this.reports.listUnassigned(query.limit, afterId);
+    return toPage(
+      rows,
+      query.limit,
+      (row) => row,
+      (row) => [row.reportId],
+    );
   }
 }

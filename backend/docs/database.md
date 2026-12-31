@@ -273,7 +273,10 @@ false`: nothing is hidden after the fact.
 `apps/worker/src/reports/report-pipeline.ts`:
 
 1. Load the report from the main DB. Skip it if it is not `received` (already done).
-2. No municipality covers the point: mark it `unassigned` and stop.
+2. No municipality covers the point: mark it `unassigned` and stop. The sweep looks at the
+   unassigned reports every two minutes (`adoptUnassignedReports`): one whose place an active
+   outline now covers gets that municipality, becomes `received` again with no job counted,
+   and goes through this list from the top.
 3. Ask the AI (`CivicAI`, see `packages/shared/src/civic-ai.ts`): valid? category,
    severity, title. A failure or a 20-second timeout never stops the report: the issue
    is created with `needsReview`. So is an issue the AI was not sure of (a confidence

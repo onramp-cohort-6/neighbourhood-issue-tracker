@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
   adminMunicipalitySchema,
@@ -6,13 +6,19 @@ import {
   createMunicipalityBodySchema,
   createdManagerSchema,
   municipalityIdParamsSchema,
+  pageSchema,
   setupLinkSchema,
   staffIdParamsSchema,
+  unassignedReportSchema,
+  unassignedReportsQuerySchema,
   updateMunicipalityBodySchema,
   type AdminMunicipality,
   type CreateManagerBody,
   type CreateMunicipalityBody,
+  type Page,
+  type PageQuery,
   type SetupLink,
+  type UnassignedReport,
   type UpdateMunicipalityBody,
 } from '@nit/shared';
 import { z } from 'zod';
@@ -20,6 +26,7 @@ import type { StaffPrincipal } from '../../common/auth/access-token.service.js';
 import { CurrentStaff } from '../../common/auth/current-staff.decorator.js';
 import { ApiDoc } from '../../common/docs/api-doc.decorator.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { ReportsService } from '../reports/reports.service.js';
 import { AdminMunicipalitiesService } from './admin-municipalities.service.js';
 
 const MUNICIPALITY_EXAMPLE = {
@@ -45,7 +52,51 @@ const ADMIN = ['master_admin'] as const;
 export class AdminController {
   constructor(
     @Inject(AdminMunicipalitiesService) private readonly municipalities: AdminMunicipalitiesService,
+    @Inject(ReportsService) private readonly reports: ReportsService,
   ) {}
+
+  @Get('reports/unassigned')
+  @ApiDoc({
+    summary: 'Reports no municipality covers',
+    description:
+      'The reports sent from a place outside every active outline, newest first, each with where it is and the municipality whose outline is nearest.',
+    whenToUse:
+      'To see where residents report and no municipality answers: an outline that is too small, or a municipality to bring onto the platform.',
+    usedBy: ['admin-dashboard'],
+    access: ADMIN,
+    query: unassignedReportsQuerySchema,
+    response: {
+      description: 'One page of reports.',
+      schema: pageSchema(unassignedReportSchema),
+      example: {
+        items: [
+          {
+            reportId: 'rep_01jf3k8q2m7x9v4t6r1p0s5n8b',
+            refCode: '7K3Q-9XPA',
+            location: { lat: 33.9812, lng: 35.6178 },
+            submittedAt: '2026-12-29T08:12:00.000Z',
+            nearest: {
+              municipalityId: 'mun_jounieh',
+              name: { en: 'Jounieh', ar: 'جونية' },
+              status: 'active',
+              distanceMeters: 240,
+            },
+          },
+        ],
+        nextCursor: null,
+      },
+    },
+    notes: [
+      'Nothing of what the resident wrote or photographed is in this list.',
+      'A report leaves the list by itself: within a few minutes of an active outline covering its place, it is handed to that municipality and processed like a new report.',
+      '`distanceMeters: 0` with a `status` other than `active` means the outline is right and the municipality is not active yet.',
+    ],
+  })
+  unassignedReports(
+    @Query(new ZodValidationPipe(unassignedReportsQuerySchema)) query: PageQuery,
+  ): Promise<Page<UnassignedReport>> {
+    return this.reports.listUnassigned(query);
+  }
 
   @Get('municipalities')
   @ApiDoc({
