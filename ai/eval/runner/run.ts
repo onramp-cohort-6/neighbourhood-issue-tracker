@@ -317,6 +317,7 @@ if (suite === 'routing') {
       `real issues kept ${scores.validity.keptAsValid}/${scores.validity.realIssues}`,
       `errors ${scores.errors}`,
       `outside contract ${scores.schemaFailures}`,
+      `lifted to the top ${scores.hazards.floor.reached}/${scores.hazards.compared}`,
     ].join(' | '),
   );
   await write(result, toMarkdown(result));
