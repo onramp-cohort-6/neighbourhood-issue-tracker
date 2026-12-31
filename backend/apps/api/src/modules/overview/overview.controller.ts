@@ -262,7 +262,7 @@ export class OverviewController {
   @ApiDoc({
     summary: 'Platform overview',
     description:
-      'For the platform admin: per municipality, issues by status, open, urgent and needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, and how far behind the index is.',
+      'For the platform admin: per municipality, issues by status, open, urgent and needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, reports the worker gave up on, and how far behind the index is.',
     whenToUse: 'The admin dashboard home.',
     usedBy: ['admin-dashboard'],
     access: ['master_admin'],
@@ -283,10 +283,15 @@ export class OverviewController {
           },
         ],
         unassignedReports: 3,
+        givenUpReports: 0,
         indexLagSeconds: null,
       },
     },
-    notes: [INDEX_NOTE, '`indexLagSeconds` above a minute means the worker is down or stuck.'],
+    notes: [
+      INDEX_NOTE,
+      '`indexLagSeconds` above a minute means the worker is down or stuck.',
+      '`givenUpReports` above 0 means reports were lost to an outage longer than a day, or to a fault: show it as a warning.',
+    ],
   })
   overview(): Promise<PlatformOverview> {
     return this.overviewService.overview();

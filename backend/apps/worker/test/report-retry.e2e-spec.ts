@@ -199,7 +199,8 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
     expect(result.issue).toMatchObject({ category: 'pothole', needsReview: false });
     expect(result.history.map((entry) => entry.type)).toContain('classified');
     expect(failure(result.history)).toBeUndefined();
-    expect(result.report).toMatchObject({ status: 'routed', attempts: 3, lastError: null });
+    // One job, however many attempts it took.
+    expect(result.report).toMatchObject({ status: 'routed', attempts: 1, lastError: null });
   });
 
   it('files the report for a person when the AI is down for every attempt, with the reason', async () => {
@@ -214,7 +215,7 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
       reason: 'CLASSIFICATION_FAILED',
       cause: 'status 503',
     });
-    expect(result.report).toMatchObject({ status: 'routed', attempts: 3 });
+    expect(result.report).toMatchObject({ status: 'routed', attempts: 1 });
   });
 
   it('does not ask again for a failure that another try cannot fix', async () => {

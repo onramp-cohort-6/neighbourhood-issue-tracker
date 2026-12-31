@@ -9,7 +9,7 @@ import { ReportPipeline, type PipelineOutcome } from '../reports/report-pipeline
 /**
  * Turns reports into issues (see ReportPipeline), then asks for the issue index to be
  * updated. The `{ sweep: true }` job, run every two minutes, re-enqueues reports
- * whose job was lost.
+ * whose job was lost or failed, each time after twice as long.
  *
  * While the job has attempts left, a report the AI could not analyse for a passing
  * reason fails its attempt and is run again after the backoff. The last attempt always
@@ -32,7 +32,7 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
   ): Promise<PipelineOutcome | { requeued: number }> {
     if ('sweep' in payload) {
       const stuck = await this.pipeline.findStuck();
-      // A distinct job ID per attempt: the original job may still sit in the failed set.
+      // A distinct job ID per job: the earlier ones may still sit in the failed set.
       await this.reports.addBulk(
         stuck.map(({ id, attempts }) => ({
           name: 'process',
@@ -44,8 +44,10 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
     }
 
     // `attemptsMade` counts the attempts that failed before this one.
-    const attemptsLeft = job.attemptsMade + 1 < (job.opts.attempts ?? 1);
-    const outcome = await this.pipeline.process(payload.reportId, { attemptsLeft });
+    const outcome = await this.pipeline.process(payload.reportId, {
+      attempt: job.attemptsMade + 1,
+      of: job.opts.attempts ?? 1,
+    });
     if (outcome.result === 'created') {
       await this.translation.add(
         'translate',

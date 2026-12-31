@@ -205,6 +205,12 @@ export type MunicipalityOverview = z.infer<typeof municipalityOverviewSchema>;
 export const platformOverviewSchema = z.object({
   municipalities: z.array(municipalityOverviewSchema),
   unassignedReports: z.number().int().describe('Reports no municipality covers.'),
+  givenUpReports: z
+    .number()
+    .int()
+    .describe(
+      'Reports that never became an issue: the worker failed on them until it gave up. Above 0, someone must look at them.',
+    ),
   indexLagSeconds: z
     .number()
     .nullable()

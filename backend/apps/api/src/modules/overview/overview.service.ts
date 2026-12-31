@@ -144,9 +144,10 @@ export class OverviewService {
   }
 
   async overview(): Promise<PlatformOverview> {
-    const [rows, unassignedReports, indexLagSeconds] = await Promise.all([
+    const [rows, unassignedReports, givenUpReports, indexLagSeconds] = await Promise.all([
       this.repo.perMunicipality(),
       this.reports.countUnassigned(),
+      this.reports.countGivenUp(),
       this.indexLag(),
     ]);
     return {
@@ -156,6 +157,7 @@ export class OverviewService {
         oldestOpenAt: row.oldestOpenAt ? new Date(row.oldestOpenAt).toISOString() : null,
       })),
       unassignedReports,
+      givenUpReports,
       indexLagSeconds,
     };
   }

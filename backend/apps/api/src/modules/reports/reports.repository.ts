@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   and,
+  countReportsGivenUp,
   desc,
   eq,
   geoPoint,
@@ -104,5 +105,9 @@ export class ReportsRepository {
       .from(report)
       .where(eq(report.status, 'unassigned'));
     return row?.count ?? 0;
+  }
+
+  countGivenUp(): Promise<number> {
+    return countReportsGivenUp(this.db);
   }
 }

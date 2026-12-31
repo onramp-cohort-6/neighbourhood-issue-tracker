@@ -10,9 +10,9 @@ import {
   findDuplicateCandidate,
   findIssueOfReport,
   findNearbyOpenIssues,
+  findReportsToRunAgain,
   latLngOf,
   lockCategory,
-  lt,
   mainSchema,
   municipalitySchema,
   sql,
@@ -30,7 +30,6 @@ import {
   DUPLICATE_MAX_CANDIDATES,
   UNCLASSIFIED_TITLE,
   REPORT_MAX_ATTEMPTS,
-  REPORT_STUCK_AFTER_SECONDS,
   type CivicAI,
   type CoreLocale,
   type DuplicateMatch,
@@ -88,8 +87,15 @@ type ReportRow = Pick<
   | 'separate'
   | 'followEmail'
   | 'status'
+  | 'attempts'
   | 'createdAt'
 > & { lat: number; lng: number };
+
+/** Which attempt of its job a run is: BullMQ makes `of` of them before the job fails. */
+export interface JobAttempt {
+  attempt: number;
+  of: number;
+}
 
 /** The AI's opinion on whether a report is an issue that is already open. */
 interface Judged {
@@ -135,21 +141,26 @@ export class ReportPipeline {
   ) {}
 
   /**
-   * `attemptsLeft`: the job will be run again if this run throws. Without it (the
-   * default) the report always ends as an issue, with or without the AI.
+   * `job` says which attempt of its job this run is. While attempts are left, a run that
+   * throws is run again by the queue. On the last one (the default: a single attempt)
+   * the report ends as an issue with or without the AI, and a run that still throws
+   * leaves the report to the sweep.
    */
   async process(
     reportId: string,
-    { attemptsLeft = false }: { attemptsLeft?: boolean } = {},
+    job: JobAttempt = { attempt: 1, of: 1 },
   ): Promise<PipelineOutcome> {
     const row = await this.load(reportId);
     if (!row) return { result: 'skipped', reason: 'not_found' };
     if (row.status !== 'received') return { result: 'skipped', reason: 'already_processed' };
 
-    await this.mainDb
-      .update(report)
-      .set({ attempts: sql`${report.attempts} + 1` })
-      .where(eq(report.id, reportId));
+    // `attempts` counts jobs, not the attempts of one job: the sweep spaces jobs out,
+    // and a report is given up on after REPORT_MAX_ATTEMPTS of them.
+    const jobs = row.attempts + (job.attempt === 1 ? 1 : 0);
+    if (job.attempt === 1) {
+      await this.mainDb.update(report).set({ attempts: jobs }).where(eq(report.id, reportId));
+    }
+    const attemptsLeft = job.attempt < job.of;
 
     try {
       if (!row.municipalityId) {
@@ -180,24 +191,21 @@ export class ReportPipeline {
         .update(report)
         .set({ lastError: error instanceof Error ? error.message.slice(0, 500) : String(error) })
         .where(eq(report.id, reportId));
+      if (!attemptsLeft && jobs >= REPORT_MAX_ATTEMPTS) {
+        this.logger.error(
+          `Report ${reportId} was given up on after ${jobs} jobs: it stays "received" and nobody sees it. The reason is in report.last_error.`,
+        );
+      }
       throw error;
     }
   }
 
-  /** Reports still `received` well after intake: their job was lost or failed. */
-  async findStuck(limit = 500): Promise<{ id: string; attempts: number }[]> {
-    return this.mainDb
-      .select({ id: report.id, attempts: report.attempts })
-      .from(report)
-      .where(
-        and(
-          eq(report.status, 'received'),
-          lt(report.createdAt, sql`now() - make_interval(secs => ${REPORT_STUCK_AFTER_SECONDS})`),
-          lt(report.attempts, REPORT_MAX_ATTEMPTS),
-        ),
-      )
-      .orderBy(asc(report.createdAt))
-      .limit(limit);
+  /**
+   * Reports still `received` whose next job is due: their job was lost or failed. Each
+   * job comes after twice as long as the one before (see `findReportsToRunAgain`).
+   */
+  findStuck(limit = 500): Promise<{ id: string; attempts: number }[]> {
+    return findReportsToRunAgain(this.mainDb, limit);
   }
 
   private async route(
@@ -555,6 +563,7 @@ export class ReportPipeline {
         separate: report.separate,
         followEmail: report.followEmail,
         status: report.status,
+        attempts: report.attempts,
         createdAt: report.createdAt,
         ...latLngOf(report.location),
       })

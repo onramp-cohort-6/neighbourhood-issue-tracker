@@ -222,6 +222,7 @@ To collect numbers, set `METRICS_TOKEN` and point a Prometheus-compatible tool a
 
 - `queue_jobs{state="waiting"}` keeps growing: the worker is down or too slow;
 - `queue_jobs{state="failed"}` grows: jobs gave up after their retries;
+- `reports_given_up` above 0: a resident's report never became an issue (see `report.last_error`);
 - answers with status `500` in `http_request_duration_seconds_count`.
 
 ## Still to decide before going live
