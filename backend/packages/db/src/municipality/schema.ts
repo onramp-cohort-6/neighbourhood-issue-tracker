@@ -44,6 +44,7 @@ import {
   type AuditAction,
   type AuditTargetType,
   type DigestFigures,
+  type DigestHighlight,
   type IssueCategory,
   type IssueEventType,
   type IssueSeverity,
@@ -325,7 +326,12 @@ export const digest = pgTable(
     weekStart: date('week_start').primaryKey(),
     figures: jsonb('figures').$type<DigestFigures>().notNull(),
     ...localizedColumns('summary', 'summary'),
-    /** Set once the managers were emailed, so a second run of the week emails nobody. */
+    /** Written by the AI only: empty when the backend wrote the summary itself. */
+    ...localizedColumns('headline', 'headline'),
+    highlights: jsonb('highlights').$type<DigestHighlight[]>().notNull().default([]),
+    /** The accounts that were sent this digest: a later run emails only the others. */
+    emailedTo: text('emailed_to').array().notNull().default([]),
+    /** Set once every manager was emailed. From then on a run of the week emails nobody. */
     emailedAt: timestampColumn('emailed_at'),
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
   },

@@ -85,6 +85,13 @@
       "when": 1798506530021,
       "tag": "0011_issue_still_there",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798639541390,
+      "tag": "0012_digest_ai_text",
+      "breakpoints": true
     }
   ]
 }
