@@ -66,7 +66,7 @@ export const submitReportFieldsSchema = z
       .preprocess((value) => (value === '' ? undefined : value), followEmailSchema.optional())
       .meta({
         description:
-          'Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected.',
+          'Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected. Where follows are confirmed, the address first gets an email with a link, and no update before that link is opened.',
         example: 'resident@example.org',
       }),
     category: z

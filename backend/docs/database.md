@@ -186,7 +186,9 @@ when the row is added. With it set, a new row has none: the API queues a `notifi
 `POST /v1/followers/confirm` sets the column. Until then neither a status change nor the
 weekly question is emailed to the address. An address gets at most 3 confirmation emails a
 day, counted in Redis under a hash of the address, whatever the device and the issue; one
-that has not confirmed after 7 days is deleted by the daily cleanup.
+that has not confirmed after 7 days is deleted by the daily cleanup. The address given with a
+report (`report.follow_email`) goes the same way: the API counts it when the report arrives,
+and the worker adds the follow unconfirmed and queues the email once the report is an issue.
 
 ## "Is it still there?"
 

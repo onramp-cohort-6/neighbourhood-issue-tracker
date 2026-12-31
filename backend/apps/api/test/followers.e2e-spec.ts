@@ -309,6 +309,41 @@ describe('Following an issue by email (e2e)', () => {
     expect(mailer.sent.map((mail) => mail.to).sort()).toEqual([onlyMerged, both].sort());
   });
 
+  it('moves the others at a merge while one address takes no email, and a follow confirmed on either counts', async () => {
+    const [merged, kept] = [await newIssue(), await newIssue()];
+    const [fine, refused, pending] = [address('fine'), address('refused'), address('pending')];
+    // A device of its own: the others of this file use up most of the shared one's day.
+    const own = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
+    for (const email of [fine, refused, pending]) await follow(merged, { email }, own).expect(202);
+    await follow(kept, { email: pending }, own).expect(202);
+    // Asked to confirm on the kept issue and not done yet; confirmed on the merged one.
+    await mainDb
+      .update(issueFollower)
+      .set({ confirmedAt: null })
+      .where(and(eq(issueFollower.issueId, kept), eq(issueFollower.email, pending)));
+
+    const detail = await request(http).get(`/v1/staff/issues/${merged}`).set(manager).expect(200);
+    await request(http)
+      .post(`/v1/staff/issues/${merged}/merge`)
+      .set(manager)
+      .send({ intoIssueId: kept, version: detail.body.version as number })
+      .expect(200);
+    const notice = await noticeOf(merged, 'duplicate');
+    mailer.failing.add(refused);
+    await expect(notices.handle(notice)).rejects.toThrow('1 of 3 emails not sent');
+
+    // The next try still finds the one who got nothing; the others follow the kept issue.
+    expect((await followersOf(merged)).map((row) => row.email)).toEqual([refused]);
+    const now = await followersOf(kept);
+    expect(now.map((row) => row.email).sort()).toEqual([fine, pending].sort());
+    expect(now.every((row) => row.confirmedAt !== null)).toBe(true);
+
+    mailer.sent = [];
+    expect(await notices.handle(notice)).toEqual({ sent: 1, removed: 0, moved: 1 });
+    expect(mailer.sent.map((mail) => mail.to)).toEqual([refused]);
+    expect(await followersOf(merged)).toHaveLength(0);
+  });
+
   it('ends the follows of a closed issue also when the emails went out in a run that died', async () => {
     const id = await newIssue();
     await follow(id, { email: address('late') }).expect(202);

@@ -16,6 +16,7 @@ import type { ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
 import { JobQueue } from '../../infra/queue/job-queue.js';
 import { PhotoStorage } from '../../infra/storage/photo-storage.js';
 import { ReportLimitService } from '../devices/report-limit.service.js';
+import { FollowersService } from '../followers/followers.service.js';
 import { GeoService } from '../geo/geo.service.js';
 import { ReportsRepository } from './reports.repository.js';
 
@@ -47,6 +48,7 @@ export class ReportsService {
     @Inject(GeoService) private readonly geo: GeoService,
     @Inject(PhotoStorage) private readonly storage: PhotoStorage,
     @Inject(JobQueue) private readonly jobs: JobQueue,
+    @Inject(FollowersService) private readonly followers: FollowersService,
   ) {}
 
   async submit(
@@ -79,7 +81,7 @@ export class ReportsService {
         locale: fields.locale,
         photos: stored,
         separate: fields.separate,
-        followEmail: fields.followEmail ?? null,
+        followEmail: await this.followers.addressForReport(fields.followEmail),
         status,
       }));
     } catch (error) {

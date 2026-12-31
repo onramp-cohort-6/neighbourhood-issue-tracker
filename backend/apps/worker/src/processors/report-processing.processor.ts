@@ -1,7 +1,13 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import { withRequestId } from '@nit/logging';
-import { QUEUES, indexSyncJobOptions, translationJobId, type JobPayload } from '@nit/shared';
+import {
+  FOLLOWER_EMAIL_JOB_OPTIONS,
+  QUEUES,
+  indexSyncJobOptions,
+  translationJobId,
+  type JobPayload,
+} from '@nit/shared';
 import type { Job, Queue } from 'bullmq';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
@@ -30,6 +36,7 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
     @InjectQueue(QUEUES.reportProcessing) private readonly reports: Queue,
     @InjectQueue(QUEUES.indexSync) private readonly indexSync: Queue,
     @InjectQueue(QUEUES.translation) private readonly translation: Queue,
+    @InjectQueue(QUEUES.notifications) private readonly notifications: Queue,
   ) {
     super(QUEUES.reportProcessing);
   }
@@ -92,6 +99,13 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
           id: outcome.issueId,
         }),
         { deduplication: { id: translationJobId(outcome.municipalityId, outcome.issueId) } },
+      );
+    }
+    if ('confirmFollower' in outcome && outcome.confirmFollower) {
+      await this.notifications.add(
+        QUEUES.notifications,
+        withRequestId({ confirmFollower: outcome.confirmFollower }),
+        FOLLOWER_EMAIL_JOB_OPTIONS,
       );
     }
     if ('municipalityId' in outcome) {
