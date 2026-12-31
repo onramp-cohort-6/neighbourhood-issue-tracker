@@ -84,6 +84,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Review: resolve with a photo  | `POST /v1/staff/issues/{issueId}/resolve`                                                                                                                        |
 | Review: title and description | `PATCH /v1/staff/issues/{issueId}/texts` with only the languages rewritten; `machineTranslated` says which languages the AI wrote                                |
 | Review: priority              | `PATCH /v1/staff/issues/{issueId}/classification` (`severity`)                                                                                                   |
+| Review: hazards               | `PATCH /v1/staff/issues/{issueId}/classification` with `hazards`, the whole right list (empty when nothing is dangerous)                                         |
 | Review: not public yet        | `heldBack: true` on a staff issue: residents do not see it until staff change anything on it (confirming the classification is enough)                           |
 | Review: team                  | `PATCH /v1/staff/issues/{issueId}/assignment`                                                                                                                    |
 | Review: route elsewhere       | `POST /v1/staff/issues/{issueId}/transfer`                                                                                                                       |

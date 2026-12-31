@@ -281,9 +281,12 @@ export class IssuesService {
       this.checkVersion(current, body.version);
       const category = body.category ?? current.category;
       const severity = body.severity ?? current.severity;
+      // Sent: the whole list, each code once. Not sent: the list stays out of this correction.
+      const hazards = body.hazards && [...new Set(body.hazards)];
       const applied = await this.repo.updateIfVersion(tx, issueId, body.version, {
         category,
         severity,
+        ...(hazards ? { hazards } : {}),
         needsReview: false,
       });
       if (!applied) throw conflict(body.version);
@@ -295,7 +298,12 @@ export class IssuesService {
           data: {
             category,
             severity,
-            previous: { category: current.category, severity: current.severity },
+            ...(hazards ? { hazards } : {}),
+            previous: {
+              category: current.category,
+              severity: current.severity,
+              ...(hazards ? { hazards: current.hazards } : {}),
+            },
           },
         },
       ]);

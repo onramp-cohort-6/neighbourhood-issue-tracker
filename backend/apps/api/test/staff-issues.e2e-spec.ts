@@ -4,6 +4,7 @@ import {
   createIssueFromReport,
   refreshIssuePriority,
   refreshOpenPriorities,
+  and,
   eq,
   inArray,
   mainSchema,
@@ -540,6 +541,69 @@ describe('Staff issues (e2e)', () => {
       .set(as('lighting'))
       .send({ category: 'sidewalk', version: 2 })
       .expect(404);
+  });
+
+  it('lets staff correct the hazards the AI saw, which moves the priority at once', async () => {
+    const id = await newIssue();
+    const correct = (body: object) =>
+      request(http).patch(`/v1/staff/issues/${id}/classification`).set(as('roads')).send(body);
+
+    // A bare wire the AI did not see: a hazard that can kill lifts the issue to the floor.
+    const raised = await correct({ hazards: ['electrical', 'electrical'], version: 1 }).expect(200);
+    expect(raised.body).toMatchObject({
+      hazards: ['electrical'],
+      category: 'pothole',
+      severity: 'medium',
+      priorityScore: 90,
+      version: 2,
+    });
+    expect(raised.body.priorityReasons[0].code).toBe('life_safety_floor');
+
+    // Nothing dangerous after all: the list is emptied, and the score is the severity's alone.
+    const cleared = await correct({ hazards: [], severity: 'low', version: 2 }).expect(200);
+    expect(cleared.body).toMatchObject({ hazards: [], severity: 'low', version: 3 });
+    expect(cleared.body.priorityReasons.map((r: { code: string }) => r.code)).toEqual(['severity']);
+
+    // A correction of the severity alone leaves the hazards as they are.
+    await correct({ hazards: ['flooding'], version: 3 }).expect(200);
+    const kept = await correct({ severity: 'medium', version: 4 }).expect(200);
+    expect(kept.body.hazards).toEqual(['flooding']);
+
+    const unknown = await correct({ hazards: ['dragons'], version: 5 }).expect(400);
+    expect(unknown.body.error.details.fields[0].path).toBe('hazards.0');
+
+    // The history keeps what the list was before, as for the category and the severity.
+    const events = await db
+      .select({ data: issueEvent.data })
+      .from(issueEvent)
+      .where(and(eq(issueEvent.issueId, id), eq(issueEvent.type, 'classified')))
+      .orderBy(issueEvent.id);
+    expect(events.map((event) => event.data)).toEqual([
+      {
+        category: 'pothole',
+        severity: 'medium',
+        hazards: ['electrical'],
+        previous: { category: 'pothole', severity: 'medium', hazards: [] },
+      },
+      {
+        category: 'pothole',
+        severity: 'low',
+        hazards: [],
+        previous: { category: 'pothole', severity: 'medium', hazards: ['electrical'] },
+      },
+      {
+        category: 'pothole',
+        severity: 'low',
+        hazards: ['flooding'],
+        previous: { category: 'pothole', severity: 'low', hazards: [] },
+      },
+      // The hazards were not part of this correction.
+      {
+        category: 'pothole',
+        severity: 'medium',
+        previous: { category: 'pothole', severity: 'low' },
+      },
+    ]);
   });
 
   it('merges a duplicate into the kept issue, moving its supporters and reports', async () => {

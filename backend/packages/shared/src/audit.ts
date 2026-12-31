@@ -71,7 +71,7 @@ export const auditEntrySchema = z.object({
   data: z
     .record(z.string(), z.unknown())
     .describe(
-      'Details of the change, by `action`. Issues always carry `refCode`. Status changes: `fromStatus`, `toStatus`. Assignments: `fieldRoleId`, `assigneeId`. Classifications: `category`, `severity`, `previous`. Merges: `mergedFrom`. Transfers: `fromMunicipalityId`, `toMunicipalityId`. Staff, field role and area updates: `changed`, the names of the fields that changed, and for staff the new `role` and `active`. A removed area: its `name`, which is nowhere else afterwards. Sign-ins and password changes: empty; the target is the person themself.',
+      'Details of the change, by `action`. Issues always carry `refCode`. Status changes: `fromStatus`, `toStatus`. Assignments: `fieldRoleId`, `assigneeId`. Classifications: `category`, `severity`, `previous`, and `hazards` when the list was corrected. Merges: `mergedFrom`. Transfers: `fromMunicipalityId`, `toMunicipalityId`. Staff, field role and area updates: `changed`, the names of the fields that changed, and for staff the new `role` and `active`. A removed area: its `name`, which is nowhere else afterwards. Sign-ins and password changes: empty; the target is the person themself.',
     ),
   at: z.iso.datetime(),
 });
