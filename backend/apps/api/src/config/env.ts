@@ -67,6 +67,18 @@ const envSchema = z
       .string()
       .refine((value) => value.includes('{token}'), 'must contain {token}')
       .default('http://localhost:3001/setup-password?token={token}'),
+    /**
+     * The page of the resident app that confirms a follow, with `{token}`: the same value
+     * as the worker's, which writes the link. Set: an address gets updates about an issue
+     * only after it opened the link of a confirmation email. Unset: a follow counts at once.
+     */
+    FOLLOW_CONFIRM_URL: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z
+        .string()
+        .refine((value) => value.includes('{token}'), 'must contain {token}')
+        .optional(),
+    ),
     /** Serves the API docs (Swagger) at `/v1/docs`. `false` hides them: the routes answer 404. */
     API_DOCS_ENABLED: z
       .preprocess(

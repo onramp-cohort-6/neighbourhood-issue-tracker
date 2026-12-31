@@ -14,6 +14,7 @@ import {
   moveFollowers,
   municipalitySchema,
   removeFollowersOf,
+  unconfirmedFollower,
   type MainDb,
 } from '@nit/db';
 import { Mailer } from '@nit/mail';
@@ -22,7 +23,12 @@ import { ENV, type Env } from '../config/env.js';
 import { MAIN_DB } from '../infra/infra.module.js';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
-import { statusEmail, stillThereEmail } from '../notifications/follower-emails.js';
+import {
+  confirmEmail,
+  statusEmail,
+  stillThereEmail,
+  type FollowedIssue,
+} from '../notifications/follower-emails.js';
 
 const { issue, issueEvent } = municipalitySchema;
 
@@ -35,6 +41,9 @@ const { issue, issueEvent } = municipalitySchema;
  * The weekly sweep asks the followers of old open issues whether the problem is still
  * there: an issue is marked as asked before its emails go out, so it is asked about at most
  * once in 14 days, and an email that fails is not sent again.
+ *
+ * A confirmation job emails one address the link that confirms its follow. Until that link
+ * is opened, neither of the emails above goes to the address.
  */
 @Processor(QUEUES.notifications)
 export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notifications> {
@@ -45,7 +54,11 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
     @Inject(ENV)
     private readonly env: Pick<
       Env,
-      'PUBLIC_ISSUE_URL' | 'UNSUBSCRIBE_URL' | 'MEDIA_URL_SECRET' | 'STILL_THERE_AFTER_DAYS'
+      | 'PUBLIC_ISSUE_URL'
+      | 'UNSUBSCRIBE_URL'
+      | 'FOLLOW_CONFIRM_URL'
+      | 'MEDIA_URL_SECRET'
+      | 'STILL_THERE_AFTER_DAYS'
     >,
     @Inject(MunicipalitiesRepository) private readonly municipalities: MunicipalitiesRepository,
   ) {
@@ -57,13 +70,12 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
     notice: JobPayload<typeof QUEUES.notifications>,
   ): Promise<{ sent: number; removed?: number; moved?: number; notSent?: number }> {
     if ('sweep' in notice) return this.askFollowers();
+    if ('confirmFollower' in notice) return this.askToConfirm(notice.confirmFollower);
     const followers = await followersToNotify(this.mainDb, notice.issueId, notice.changeId);
     if (followers.length === 0) return { sent: 0, removed: 0 };
-    const db = await this.tenants.forMunicipality(notice.municipalityId);
-    const [row] = await db.select().from(issue).where(eq(issue.id, notice.issueId)).limit(1);
+    const followed = await this.followedIssue(notice.municipalityId, notice.issueId);
     // The issue left this municipality (a transfer): its next change comes from the other.
-    if (!row) return { sent: 0, removed: 0 };
-    const followed = { issueId: row.id, refCode: row.refCode, title: localizedFrom(row, 'title') };
+    if (!followed) return { sent: 0, removed: 0 };
     const links = { issueUrl: this.env.PUBLIC_ISSUE_URL, unsubscribeUrl: this.env.UNSUBSCRIBE_URL };
 
     let failed = 0;
@@ -83,10 +95,11 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
     if (!endsFollowing(notice.status)) return { sent: followers.length, removed: 0 };
     // Merged into another issue: the followers go on with the one that stays open.
     if (notice.status === 'duplicate') {
+      const db = await this.tenants.forMunicipality(notice.municipalityId);
       const [merge] = await db
         .select({ data: issueEvent.data })
         .from(issueEvent)
-        .where(and(eq(issueEvent.issueId, row.id), eq(issueEvent.toStatus, 'duplicate')))
+        .where(and(eq(issueEvent.issueId, notice.issueId), eq(issueEvent.toStatus, 'duplicate')))
         .orderBy(desc(issueEvent.id))
         .limit(1);
       const kept = merge?.data.duplicateOf;
@@ -99,6 +112,32 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
       sent: followers.length,
       removed: await removeFollowersOf(this.mainDb, notice.issueId),
     };
+  }
+
+  private async followedIssue(
+    municipalityId: string,
+    issueId: string,
+  ): Promise<FollowedIssue | undefined> {
+    const db = await this.tenants.forMunicipality(municipalityId);
+    const [row] = await db.select().from(issue).where(eq(issue.id, issueId)).limit(1);
+    return row && { issueId: row.id, refCode: row.refCode, title: localizedFrom(row, 'title') };
+  }
+
+  /**
+   * The confirmation email of one follow. Nothing is sent for a follow that was confirmed
+   * or ended meanwhile; a failed send fails the job, which is then tried again.
+   */
+  private async askToConfirm(followerId: string): Promise<{ sent: number }> {
+    const follower = await unconfirmedFollower(this.mainDb, followerId);
+    if (!follower) return { sent: 0 };
+    const followed = await this.followedIssue(follower.municipalityId, follower.issueId);
+    if (!followed) return { sent: 0 };
+    const confirmUrl = this.env.FOLLOW_CONFIRM_URL;
+    if (!confirmUrl) throw new Error('FOLLOW_CONFIRM_URL is not set: the API has it, set the same');
+    const token = followerToken(this.env.MEDIA_URL_SECRET, follower.id);
+    const to = { email: follower.email, locale: follower.locale, token };
+    await this.mailer.send(confirmEmail(to, followed, confirmUrl));
+    return { sent: 1 };
   }
 
   /** The weekly sweep, in every active municipality. */

@@ -46,10 +46,23 @@ export const followBodySchema = z
   .strict();
 export type FollowBody = z.output<typeof followBodySchema>;
 
-/** Always true: the answer never says whether the address was new. */
-export const followAcceptedSchema = z.object({ accepted: z.literal(true) });
+/**
+ * Confirmation emails one address may get in 24 hours, whatever the issue and the device:
+ * a confirmation is itself an email to somebody who may not have asked for it.
+ */
+export const FOLLOW_CONFIRMATIONS_PER_ADDRESS_PER_DAY = 3;
 
-/** The token of an unsubscribe link: 43 characters of base64url. */
+/** The answer never says whether the address was new, or whether it has confirmed. */
+export const followAcceptedSchema = z.object({
+  accepted: z.literal(true),
+  confirmationNeeded: z
+    .boolean()
+    .describe(
+      'True while this deployment asks every address to confirm: the address gets an email with a link, and no update before the link is opened. The same for every address.',
+    ),
+});
+
+/** The token of an unsubscribe link, and of a confirmation link: 43 characters of base64url. */
 export const UNSUBSCRIBE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export const unsubscribeBodySchema = z
@@ -60,3 +73,12 @@ export const unsubscribeBodySchema = z
 
 /** Always true, also for a token that was used before. */
 export const unsubscribedSchema = z.object({ unsubscribed: z.literal(true) });
+
+export const confirmFollowBodySchema = z
+  .object({
+    token: z.string().regex(UNSUBSCRIBE_TOKEN_PATTERN).describe('From the confirmation link.'),
+  })
+  .strict();
+
+/** Always true, also for a token that was used before or never issued. */
+export const followConfirmedSchema = z.object({ confirmed: z.literal(true) });

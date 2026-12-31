@@ -24,6 +24,7 @@ import { JobQueue } from './job-queue.js';
       { name: QUEUES.translation },
       { name: QUEUES.verification },
       { name: QUEUES.media },
+      { name: QUEUES.notifications },
     ),
   ],
   providers: [JobQueue],

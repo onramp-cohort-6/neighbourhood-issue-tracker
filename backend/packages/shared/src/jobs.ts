@@ -47,6 +47,8 @@ export const JOB_PAYLOADS = {
     }),
     /** Asks the followers of old open issues, in every municipality, whether they are still there. */
     z.object({ sweep: z.literal(true) }),
+    /** Emails one follower the link that confirms the follow (FOLLOW_CONFIRM_URL is set). */
+    z.object({ confirmFollower: idSchema('follower') }),
   ]),
   [QUEUES.sla]: z.object({}),
   /** The weekly digest of one municipality, or of every active one. */
@@ -179,5 +181,13 @@ export const REANALYSIS_MAX_AGE_DAYS = 7;
 export const REANALYSIS_BATCH = 10;
 export const REANALYSIS_MAX_TRIES = 3;
 
-/** Published outbox rows, expired sessions and followers of closed issues go after this long. */
-export const RETENTION_DAYS = { outbox: 7, sessions: 7, followers: 30 } as const;
+/**
+ * Published outbox rows, expired sessions, followers of closed issues and addresses that
+ * never confirmed a follow go after this long.
+ */
+export const RETENTION_DAYS = {
+  outbox: 7,
+  sessions: 7,
+  followers: 30,
+  unconfirmedFollowers: 7,
+} as const;
