@@ -11,6 +11,7 @@ import {
   markNotified,
   moveFollowers,
   municipalitySchema,
+  rememberToken,
   removeFollowersOf,
   unconfirmedFollower,
   type MainDb,
@@ -38,7 +39,8 @@ const { issue } = municipalitySchema;
  *
  * The weekly sweep asks the followers of old open issues whether the problem is still
  * there: an issue is marked as asked before its emails go out, so it is asked about at most
- * once in 14 days, and an email that fails is not sent again.
+ * once in 14 days, and an email that fails is not sent again. Like a status email, it writes
+ * the hash of the token it carried.
  *
  * A confirmation job emails one address the link that confirms its follow. Until that link
  * is opened, neither of the emails above goes to the address.
@@ -148,10 +150,12 @@ export class NotificationsProcessor extends JobProcessor<typeof QUEUES.notificat
         if (!about) continue;
         const token = followerToken(this.env.MEDIA_URL_SECRET, follower.id);
         const to = { email: follower.email, locale: follower.locale, token };
-        await this.mailer.send(stillThereEmail(to, about, links)).then(
-          () => (total.sent += 1),
-          () => (total.notSent += 1),
+        const sent = await this.mailer.send(stillThereEmail(to, about, links)).then(
+          () => true,
+          () => false,
         );
+        total[sent ? 'sent' : 'notSent'] += 1;
+        if (sent) await rememberToken(this.mainDb, follower.id, token);
       }
     });
     return total;

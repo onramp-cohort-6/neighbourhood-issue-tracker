@@ -212,5 +212,42 @@ describe('"Is it still there?" (e2e)', () => {
     await askedAgo(15);
     await worker.handle({ sweep: true });
     expect(mine()).toHaveLength(2);
+    // The sweep of two Mondays later may start a moment earlier in its minute than the one
+    // that asked: fourteen days less a minute is still "two weeks ago", not a week to wait.
+    await askedAgo(14 - 1 / 1440);
+    await worker.handle({ sweep: true });
+    expect(mine()).toHaveLength(3);
+
+    // The stored hash was made with a secret that has been replaced since: the link of the
+    // email just sent must work all the same.
+    const follows = () => mainDb.select().from(issueFollower).where(eq(issueFollower.issueId, due));
+    await mainDb
+      .update(issueFollower)
+      .set({ tokenHash: `made-with-the-old-secret-${stamp}` })
+      .where(eq(issueFollower.issueId, due));
+    await askedAgo(15);
+    await worker.handle({ sweep: true });
+    const token = /unsubscribe\?token=(\S+)/.exec(mine()[3]!.text)![1]!;
+    await request(http).post('/v1/followers/unsubscribe').send({ token }).expect(200);
+    expect(await follows()).toHaveLength(0);
+  });
+
+  it('asks staff to look again when residents keep saying it is gone after staff looked', async () => {
+    const id = await newIssue(20);
+    const no = async () => answer(id, await newDevice(), { answer: 'no' }).expect(200);
+    for (let n = 0; n < 3; n += 1) await no();
+    expect((await staffDetail(id)).needsReview).toBe(true);
+    // Staff looked, kept the issue as it is and cleared the flag.
+    await db.update(issue).set({ needsReview: false }).where(eq(issue.id, id));
+    await no();
+    await no();
+    expect((await staffDetail(id)).needsReview).toBe(false);
+    await no();
+    const again = await staffDetail(id);
+    expect(again).toMatchObject({ needsReview: true, stillThere: { no: 6 } });
+    const notes = (again.history as { reason?: string }[]).filter(
+      (entry) => entry.reason === 'RESIDENTS_SAY_GONE',
+    );
+    expect(notes).toHaveLength(2);
   });
 });

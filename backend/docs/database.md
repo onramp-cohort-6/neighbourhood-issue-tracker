@@ -165,11 +165,13 @@ that has not confirmed after 7 days is deleted by the daily cleanup.
 
 An open issue is due for a check `STILL_THERE_AFTER_DAYS` (14) days after it was reported or
 last confirmed (`issue.confirmed_at`, set by a "yes"). `still_there_yes` and `still_there_no`
-count the answers since staff last changed the status; the third "no" sets `needs_review`
-through `recordIssueChange`, with a history entry of reason `RESIDENTS_SAY_GONE`. Who answered
+count the answers since staff last changed the status; every third "no" (the third, the
+sixth ...) sets `needs_review` through `recordIssueChange`, with a history entry of reason
+`RESIDENTS_SAY_GONE`, so staff who cleared the mark are asked again if residents go on. Who answered
 is not in the database: a Redis key (a hash of device and issue) that expires after 7 days
 keeps a device to one answer. Every Monday at 09:00 the `notifications` queue asks the
-followers of due issues by email; `still_there_asked_at` keeps that to once in 14 days.
+followers of due issues by email; `still_there_asked_at` keeps that to once in 14 days (half
+a day is taken off, so the sweep of two Mondays later does not miss by seconds).
 
 ## Weekly digest
 
