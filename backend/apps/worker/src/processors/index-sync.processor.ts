@@ -5,7 +5,7 @@ import { withRequestId } from '@nit/logging';
 import {
   FOLLOWER_EMAIL_JOB_OPTIONS,
   QUEUES,
-  indexSyncDeduplication,
+  indexSyncJobOptions,
   statusNoticeJobId,
   type JobPayload,
 } from '@nit/shared';
@@ -44,7 +44,7 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
         active.map((id) => ({
           name: 'sync',
           data: { municipalityId: id },
-          opts: { deduplication: indexSyncDeduplication(id) },
+          opts: indexSyncJobOptions(id),
         })),
       );
       return { municipalities: active.length };
@@ -71,9 +71,11 @@ export class IndexSyncProcessor extends JobProcessor<typeof QUEUES.indexSync> {
     });
     if (result.more) {
       // Busy municipality: give other queued work a turn, then continue.
-      await this.queue.add('sync', withRequestId(payload), {
-        deduplication: indexSyncDeduplication(payload.municipalityId),
-      });
+      await this.queue.add(
+        'sync',
+        withRequestId(payload),
+        indexSyncJobOptions(payload.municipalityId),
+      );
     }
     return result;
   }

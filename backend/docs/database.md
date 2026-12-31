@@ -133,7 +133,10 @@ Why it cannot lose or corrupt data:
 | The index is lost or a municipality restored          | `republish-index.js` queues every issue again                      |
 
 Several changes to one issue in a batch become one index write. Deduplication means a
-burst of 100 changes costs one sync job, not 100.
+burst of 100 changes costs one sync job, not 100: requests within half a second of each other
+are one job, and that job starts 0.75 s after it was asked for, once the window that drops
+requests has closed. A request is therefore never dropped for a sync that has already read
+the outbox; the price is that the index is always at least 0.75 s behind.
 
 ## Followers
 

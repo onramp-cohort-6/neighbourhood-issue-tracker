@@ -140,15 +140,24 @@ export const FOLLOWER_EMAIL_JOB_OPTIONS = {
 export const REPORT_MAX_ATTEMPTS = 12;
 
 /**
- * Deduplication for "sync this municipality". Throttle mode: requests within one second
- * of each other become one job, and the key expires on its own, so a change committed
- * while a sync is running still gets its own run (in simple mode BullMQ would hold the
- * key until the running job ends and drop that request).
+ * "Sync this municipality": requests within half a second of each other become one job
+ * (BullMQ's throttle mode: the key that drops the later ones expires on its own).
+ *
+ * The job starts only after that key has expired. A key that outlived the start of its job
+ * dropped the request of a change saved after the job had read the outbox, and that change
+ * waited for the 30 s sweep. So: while the key lives the job has not started and will see
+ * the change; once the job may start, the next request gets a job of its own.
  */
-export const INDEX_SYNC_THROTTLE_MS = 1000;
+export const INDEX_SYNC_THROTTLE_MS = 500;
+export const INDEX_SYNC_DELAY_MS = INDEX_SYNC_THROTTLE_MS + 250;
 
 export function indexSyncDeduplication(municipalityId: string): { id: string; ttl: number } {
   return { id: `index-sync:${municipalityId}`, ttl: INDEX_SYNC_THROTTLE_MS };
+}
+
+/** The options of every "sync this municipality" job, wherever it is added. */
+export function indexSyncJobOptions(municipalityId: string) {
+  return { deduplication: indexSyncDeduplication(municipalityId), delay: INDEX_SYNC_DELAY_MS };
 }
 
 /** At most one job per photo an hour, however often a sweep finds it. */
