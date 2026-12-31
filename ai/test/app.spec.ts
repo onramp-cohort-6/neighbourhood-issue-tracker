@@ -19,6 +19,9 @@ const routes: FastifyPluginAsync = async (scope) => {
   scope.get('/bad-photo', async () => {
     throw new PhotoError('unreachable', 'status 404 from http://10.0.0.7/internal');
   });
+  scope.get('/slow-photo', async () => {
+    throw new PhotoError('timed_out', 'http://10.0.0.7/internal');
+  });
   scope.get('/boom', async () => {
     throw new Error('connection string postgres://nit:hunter2@db');
   });
@@ -190,6 +193,21 @@ describe('error format', () => {
       code: 'PHOTO_UNUSABLE',
       details: { reason: 'unreachable' },
     });
+    expect(response.body).not.toContain('10.0.0.7');
+  });
+
+  it('answers a photo that could not be fetched in time with 503: asking again may work', async () => {
+    const response = await start().inject({
+      method: 'GET',
+      url: '/slow-photo',
+      headers: OK_HEADERS,
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toMatchObject({
+      code: 'PHOTO_UNREACHABLE',
+      details: { reason: 'timed_out' },
+    });
+    expect(response.headers['retry-after']).toBe('5');
     expect(response.body).not.toContain('10.0.0.7');
   });
 

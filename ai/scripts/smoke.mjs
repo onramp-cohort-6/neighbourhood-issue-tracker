@@ -100,7 +100,9 @@ const checks = {
 
   'a report is analysed': async () => {
     const { status, body } = await post('/analyze-report', report, contract);
-    if (status === 422 && !photoUrl) {
+    // 422: the link is not one the service fetches from. 503: nothing answered there.
+    const noPhoto = status === 422 || body?.error?.code === 'PHOTO_UNREACHABLE';
+    if (noPhoto && !photoUrl) {
       // A model-backed service could not download the made-up photo link.
       return 'skipped: set SMOKE_PHOTO_URL to check the analysis of a model-backed service';
     }

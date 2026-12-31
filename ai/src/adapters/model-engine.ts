@@ -95,7 +95,10 @@ export class ModelEngine implements CivicEngine {
 
     // The photos are downloaded inside the turn: they are what takes the memory.
     return this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, async () => {
-      const photos = await this.options.loadPhotos(request.photoUrls);
+      // A second download is worth its time only while the model can still answer after it.
+      const photos = await this.options.loadPhotos(request.photoUrls, {
+        retryBefore: deadline - MIN_TIME_TO_ANSWER_MS,
+      });
       const { value, model } = await this.options.llm.generate({
         task: 'analyze-report',
         promptVersion: ANALYZE_REPORT_VERSION,

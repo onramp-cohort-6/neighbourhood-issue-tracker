@@ -10,8 +10,13 @@ export const ERROR_STATUS = {
   UNSUPPORTED_CONTRACT_VERSION: 400,
   UNAUTHENTICATED: 401,
   NOT_FOUND: 404,
-  /** A report photo could not be downloaded or is not a picture we accept. */
+  /** No photo of the report is a picture we accept, and asking again would not change that. */
   PHOTO_UNUSABLE: 422,
+  /**
+   * No photo could be fetched, for a reason that may pass (the API was slow or busy):
+   * the same request may work in a moment.
+   */
+  PHOTO_UNREACHABLE: 503,
   INTERNAL: 500,
   /** The engine's answer is outside the contract. The worker would reject it too. */
   BAD_MODEL_OUTPUT: 502,
