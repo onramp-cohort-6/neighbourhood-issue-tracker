@@ -6,7 +6,8 @@ import {
   type DigestIssue,
   type LocalizedText,
 } from '@nit/shared';
-import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import { areaIdAt, areaNames } from './areas.js';
 import type { MainDb, MunicipalityDb } from './client.js';
 import { localizedFrom, localizedSet } from './localized.js';
 import { account } from './main/schema.js';
@@ -15,7 +16,7 @@ import { digest, issue } from './municipality/schema.js';
 /** Every open issue, and every issue reported or resolved since the day before `since`. */
 export async function digestIssues(db: MunicipalityDb, since: string): Promise<DigestIssue[]> {
   const rows = await db
-    .select()
+    .select({ ...getTableColumns(issue), areaId: areaIdAt(issue.location) })
     .from(issue)
     .where(
       or(
@@ -25,6 +26,11 @@ export async function digestIssues(db: MunicipalityDb, since: string): Promise<D
         gte(issue.resolvedAt, sql`${since}::date - 1`),
       ),
     );
+  const names = await areaNames(db);
+  const area = (id: string | null) => {
+    const name = id === null ? undefined : names.get(id);
+    return id !== null && name !== undefined ? { id, name } : null;
+  };
   return rows.map((row) => ({
     refCode: row.refCode,
     category: row.category,
@@ -33,6 +39,7 @@ export async function digestIssues(db: MunicipalityDb, since: string): Promise<D
     reportedAt: row.reportedAt,
     resolvedAt: row.resolvedAt,
     title: localizedFrom(row, 'title') as DigestIssue['title'],
+    area: area(row.areaId),
   }));
 }
 

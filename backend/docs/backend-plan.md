@@ -209,9 +209,9 @@ there, the backend answers from its fixed rules and nothing fails.
   words the summary when it is configured and answers; otherwise the worker does.
   `GET /v1/staff/digests` returns the latest ones. On demand:
   [getting-started.md](getting-started.md#85-make-a-weekly-digest-now).
-- Left out: the AI's `headline` and `highlights` are not stored, `hotspots` is always empty
-  (no area names yet), the template summary does not name categories, and a digest email
-  that fails is counted in the job result, not sent again.
+- Left out then, done since: the AI's `headline` and `highlights` are stored, a digest email
+  that fails is tried again, and `hotspots` come from the municipality's areas. Still left
+  out: the template summary does not name categories.
 
 ## Done — `backend/still-there`
 
@@ -222,6 +222,16 @@ there, the backend answers from its fixed rules and nothing fails.
   Mondays, at most once in 14 days per issue: [database.md](database.md#is-it-still-there).
 - Left out: the lists and the map do not say which issues are due, and an email of the
   weekly round that fails is not sent again.
+
+## Done — `backend/areas`, `backend/areas-issues`, `backend/areas-hotspots`
+
+- Managers name the parts of their municipality and draw them (`/v1/staff/areas`). Anyone
+  reads them (`GET /v1/municipalities/{municipalityId}/areas`), the public list takes
+  `areaId` for a feed per neighbourhood, staff filter by it, and issues carry `areaId`. The
+  weekly digest names the areas with the most new reports: [database.md](database.md#areas).
+- Left out: no count of issues per area (the public statistics take no `areaId`), the map
+  endpoint takes no `areaId` (it goes by the visible box), an area is not checked against
+  the municipality's boundary, and area names are not machine-translated.
 
 ## Next, in order
 

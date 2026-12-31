@@ -14,21 +14,24 @@ import {
 type Words = (figures: DigestFigures) => string[];
 
 const SUMMARY: Record<'ar' | 'en' | 'fr', Words> = {
-  en: ({ totals, urgentOpen, oldestOpen }) => [
+  en: ({ totals, urgentOpen, oldestOpen, hotspots: [busiest] }) => [
     // Counts after a colon read right for 0, 1 and many.
     `New issues reported: ${totals.reported}. Resolved: ${totals.resolved}.`,
+    busiest ? `Most new reports came from ${busiest.area}: ${busiest.reported}.` : '',
     `Still open: ${totals.open}, of which urgent: ${urgentOpen}.`,
     oldestOpen
       ? `The oldest, ${oldestOpen.refCode}, has been open for ${oldestOpen.daysOpen} days.`
       : '',
   ],
-  ar: ({ totals, urgentOpen, oldestOpen }) => [
+  ar: ({ totals, urgentOpen, oldestOpen, hotspots: [busiest] }) => [
     `عدد البلاغات الجديدة: ${totals.reported}، وعدد البلاغات التي حُلّت: ${totals.resolved}.`,
+    busiest ? `أكثر البلاغات الجديدة من ${busiest.area}: ${busiest.reported}.` : '',
     `عدد البلاغات المفتوحة: ${totals.open}، منها ${urgentOpen} عاجلة.`,
     oldestOpen ? `أقدمها ${oldestOpen.refCode}، وهو مفتوح منذ ${oldestOpen.daysOpen} يوماً.` : '',
   ],
-  fr: ({ totals, urgentOpen, oldestOpen }) => [
+  fr: ({ totals, urgentOpen, oldestOpen, hotspots: [busiest] }) => [
     `Nouveaux signalements : ${totals.reported}. Signalements résolus : ${totals.resolved}.`,
+    busiest ? `Le plus de nouveaux signalements à ${busiest.area} : ${busiest.reported}.` : '',
     `Encore ouverts : ${totals.open}, dont ${urgentOpen} urgents.`,
     oldestOpen
       ? `Le plus ancien, ${oldestOpen.refCode}, est ouvert depuis ${oldestOpen.daysOpen} jours.`
