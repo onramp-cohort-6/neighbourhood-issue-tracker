@@ -50,8 +50,16 @@ function geometriesOf(json: unknown, where: BoundaryFileOptions['where']): unkno
   if (!isObject(json) || typeof json.type !== 'string') {
     throw new BoundaryFileError('The file is not GeoJSON: it has no "type"');
   }
-  if (json.type === 'Polygon' || json.type === 'MultiPolygon') return [json];
-  if (json.type === 'Feature') return [json.geometry];
+  if (json.type === 'Polygon' || json.type === 'MultiPolygon') {
+    if (!where) return [json];
+    throw new BoundaryFileError(
+      `The file is one outline without properties: ${where.property} cannot be checked`,
+    );
+  }
+  // One feature is chosen like one of many: a file of another municipality is refused.
+  if (json.type === 'Feature') {
+    return geometriesOf({ type: 'FeatureCollection', features: [json] }, where);
+  }
   if (json.type !== 'FeatureCollection' || !Array.isArray(json.features)) {
     throw new BoundaryFileError(
       `The file is not GeoJSON an outline can be read from: ${json.type}`,

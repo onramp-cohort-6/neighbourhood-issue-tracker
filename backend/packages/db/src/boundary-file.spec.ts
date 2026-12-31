@@ -50,7 +50,7 @@ describe('boundaryFromGeoJson', () => {
     feature(polygon(35, 33), { NAME_EN: 'Jounieh', PCODE: 31001 }),
     feature(polygon(36, 33), { NAME_EN: 'Zahle', PCODE: 52001 }),
     // One municipality in two parts, as two features.
-    feature(polygon(37, 33), { NAME_EN: 'Zahle', PCODE: 52001 }),
+    feature(polygon(38, 33), { NAME_EN: 'Zahle', PCODE: 52001 }),
   );
 
   it('refuses a file of several features until one is chosen, and names what can be chosen by', () => {
@@ -69,11 +69,20 @@ describe('boundaryFromGeoJson', () => {
     expect(byCode.boundary).toEqual(byName.boundary);
   });
 
+  it('checks the property of a file that is one feature, and refuses to skip the check', () => {
+    const zahle = feature(polygon(36, 33), { NAME_EN: 'Zahle' });
+    const where = (value: string) => ({ where: { property: 'NAME_EN', value } });
+
+    expect(boundaryFromGeoJson(zahle, where('Zahle'))).toMatchObject({ features: 1 });
+    expect(() => boundaryFromGeoJson(zahle, where('Jounieh'))).toThrow(/No feature/);
+    expect(() => boundaryFromGeoJson(polygon(36, 33), where('Zahle'))).toThrow(/NAME_EN/);
+  });
+
   it('joins the parts when several features are chosen', () => {
     const zahle = boundaryFromGeoJson(lebanon, { where: { property: 'NAME_EN', value: 'Zahle' } });
 
     expect(zahle).toMatchObject({ features: 2, polygons: 2, points: 10 });
-    expect(zahle.boundary.coordinates).toEqual([[square(36, 33)], [square(37, 33)]]);
+    expect(zahle.boundary.coordinates).toEqual([[square(36, 33)], [square(38, 33)]]);
   });
 
   it.each([

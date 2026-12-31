@@ -66,7 +66,11 @@ try {
   console.log(
     `file: ${outline.features} feature(s), ${outline.polygons} polygon(s), ${outline.points} points`,
   );
-  if (!check.valid) stop('The outline crosses itself. Nothing was stored.');
+  if (!check.valid) {
+    stop(
+      'The outline crosses itself, or two of its parts share a border (merge those in a GIS tool first). Nothing was stored.',
+    );
+  }
   console.log(`area: ${check.areaKm2.toFixed(2)} km2`);
   console.log(`reports waiting inside it: ${check.waitingReports}`);
   if (municipality.hasBoundary) console.log('It replaces the outline the municipality has now.');
