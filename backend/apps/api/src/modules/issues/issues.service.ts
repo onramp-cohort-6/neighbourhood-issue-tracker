@@ -113,9 +113,14 @@ export class IssuesService {
   ) {}
 
   async list(caller: StaffPrincipal, query: IssueListQuery): Promise<Page<IssueSummary>> {
-    // The sorts on a number carry that number and the ID; the others the ID alone.
-    const numbered = query.sort === 'most_upvoted' || query.sort === 'priority';
-    cursorValues(query.cursor, numbered ? ['number', 'string'] : ['string']);
+    // A cursor holds the sort's keys: the ID alone, or the numbers before it.
+    const kinds = {
+      newest: ['string'],
+      oldest: ['string'],
+      most_upvoted: ['number', 'string'],
+      priority: ['number', 'number', 'number', 'string'],
+    } as const;
+    cursorValues(query.cursor, kinds[query.sort]);
     const { db, staff, scope } = await this.context(caller);
     const rows = await this.repo.list(db, query, scope, staff.accountId);
     return toPage(rows, query.limit, toSummary, (row) => this.repo.cursorOf(row, query.sort));

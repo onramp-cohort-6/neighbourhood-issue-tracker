@@ -311,7 +311,7 @@ export const issueListQuerySchema = z
     needsReview: booleanQuery.meta({ description: '`true`: only issues the AI could not handle.' }),
     sort: z.enum(ISSUE_SORTS).default('newest').meta({
       description:
-        '`priority` puts the most urgent first (see `priorityScore`); `most_upvoted` the most supported.',
+        '`priority` puts the most urgent first (see `priorityScore`), and among issues of the same score the more severe, then the more supported, then the one waiting longest; `most_upvoted` the most supported.',
     }),
     search: searchQuery,
     ...pageQueryShape,
