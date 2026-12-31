@@ -66,10 +66,12 @@ const summaryColumns = {
 
 const detailColumns = {
   ...summaryColumns,
+  titleMt: issue.titleMt,
   descriptionEn: issue.descriptionEn,
   descriptionAr: issue.descriptionAr,
   descriptionFr: issue.descriptionFr,
   descriptionI18n: issue.descriptionI18n,
+  descriptionMt: issue.descriptionMt,
   resolvedAt: issue.resolvedAt,
   hazards: issue.hazards,
   confirmedAt: issue.confirmedAt,

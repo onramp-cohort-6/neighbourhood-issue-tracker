@@ -69,16 +69,23 @@ export async function completeTranslations(
 }
 
 /**
- * Applies a person's edit. The edited languages stop being "machine translated",
- * so a later translation run will not touch them. This is how an admin corrects
- * a bad translation.
+ * Applies a person's edit of some languages. This is how staff correct a title, a
+ * description or a bad translation.
+ *
+ * - The languages sent are replaced, and are a person's from now on: a translation run
+ *   never touches them.
+ * - The other languages a person wrote stay as they are.
+ * - The other languages the model wrote are dropped: they said what the old text said.
+ *   `completeTranslations` writes them again, from a person's text.
  */
 export function applyHumanEdit(current: TranslatedText, edit: LocalizedText): TranslatedText {
   const edited = presentLocales(edit);
-  const text: LocalizedText = { ...current.text };
+  if (edited.length === 0) return current;
+  const machine = new Set(current.machineTranslated);
+  const text: LocalizedText = {};
+  for (const locale of presentLocales(current.text)) {
+    if (!machine.has(locale)) text[locale] = current.text[locale];
+  }
   for (const locale of edited) text[locale] = edit[locale]?.trim();
-  return {
-    text,
-    machineTranslated: current.machineTranslated.filter((locale) => !edited.includes(locale)),
-  };
+  return { text, machineTranslated: [] };
 }

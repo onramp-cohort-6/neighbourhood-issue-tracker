@@ -93,8 +93,59 @@ describe('applyHumanEdit', () => {
       { en: 'Pothole' },
     );
 
-    expect(result.text).toEqual({ ar: 'حفرة', en: 'Pothole', fr: 'Trou' });
-    expect(result.machineTranslated).toEqual(['fr']);
+    expect(result.text.en).toBe('Pothole');
+    expect(result.machineTranslated).not.toContain('en');
+  });
+
+  it('keeps every language a person wrote, and only replaces the ones sent', () => {
+    const result = applyHumanEdit(
+      { text: { ar: 'طرق', en: 'Roads', fr: 'Routes' }, machineTranslated: [] },
+      { en: '  Roads and sidewalks ' },
+    );
+
+    expect(result).toEqual({
+      text: { ar: 'طرق', en: 'Roads and sidewalks', fr: 'Routes' },
+      machineTranslated: [],
+    });
+  });
+
+  it('drops what the model wrote in the other languages: it said what the old text said', () => {
+    const result = applyHumanEdit(
+      { text: { ar: 'حفرة', en: 'Hole', fr: 'Trou' }, machineTranslated: ['en', 'fr'] },
+      { en: 'Broken manhole cover' },
+    );
+
+    // Arabic is a person's and stays; French is written again from a person's text.
+    expect(result).toEqual({
+      text: { ar: 'حفرة', en: 'Broken manhole cover' },
+      machineTranslated: [],
+    });
+  });
+
+  it('lets the model fill the dropped languages from the corrected text, never over it', async () => {
+    const asked: { text: string; to: readonly string[] }[] = [];
+    const translator: Translator = {
+      translate: async ({ text, to }) => {
+        asked.push({ text, to });
+        return Object.fromEntries(to.map((locale) => [locale, `${locale}: ${text}`]));
+      },
+    };
+    const edited = applyHumanEdit(
+      { text: { ar: 'حفرة', en: 'Hole', fr: 'Trou' }, machineTranslated: ['ar', 'en', 'fr'] },
+      { en: 'Broken manhole cover' },
+    );
+
+    const filled = await completeTranslations(edited, translator, ['en', 'ar', 'fr']);
+
+    expect(asked).toEqual([{ text: 'Broken manhole cover', to: ['ar', 'fr'] }]);
+    expect(filled.text.en).toBe('Broken manhole cover');
+    expect([...filled.machineTranslated].sort()).toEqual(['ar', 'fr']);
+  });
+
+  it('changes nothing when no language is sent', () => {
+    const current = { text: { en: 'Hole', fr: 'Trou' }, machineTranslated: ['fr'] };
+
+    expect(applyHumanEdit(current, {})).toEqual(current);
   });
 });
 

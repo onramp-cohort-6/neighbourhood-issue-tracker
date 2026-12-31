@@ -22,6 +22,7 @@ import {
   assignBodySchema,
   changeStatusBodySchema,
   classifyBodySchema,
+  editTextsBodySchema,
   mergeBodySchema,
   transferBodySchema,
   transferResultSchema,
@@ -35,6 +36,7 @@ import {
   type AssignBody,
   type ChangeStatusBody,
   type ClassifyBody,
+  type EditTextsBody,
   type MergeBody,
   type TransferBody,
   type TransferResult,
@@ -83,6 +85,7 @@ const SUMMARY_EXAMPLE = {
 const DETAIL_EXAMPLE = {
   ...SUMMARY_EXAMPLE,
   description: { ar: 'حفرة كبيرة قرب الفرن', en: 'Big pothole near the bakery' },
+  machineTranslated: { title: ['ar', 'en'], description: ['en'] },
   allowedTransitions: ['in_progress', 'rejected', 'duplicate'],
   resolvedAt: null,
   stillThere: { due: false, yes: 2, no: 0, lastAnswerAt: '2026-12-20T08:15:00.000Z' },
@@ -120,6 +123,7 @@ const DETAIL_EXAMPLE = {
       category: null,
       fieldRoleId: null,
       matchedBy: null,
+      edited: null,
       ai: null,
       at: '2026-12-11T09:00:00.000Z',
     },
@@ -155,6 +159,7 @@ const DETAIL_EXAMPLE = {
       category: 'pothole',
       fieldRoleId: null,
       matchedBy: null,
+      edited: null,
       ai: {
         confidence: 0.86,
         model: 'google/gemini-3.8-flash',
@@ -470,6 +475,44 @@ export class IssuesController {
     @Body(new ZodValidationPipe(assignBodySchema)) body: AssignBody,
   ): Promise<IssueDetail> {
     return this.issues.assign(staff, params.issueId, body);
+  }
+
+  @Patch('issues/:issueId/texts')
+  @ApiDoc({
+    summary: 'Correct the title or the description',
+    description:
+      "Rewrites some languages of the title, of the description, or of both. Send only the languages to change. A language sent is a person's from then on and no translation ever writes over it. The other languages a person wrote stay as they are; the ones the AI wrote are removed at once and written again from the new text a few seconds later, so they can be missing in the answer. The history gets an `edited` entry by this staff member.",
+    whenToUse:
+      'When the AI wrote a wrong title, or a translation reads badly. `machineTranslated` on the issue says which languages no person has checked.',
+    usedBy: ['staff-dashboard'],
+    access: [...MUNICIPAL_STAFF],
+    params: issueIdParamsSchema,
+    body: editTextsBodySchema,
+    response: {
+      description: 'The issue after the change.',
+      schema: issueDetailSchema,
+      example: {
+        ...DETAIL_EXAMPLE,
+        title: { en: 'Open manhole on the main road' },
+        machineTranslated: { title: [], description: ['en'] },
+        version: 4,
+      },
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue, or one the caller may not see.' },
+      { code: 'VERSION_CONFLICT', when: 'Someone changed the issue since you read it.' },
+    ],
+    notes: [
+      'A language cannot be removed, only rewritten.',
+      "The resident's report keeps the words as they were sent; this changes the issue's text only.",
+    ],
+  })
+  editTexts(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Body(new ZodValidationPipe(editTextsBodySchema)) body: EditTextsBody,
+  ): Promise<IssueDetail> {
+    return this.issues.editTexts(staff, params.issueId, body);
   }
 
   @Patch('issues/:issueId/classification')

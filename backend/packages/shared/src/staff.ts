@@ -17,6 +17,11 @@ export const fieldRoleSchema = z.object({
   name: localizedTextSchema,
   description: localizedTextSchema.describe('What the role covers. The AI routes issues by it.'),
   categories: z.array(z.enum(ISSUE_CATEGORIES)).describe('Categories this role usually handles.'),
+  machineTranslated: z
+    .object({ name: z.array(z.string()), description: z.array(z.string()) })
+    .describe(
+      'The languages of the name and of the description that the AI wrote and no person has checked.',
+    ),
   active: z.boolean(),
   memberCount: z.number().int(),
 });
@@ -33,8 +38,12 @@ export type CreateFieldRoleBody = z.output<typeof createFieldRoleBodySchema>;
 
 export const updateFieldRoleBodySchema = z
   .object({
-    name: localizedTextSchema.optional(),
-    description: localizedTextSchema.optional(),
+    name: localizedTextSchema
+      .optional()
+      .describe(
+        'Only the languages to rewrite. The others a person wrote stay; the ones the AI wrote are written again from the new text.',
+      ),
+    description: localizedTextSchema.optional().describe('Only the languages to rewrite.'),
     categories: z.array(z.enum(ISSUE_CATEGORIES)).max(ISSUE_CATEGORIES.length).optional(),
     active: z.boolean().optional(),
   })

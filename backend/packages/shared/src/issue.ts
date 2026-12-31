@@ -43,6 +43,7 @@ export const ISSUE_EVENT_TYPES = [
   'assigned',
   'upvoted',
   'classified',
+  'edited',
   'note',
 ] as const;
 export type IssueEventType = (typeof ISSUE_EVENT_TYPES)[number];
@@ -178,6 +179,12 @@ export const issueEventAiSchema = z.object({
 });
 export type IssueEventAi = z.infer<typeof issueEventAiSchema>;
 
+/** Per text field of an issue, a list of languages. */
+const machineTranslatedSchema = z.object({
+  title: z.array(z.string()),
+  description: z.array(z.string()),
+});
+
 export const issueEventSchema = z.object({
   id: z.number().int(),
   type: z.enum(ISSUE_EVENT_TYPES),
@@ -207,6 +214,11 @@ export const issueEventSchema = z.object({
     .describe(
       'What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.',
     ),
+  edited: machineTranslatedSchema
+    .nullable()
+    .describe(
+      'On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry.',
+    ),
   ai: issueEventAiSchema
     .nullable()
     .describe(
@@ -223,6 +235,9 @@ export const issueDetailSchema = issueSummarySchema.extend({
   allowedTransitions: z
     .array(z.enum(ISSUE_STATUSES))
     .describe('Statuses the issue can move to now. Show only these buttons.'),
+  machineTranslated: machineTranslatedSchema.describe(
+    'The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good.',
+  ),
   media: z.array(issueMediaSchema),
   history: z.array(issueEventSchema).describe('Newest first, at most 50 entries.'),
   resolvedAt: z.iso.datetime().nullable(),
@@ -342,6 +357,21 @@ export const assignBodySchema = z
     params: { code: 'REQUIRED' },
   });
 export type AssignBody = z.infer<typeof assignBodySchema>;
+
+export const editTextsBodySchema = z
+  .object({
+    title: localizedTextSchema
+      .optional()
+      .describe('Only the languages to rewrite, e.g. `{ "en": "Open manhole" }`.'),
+    description: localizedTextSchema.optional().describe('Only the languages to rewrite.'),
+    version: z.number().int().min(1).describe('The `version` you last read.'),
+  })
+  .strict()
+  .refine((body) => body.title !== undefined || body.description !== undefined, {
+    message: 'Send title, description or both',
+    params: { code: 'REQUIRED' },
+  });
+export type EditTextsBody = z.infer<typeof editTextsBodySchema>;
 
 export const classifyBodySchema = z
   .object({

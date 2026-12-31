@@ -1,12 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { localizedFrom, recordIssueChange, type MunicipalityDb } from '@nit/db';
+import {
+  localizedFrom,
+  localizedSet,
+  recordIssueChange,
+  translatedFrom,
+  type MunicipalityDb,
+} from '@nit/db';
 import {
   ISSUE_CATEGORIES,
   ISSUE_SEVERITIES,
   ISSUE_STATUSES,
   REOPEN_WINDOW_DAYS,
+  applyHumanEdit,
   isOpen,
+  presentLocales,
   staffAllowedTransitions,
   toPage,
   toStillThere,
@@ -16,10 +24,12 @@ import {
   type MergeBody,
   type DashboardActivity,
   type DashboardSummary,
+  type EditTextsBody,
   type IssueDetail,
   type IssueListQuery,
   type IssueStatus,
   type IssueSummary,
+  type LocalizedText,
   type Page,
   type ResolveIssueFields,
   type TenantScopedRole,
@@ -295,6 +305,58 @@ export class IssuesService {
   }
 
   /**
+   * Staff rewrite some languages of the title or the description. Those languages are a
+   * person's from then on; the other languages the AI wrote are dropped, and the worker
+   * is asked to write them again from the new text. The history keeps what the rewritten
+   * languages said before.
+   */
+  async editTexts(
+    caller: StaffPrincipal,
+    issueId: string,
+    body: EditTextsBody,
+  ): Promise<IssueDetail> {
+    const { db, staff, scope } = await this.context(caller);
+
+    await db.transaction(async (tx) => {
+      const current = await this.repo.find(tx, issueId, scope);
+      if (!current) throw notFound();
+      this.checkVersion(current, body.version);
+      const fields = { title: body.title, description: body.description };
+      const set: Parameters<IssuesRepository['updateIfVersion']>[3] = {};
+      const edited: Record<string, string[]> = { title: [], description: [] };
+      const previous: Record<string, LocalizedText> = {};
+      for (const field of ['title', 'description'] as const) {
+        const edit = fields[field];
+        if (!edit) continue;
+        const before = translatedFrom(current, field);
+        const after = applyHumanEdit(before, edit);
+        Object.assign(set, localizedSet(field, after.text, after.machineTranslated));
+        edited[field] = presentLocales(edit);
+        const said = Object.fromEntries(
+          edited[field].flatMap((locale) =>
+            before.text[locale] === undefined ? [] : [[locale, before.text[locale]]],
+          ),
+        );
+        if (Object.keys(said).length > 0) previous[field] = said;
+      }
+      const applied = await this.repo.updateIfVersion(tx, issueId, body.version, set);
+      if (!applied) throw conflict(body.version);
+      await recordIssueChange(tx, issueId, [
+        {
+          type: 'edited',
+          actorType: 'staff',
+          actorId: staff.accountId,
+          data: { edited, previous },
+        },
+      ]);
+    });
+
+    await this.jobs.requestTranslation(staff.municipalityId, 'issue', issueId);
+    await this.jobs.requestIndexSync(staff.municipalityId);
+    return this.detail(db, issueId, scope, staff.role as StaffRole);
+  }
+
+  /**
    * Closes an issue as a duplicate of another open one in the same municipality. The
    * kept issue gains the duplicate's supporters (its count plus its first report) and
    * its reports, so residents who reported the duplicate follow the kept issue in
@@ -470,6 +532,7 @@ export class IssuesService {
       priorityReasons: priority.reasons,
       hazards: row.hazards,
       description: Object.keys(description).length > 0 ? description : null,
+      machineTranslated: { title: row.titleMt, description: row.descriptionMt },
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
       stillThere: toStillThere(row, this.env.STILL_THERE_AFTER_DAYS),

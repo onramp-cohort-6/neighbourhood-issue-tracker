@@ -8,12 +8,13 @@ import {
   recordAudit,
   sql,
   localizedSet,
+  translatedFrom,
   type FieldRoleRow,
   type MainDb,
   type MunicipalityDb,
   type StaffRow,
 } from '@nit/db';
-import type { IssueCategory, LocalizedText } from '@nit/shared';
+import { applyHumanEdit, type IssueCategory, type LocalizedText } from '@nit/shared';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { fieldRole, staff } = municipalitySchema;
@@ -93,11 +94,21 @@ export class TeamRepository {
     actorId: string,
   ): Promise<boolean> {
     return db.transaction(async (tx) => {
+      // Locked, so the languages kept are the ones the row has when it is written.
+      const [current] = await tx.select().from(fieldRole).where(eq(fieldRole.id, id)).for('update');
+      if (!current) return false;
+      // Only the languages sent are rewritten: see `applyHumanEdit`.
+      const texts = (field: 'name' | 'description') => {
+        const edit = input[field];
+        if (!edit) return {};
+        const after = applyHumanEdit(translatedFrom(current, field), edit);
+        return localizedSet(field, after.text, after.machineTranslated);
+      };
       const updated = await tx
         .update(fieldRole)
         .set({
-          ...(input.name ? localizedSet('name', input.name) : {}),
-          ...(input.description ? localizedSet('description', input.description) : {}),
+          ...texts('name'),
+          ...texts('description'),
           ...(input.categories ? { categories: input.categories } : {}),
           ...(input.active === undefined ? {} : { active: input.active }),
           updatedAt: sql`now()`,

@@ -33,6 +33,7 @@ const ROLE_EXAMPLE = {
   name: { en: 'Roads and sidewalks', ar: 'الطرقات والأرصفة' },
   description: { en: 'Potholes, damaged asphalt, broken sidewalks and missing traffic signs.' },
   categories: ['pothole', 'road_damage', 'sidewalk', 'traffic_sign'],
+  machineTranslated: { name: [], description: [] },
   active: true,
   memberCount: 2,
 };
