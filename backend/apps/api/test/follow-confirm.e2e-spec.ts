@@ -18,6 +18,7 @@ import {
 import { Mailer, type MailMessage } from '@nit/mail';
 import {
   DAY_MS,
+  FOLLOWER_EMAIL_JOB_OPTIONS,
   FOLLOW_CONFIRMATIONS_PER_ADDRESS_PER_DAY,
   QUEUES,
   RETENTION_DAYS,
@@ -181,6 +182,9 @@ describe('Confirming a follow from the address (e2e)', () => {
     const jobs = await confirmJobs();
     // One job, for this follower (it also carries the ID of the request, for the logs).
     expect(jobs.map((job) => job.data.confirmFollower)).toEqual([row!.id]);
+    // Tried for about two hours, like every email to a follower.
+    expect(jobs[0]!.opts.attempts).toBe(FOLLOWER_EMAIL_JOB_OPTIONS.attempts);
+    expect(jobs[0]!.opts.backoff).toEqual(FOLLOWER_EMAIL_JOB_OPTIONS.backoff);
     const [mail, ...more] = await runConfirmJobs();
     expect(more).toHaveLength(0);
     expect(mail!.to).toBe(email);

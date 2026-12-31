@@ -150,7 +150,8 @@ can't fix), and by the daily cleanup 30 days after any other closing. After a me
 notice names the issue that is kept (`mergedInto`): the last email links to it, and the
 followers of the merged issue then follow the kept one (an address that followed both stays
 once). This step also runs when nobody is left to email, so a run that died after its emails
-still ends or moves the follows.
+still ends or moves the follows. A job that emails followers is tried eight times over about
+two hours (`FOLLOWER_EMAIL_JOB_OPTIONS`), then stays with the failed jobs.
 
 `confirmed_at` says since when the address counts. With `FOLLOW_CONFIRM_URL` unset it is set
 when the row is added. With it set, a new row has none: the API queues a `notifications` job

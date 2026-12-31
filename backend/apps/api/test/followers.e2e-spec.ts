@@ -22,6 +22,7 @@ import {
 import { Mailer, type MailMessage } from '@nit/mail';
 import {
   DAY_MS,
+  FOLLOWER_EMAIL_JOB_OPTIONS,
   FOLLOWS_PER_DAY,
   QUEUES,
   redisConnection,
@@ -160,6 +161,13 @@ describe('Following an issue by email (e2e)', () => {
     const queued = await queues[1]!.getJobs(['waiting']);
     const mine = queued.filter((job) => job.data.issueId === issueId && job.data.status === to);
     expect(mine.map((job) => job.id)).toEqual([statusNoticeJobId(MUNICIPALITY, change!.id)]);
+    // A mail server is down for minutes, not seconds: the job waits a minute, then twice as
+    // long each time, and covers about two hours before it is left with the failed jobs.
+    const { attempts, backoff } = mine[0]!.opts;
+    expect({ attempts, backoff }).toEqual({
+      attempts: FOLLOWER_EMAIL_JOB_OPTIONS.attempts,
+      backoff: FOLLOWER_EMAIL_JOB_OPTIONS.backoff,
+    });
     mailer.sent = [];
     return mine[0]!.data as Parameters<NotificationsProcessor['handle']>[0];
   }

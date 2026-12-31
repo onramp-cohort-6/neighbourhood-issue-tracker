@@ -1,6 +1,7 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  FOLLOWER_EMAIL_JOB_OPTIONS,
   JOB_PAYLOADS,
   QUEUES,
   indexSyncDeduplication,
@@ -93,7 +94,11 @@ export class JobQueue {
    * job cannot be queued: no sweep sends this email later, so the caller must hear of it.
    */
   async requestFollowConfirmation(followerId: string): Promise<void> {
-    await this.add(QUEUES.notifications, { confirmFollower: followerId });
+    await this.add(
+      QUEUES.notifications,
+      { confirmFollower: followerId },
+      FOLLOWER_EMAIL_JOB_OPTIONS,
+    );
   }
 
   /** Asks the worker to copy a municipality's issue changes to the index. */
