@@ -285,6 +285,21 @@ describe('HttpCivicAI against a stand-in AI service', () => {
     ).toEqual({ verdict: 'resolved', confidence: 0.8, meta });
   });
 
+  it('tells a fix the AI was too busy to look at from one it will never look at', async () => {
+    const fix = {
+      category: 'pothole',
+      title: { en: 'Pothole' },
+      beforePhotoPaths: ['reports/a.jpg'],
+      afterPhotoPaths: ['resolutions/a.jpg'],
+    } as const;
+    // Busy: asking again later may work.
+    answer = { status: 503, body: { error: 'busy' } };
+    expect(await ai.verifyResolution(fix)).toEqual({ busy: 'status 503' });
+    // Refused: the same question gets the same refusal.
+    answer = { status: 422, body: { error: 'no' } };
+    expect(await ai.verifyResolution(fix)).toBeNull();
+  });
+
   it('does not call the service when there is no team to choose from', async () => {
     expect(
       await ai.matchFieldRole({ category: 'pothole', title: { en: 'x' }, description: null }, []),

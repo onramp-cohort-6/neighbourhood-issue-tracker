@@ -251,7 +251,7 @@ Response: `{ "verdict": "same", "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b", "co
 ### `POST /verify-resolution`
 
 Do the photos taken after the work show the reported problem fixed? An opinion for a
-manager to read: it never changes an issue.
+manager to read: the issue stays resolved whatever it says.
 
 Request: `{ "category": "pothole", "title": { "en": "..." }, "beforePhotoUrls": ["..."], "afterPhotoUrls": ["..."] }`
 
@@ -265,7 +265,12 @@ three photos of the report and the photos of that fix, not those of an earlier o
 `cannot_tell` with a confidence of 0 means nobody looked, and leaves no entry. Any other
 answer goes to the issue's history and shows on the staff issue detail as
 `resolutionCheck`. The issue stays resolved whatever the verdict; a manager who disagrees
-with the fix reopens it.
+with the fix reopens it. A `not_resolved` with a confidence of 0.9 or more also marks the
+issue `needsReview`, so that it shows where managers look.
+
+When the service cannot be asked for a reason that may pass (no connection, a timeout, 429,
+502, 503, 504), the job fails and is run again: eight tries over about two hours. Any other
+failure is final: that fix gets no opinion.
 
 ### `POST /suggest-category`
 

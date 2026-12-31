@@ -13,7 +13,7 @@ import {
   type MunicipalityDb,
   type MunicipalityTx,
 } from '@nit/db';
-import type { CivicAI, ResolutionVerdict } from '@nit/shared';
+import { RESOLUTION_FLAG_AT_CONFIDENCE, type CivicAI, type ResolutionVerdict } from '@nit/shared';
 import { CIVIC_AI } from '../ai/fake-civic-ai.js';
 
 const { issue, issueEvent, issueMedia } = municipalitySchema;
@@ -25,8 +25,12 @@ const PHOTOS_PER_SIDE = 3;
  * After staff resolve an issue: asks the AI whether the photos of the fix show the
  * reported problem fixed, and writes its answer to the issue's history.
  *
- * An opinion for the manager, nothing more: the issue stays resolved whatever the answer,
- * and no answer (no AI, a failure, photos nobody could look at) simply leaves no entry.
+ * An opinion for the manager: the issue stays resolved whatever the answer, and no answer
+ * (no AI, a refusal, photos nobody could look at) simply leaves no entry. A `not_resolved`
+ * the AI is sure of also marks the issue for review, or nobody would open it to read that.
+ *
+ * An AI that could not be asked for a reason that may pass (busy, no connection) fails the
+ * job, which the queue then runs again (AI_OPINION_JOB_OPTIONS).
  *
  * Safe to run twice: one fix gets one opinion.
  */
@@ -70,8 +74,13 @@ export class ResolutionCheckService {
       beforePhotoPaths: paths('report'),
       afterPhotoPaths: paths('resolution').slice(-Math.min(photosOfFix, PHOTOS_PER_SIDE)),
     });
+    if (opinion && 'busy' in opinion) {
+      throw new Error(`The AI could not be asked about the fix of ${row.id}: ${opinion.busy}`);
+    }
     // "Cannot tell" with no confidence at all: nobody looked (no model, unusable photos).
     if (!opinion || (opinion.verdict === 'cannot_tell' && opinion.confidence === 0)) return null;
+    const flag =
+      opinion.verdict === 'not_resolved' && opinion.confidence >= RESOLUTION_FLAG_AT_CONFIDENCE;
 
     const written = await db.transaction(async (tx) => {
       const [current] = await tx
@@ -85,6 +94,14 @@ export class ResolutionCheckService {
       // fix, and the new one has a job of its own.
       if (current.resolvedAt?.getTime() !== row.resolvedAt?.getTime()) return false;
       if (await this.hasOpinion(tx, row.id, fixEventId)) return false;
+      if (flag) {
+        const marked = {
+          needsReview: true,
+          version: sql`${issue.version} + 1`,
+          updatedAt: sql`now()`,
+        };
+        await tx.update(issue).set(marked).where(eq(issue.id, row.id));
+      }
       await recordIssueChange(tx, row.id, [
         {
           type: 'note',

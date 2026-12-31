@@ -14,7 +14,7 @@ import {
   type MunicipalityDb,
 } from '@nit/db';
 import { getQueueToken } from '@nestjs/bullmq';
-import { QUEUES } from '@nit/shared';
+import { AI_OPINION_JOB_OPTIONS, QUEUES } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -443,9 +443,13 @@ describe('Staff issues (e2e)', () => {
     expect(resolved.body.resolutionCheck).toBeNull();
     const jobs = app.get<Queue>(getQueueToken(QUEUES.verification));
     const queued = await jobs.getJobs(['waiting', 'delayed', 'active', 'completed']);
-    expect(queued.filter((job) => job.data.issueId === id).map((job) => job.data)).toEqual([
+    const mine = queued.filter((job) => job.data.issueId === id);
+    expect(mine.map((job) => job.data)).toEqual([
       expect.objectContaining({ municipalityId: 'mun_demo', issueId: id }),
     ]);
+    // A busy AI is asked again for about two hours, not three times in fifteen seconds.
+    expect(mine[0]!.opts.attempts).toBe(AI_OPINION_JOB_OPTIONS.attempts);
+    expect(mine[0]!.opts.backoff).toEqual(AI_OPINION_JOB_OPTIONS.backoff);
     // What the worker writes once the AI answered: an opinion, the issue stays resolved.
     await db.insert(issueEvent).values({
       issueId: id,
