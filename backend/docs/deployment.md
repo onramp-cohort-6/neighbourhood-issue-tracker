@@ -74,6 +74,13 @@ Redis, RustFS, the setup step, the API and the worker. Only the API is published
    The password in `MAIN_DATABASE_URL` must match `POSTGRES_PASSWORD`, and so must
    `TENANT_DB_PASSWORD` here, because every database is on the same server.
 
+   With a model (`AI_PROVIDER=openrouter`), the key goes in a second file that only the AI
+   service is given:
+
+   ```bash
+   cp .env.ai.production.example .env.ai.production && chmod 600 .env.ai.production
+   ```
+
 3. Start everything:
 
    ```bash
@@ -168,9 +175,13 @@ matter most:
   API hands out.
 - **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set
   `CIVIC_AI_TOKEN` (same `openssl rand -hex 32`) and `AI_PROVIDER`. With `stub` it answers
-  with fixed rules at no cost; with `openrouter` it also needs `OPENROUTER_API_KEY` and
-  `OPENROUTER_MODEL`, and spends at most `AI_DAILY_BUDGET_USD` a day. The worker reaches it
-  at `http://ai:8000`, and it downloads report photos from the API inside the network
+  with fixed rules at no cost; with `openrouter` it also needs `OPENROUTER_MODEL`, and
+  `OPENROUTER_API_KEY` in `.env.ai.production` (a file of its own, so that the API and the
+  worker never hold the key), and spends at most `AI_DAILY_BUDGET_USD` a day. Set
+  `OPENROUTER_EMBEDDING_MODEL` as well, or no vectors are stored and duplicates are found
+  by distance and category alone. The worker reaches it at `http://ai:8000`, waits at
+  start until it answers, and starts without it when it does not come up. It downloads
+  report photos from the API inside the network
   (`http://api:3000`), so it needs no public address. When it is down or over budget,
   reports are still routed, with a placeholder title, for staff to review. The three
   `FEATURE_...` settings switch off, one by one, the comparison with nearby issues, the
