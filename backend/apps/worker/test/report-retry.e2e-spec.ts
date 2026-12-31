@@ -73,7 +73,7 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
         if (req.url === '/v1/analyze-report') {
           analyses += 1;
           const status = statuses.shift() ?? 200;
-          send(status, status === 200 ? ANALYSIS : { error: { code: 'TEST' } });
+          send(status, status === 200 ? ANALYSIS : { error: { code: 'BUSY' } });
         } else if (req.url === '/v1/match-field-role') send(200, { fieldRoleId: null });
         else send(404, { error: { code: 'NOT_FOUND' } });
       });
@@ -213,7 +213,7 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
     expect(result.issue).toMatchObject({ category: 'other', needsReview: true });
     expect(failure(result.history)?.data).toEqual({
       reason: 'CLASSIFICATION_FAILED',
-      cause: 'status 503',
+      cause: 'status 503 BUSY',
     });
     expect(result.report).toMatchObject({ status: 'routed', attempts: 1 });
   });
@@ -226,7 +226,7 @@ describe('A report whose analysis fails for a moment (e2e)', () => {
     expect(analyses).toBe(1);
     expect(result.links).toHaveLength(1);
     expect(result.issue).toMatchObject({ category: 'other', needsReview: true });
-    expect(failure(result.history)?.data).toMatchObject({ cause: 'status 422' });
+    expect(failure(result.history)?.data).toMatchObject({ cause: 'status 422 BUSY' });
     expect(result.report).toMatchObject({ status: 'routed', attempts: 1 });
   });
 });

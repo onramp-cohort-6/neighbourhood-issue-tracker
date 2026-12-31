@@ -29,6 +29,17 @@ The backend never waits on the AI to accept a report, and never loses one:
 | `/match-field-role` fails                                                                                     | The issue is created unassigned; the manager assigns it.                                                                                                                                                                                |
 | `/translate` fails, or leaves a language out                                                                  | That language stays missing and is retried by the hourly sweep. Readers see the fallback language meanwhile.                                                                                                                            |
 
+At start the worker asks `GET /health` with its token (six tries, five seconds apart) and
+logs an error when the service cannot be reached or refuses the token (`401`). Without
+`CIVIC_AI_URL` it says, in production, that the stand-in analyses the reports. Nothing waits
+on this check. The first time an optional endpoint answers `404`, the worker's log names it
+and the switch that turns it on (`FEATURE_MATCH_DUPLICATE` and the like).
+
+The reason of a failed call is logged and, for `/analyze-report`, kept in the issue's history:
+the status with the service's error code (`status 429 BUDGET_REACHED`, `status 503 BUSY`), or
+what kept the worker from an answer (`TimeoutError`, `TypeError ECONNREFUSED`). Only the code
+of an error body is read.
+
 ## `POST /analyze-report`
 
 What is in this report? Called once per new report, and again when the call failed for a

@@ -11,6 +11,15 @@ import { HttpCivicAI } from '../src/ai/http-civic-ai.js';
 
 const SECRET = 'test-media-secret-that-is-long-enough-123';
 
+/** A port nothing listens on. Not a fixed low port: `fetch` refuses some of those itself. */
+async function closedPort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address() as AddressInfo;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return port;
+}
+
 /** A stand-in AI service: answers whatever the current test sets. */
 describe('HttpCivicAI against a stand-in AI service', () => {
   let server: Server;
@@ -301,7 +310,7 @@ describe('HttpCivicAI against a stand-in AI service', () => {
       answer = { status, body: { error: { code: 'BUSY' } } };
       expect(await ai.analyzeReport(report)).toEqual({
         ok: false,
-        reason: `status ${status}`,
+        reason: `status ${status} BUSY`,
         mayPass: true,
       });
     });
@@ -310,7 +319,7 @@ describe('HttpCivicAI against a stand-in AI service', () => {
       answer = { status, body: { error: { code: 'NO' } } };
       expect(await ai.analyzeReport(report)).toEqual({
         ok: false,
-        reason: `status ${status}`,
+        reason: status === 401 ? 'status 401' : `status ${status} NO`,
         mayPass: false,
       });
     });
@@ -328,6 +337,61 @@ describe('HttpCivicAI against a stand-in AI service', () => {
         PUBLIC_API_URL: 'https://api.example.test',
       } as Env);
       expect(await offline.analyzeReport(report)).toMatchObject({ ok: false, mayPass: true });
+    });
+
+    it("says why: the service's own error code, or what kept the worker from reaching it", async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        answer = { status: 429, body: { error: { code: 'BUDGET_REACHED', message: 'x' } } };
+        expect(await ai.analyzeReport(report)).toMatchObject({
+          reason: 'status 429 BUDGET_REACHED',
+        });
+        expect(String(warn.mock.calls.at(-1)?.[0])).toContain('status 429 BUDGET_REACHED');
+
+        // Only a code: a body's other text is never repeated.
+        answer = { status: 503, body: { error: { code: 'not a code, some text' } } };
+        expect(await ai.analyzeReport(report)).toMatchObject({ reason: 'status 503' });
+
+        const offline = new HttpCivicAI({
+          CIVIC_AI_URL: `http://127.0.0.1:${await closedPort()}/`,
+          CIVIC_AI_TOKEN: 't',
+          MEDIA_URL_SECRET: SECRET,
+          PUBLIC_API_URL: 'https://api.example.test',
+        } as Env);
+        expect(await offline.analyzeReport(report)).toMatchObject({
+          reason: 'TypeError ECONNREFUSED',
+        });
+        expect(String(warn.mock.calls.at(-1)?.[0])).toContain('ECONNREFUSED');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('names once an optional endpoint the service does not offer, with its switch', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const fresh = new HttpCivicAI({
+        CIVIC_AI_URL: (ai as unknown as { env: Env }).env.CIVIC_AI_URL,
+        CIVIC_AI_TOKEN: 'ai-test-token',
+        MEDIA_URL_SECRET: SECRET,
+        PUBLIC_API_URL: 'https://api.example.test',
+      } as Env);
+      const input = {
+        category: 'pothole' as const,
+        title: { en: 'Pothole' },
+        beforePhotoPaths: ['a.jpg'],
+        afterPhotoPaths: ['b.jpg'],
+      };
+      try {
+        answer = { status: 404, body: {} };
+        expect(await fresh.verifyResolution(input)).toBeNull();
+        expect(await fresh.verifyResolution(input)).toBeNull();
+        expect(warn).toHaveBeenCalledTimes(1);
+        const line = String(warn.mock.calls[0]?.[0]);
+        expect(line).toContain('/verify-resolution');
+        expect(line).toContain('FEATURE_VERIFY_RESOLUTION');
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('logs a refused token as an error, and a busy service as a warning', async () => {
