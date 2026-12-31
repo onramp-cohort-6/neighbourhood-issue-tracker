@@ -93,7 +93,8 @@ describe('The weekly digest (e2e)', () => {
       };
     },
   });
-  const testWeeks = [WEEK, ...[1, 2, 3, 4, 5].map((later) => weekOf(monday(later)))];
+  const [OLDER_WEEK, UNREADABLE_WEEK] = [weekOf(monday(6)), weekOf(monday(7))];
+  const testWeeks = [WEEK, ...[1, 2, 3, 4, 5, 6, 7].map((later) => weekOf(monday(later)))];
   const removeWeek = async () => {
     const mainDb = app.get<MainDb>(MAIN_DB);
     // Every active municipality: one test runs the digest of all of them.
@@ -307,6 +308,37 @@ describe('The weekly digest (e2e)', () => {
       job({ municipalityId: MUNICIPALITY }, {}, queuedAt),
     );
     expect(result).toMatchObject({ weekStart: weekOf(monday(2)) });
+  });
+
+  it('returns of a stored week only what the contract names, and not a week it cannot read', async () => {
+    const stored = (await rowOf(WEEK))!;
+    const db = await tenants.forMunicipality(MUNICIPALITY);
+    // A week written by an older version: whole issue rows where the contract has three fields.
+    const overdue = {
+      refCode: made.refCode,
+      category: 'pothole',
+      severity: 'critical',
+      title: { en: 'Digest pothole' },
+      daysOpen: 9,
+    };
+    const older = {
+      ...stored.figures,
+      overdueIssues: [{ ...overdue, internalNote: 'call the contractor', fieldRoleId: 'frl_x' }],
+      leftover: { rows: [1, 2, 3] },
+    };
+    const summary = { summaryEn: 'An older week', summaryI18n: {}, summaryMt: [] };
+    await db.insert(digest).values([
+      { weekStart: OLDER_WEEK, figures: older as never, ...summary },
+      { weekStart: UNREADABLE_WEEK, figures: { totals: 'none' } as never, ...summary },
+    ]);
+
+    const read = await returned(OLDER_WEEK);
+    expect(read?.figures.overdueIssues).toEqual([overdue]);
+    expect(read?.figures).not.toHaveProperty('leftover');
+    expect(JSON.stringify(read)).not.toContain('contractor');
+    expect(await returned(UNREADABLE_WEEK)).toBeUndefined();
+    // The weeks around them are returned as before.
+    expect((await returned(WEEK))?.figures).toEqual(stored.figures);
   });
 
   it('is for managers and viewers, with a limit that makes sense', async () => {
