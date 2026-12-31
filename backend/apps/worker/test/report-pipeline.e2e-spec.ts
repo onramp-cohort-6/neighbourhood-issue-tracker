@@ -274,6 +274,17 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect([below?.heldBack, at?.heldBack]).toEqual([false, false]);
   });
 
+  it('keeps no index on the vectors: they are compared only with the few issues nearby', async () => {
+    // The candidates of a report come from the place (the spatial index); the distance is
+    // computed for those rows. No query asks for "the nearest vectors of the table", the
+    // only question an HNSW index answers, and that index is paid for on every write.
+    const indexes = await tenantDb.execute<{ indexdef: string }>(
+      sql`select indexdef from pg_indexes where schemaname = current_schema() and tablename = 'issue'`,
+    );
+    const onVectors = indexes.rows.filter((row) => /hnsw|embedding/i.test(row.indexdef));
+    expect(onVectors).toEqual([]);
+  });
+
   it('stores the vector of the analysis and sends its similarity to nearby issues', async () => {
     const ai = moduleRef.get<CivicAI>(CIVIC_AI);
     const analyze = vi.spyOn(ai, 'analyzeReport');

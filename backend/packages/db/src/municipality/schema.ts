@@ -184,7 +184,6 @@ export const issue = pgTable(
     index('issue_open_gix')
       .using('gist', t.location)
       .where(sql`${t.status} in ('reported', 'acknowledged', 'in_progress')`),
-    index('issue_embedding_idx').using('hnsw', t.embedding.op('vector_cosine_ops')),
     check(
       'issue_embedding_has_model',
       sql`(${t.embedding} is null) = (${t.embeddingModel} is null)`,
