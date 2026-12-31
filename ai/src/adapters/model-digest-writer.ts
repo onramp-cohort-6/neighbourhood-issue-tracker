@@ -1,9 +1,8 @@
-import { CORE_LOCALES } from '@nit/shared';
-import type { Localized } from '../contract/localized.js';
-import type {
-  SummarizeDigestRequest,
-  SummarizeDigestResponse,
-} from '../contract/summarize-digest.js';
+import {
+  CORE_LOCALES,
+  type SummarizeDigestRequest,
+  type SummarizeDigestResponse,
+} from '@nit/shared';
 import { allowedNumbers, isQuietPeriod, quietDigest } from '../domain/digest-figures.js';
 import { ungroundedNumbers } from '../domain/number-grounding.js';
 import type { DigestWriter } from '../ports/digest-writer.js';
@@ -83,8 +82,8 @@ export class ModelDigestWriter implements DigestWriter {
 }
 
 /** The languages that have text, trimmed. */
-function written(text: Record<string, string>): Localized {
-  const kept: Localized = {};
+function written(text: Record<string, string>): SummarizeDigestResponse['headline'] {
+  const kept: SummarizeDigestResponse['headline'] = {};
   for (const locale of CORE_LOCALES) {
     const trimmed = text[locale]?.trim();
     if (trimmed) kept[locale] = trimmed;

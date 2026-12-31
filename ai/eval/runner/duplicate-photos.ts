@@ -8,7 +8,7 @@ import { DailyBudget } from '../../src/adapters/daily-budget.js';
 import { ModelDuplicateMatcher } from '../../src/adapters/model-duplicate-matcher.js';
 import { OpenRouterProvider } from '../../src/adapters/openrouter-provider.js';
 import { parseEnv } from '../../src/config/env.js';
-import type { MatchDuplicateResponse } from '../../src/contract/match-duplicate.js';
+import type { MatchDuplicateResponse } from '@nit/shared';
 import { categoryRelation } from '../../src/domain/duplicate-score.js';
 import type { LlmProvider } from '../../src/ports/llm-provider.js';
 import { MATCH_DUPLICATE_VERSION } from '../../src/prompts/match-duplicate.v1.js';

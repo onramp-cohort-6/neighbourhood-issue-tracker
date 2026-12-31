@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   AI_ENDPOINTS,
   AI_OPTIONAL_ENDPOINTS,
+  analysisExtrasSchema,
   analyzeReportRequestSchema,
   analyzeReportResponseSchema,
   matchDuplicateRequestSchema,
@@ -23,8 +24,9 @@ import {
 
 /**
  * The AI service publishes what it accepts and answers in `ai/openapi.json`, generated
- * from its own schemas. These tests hold the backend's contract against that file, so
- * the two sides cannot drift apart without a test saying so.
+ * from the schemas of this package, which it imports. These tests hold the contract
+ * against that file, so a schema cannot change here without the published description
+ * being written again.
  */
 const OPENAPI_PATH = fileURLToPath(new URL('../../../../ai/openapi.json', import.meta.url));
 
@@ -209,6 +211,22 @@ describe('optional analysis fields', () => {
     });
     expect(parsed.hazards).toEqual(['traffic_hazard']);
     expect(parsed.instructionsInInput).toBe(true);
+  });
+
+  it('refuses, on the side that sends, the malformed field the reader only drops', () => {
+    const embedding = { model: 'm', dimensions: 3, vector: [0.1, 0.2] };
+    expect(analysisExtrasSchema.safeParse({ embedding }).success).toBe(false);
+    expect(analysisExtrasSchema.safeParse({ hazards: ['not_a_hazard'] }).success).toBe(false);
+    expect(analyzeReportResponseSchema.parse({ ...answer, embedding }).embedding).toBeUndefined();
+  });
+
+  it('lets the sender leave any of them out, and names the fields the reader reads', () => {
+    expect(analysisExtrasSchema.parse({})).toEqual({});
+    const required = Object.keys(answer);
+    const read = Object.keys(analyzeReportResponseSchema.shape).filter(
+      (field) => !required.includes(field),
+    );
+    expect(Object.keys(analysisExtrasSchema.shape).sort()).toEqual(read.sort());
   });
 
   it('names a candidate exactly when a duplicate verdict is not "different"', () => {

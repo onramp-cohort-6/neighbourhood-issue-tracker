@@ -1,6 +1,8 @@
 import {
-  verifyResolutionRequestSchema as backendRequestSchema,
-  verifyResolutionResponseSchema as backendResponseSchema,
+  RESOLUTION_VERDICTS,
+  type VerifyResolutionRequest,
+  verifyResolutionRequestSchema,
+  verifyResolutionResponseSchema,
 } from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
@@ -11,11 +13,6 @@ import {
 import type { PhotoLoader } from '../src/adapters/photo-loader.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
-import {
-  RESOLUTION_VERDICTS,
-  verifyResolutionResponseSchema,
-  type VerifyResolutionRequest,
-} from '../src/contract/verify-resolution.js';
 import { PhotoError } from '../src/media/photo-error.js';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { ResolutionCheck } from '../src/prompts/verify-resolution.v1.js';
@@ -295,14 +292,14 @@ describe('the resolution check and the largest request the backend may send', ()
   };
 
   it('is a request the backend would send', () => {
-    expect(backendRequestSchema.safeParse(largest).success).toBe(true);
+    expect(verifyResolutionRequestSchema.safeParse(largest).success).toBe(true);
   });
 
   it('is answered without a model, with a verdict the backend accepts', async () => {
     const answer = await appWith({ resolutions: new NoModelResolutionVerifier() })(largest);
 
     expect(answer.statusCode).toBe(200);
-    expect(backendResponseSchema.parse(answer.json()).verdict).toBe('cannot_tell');
+    expect(verifyResolutionResponseSchema.parse(answer.json()).verdict).toBe('cannot_tell');
   });
 
   it('is put to the model with the title cut short', async () => {

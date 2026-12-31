@@ -1,6 +1,6 @@
+import { DUPLICATE_VERDICTS, type MatchDuplicateRequest } from '@nit/shared';
+import type { DuplicateCandidate } from '../ports/duplicate-matcher.js';
 import { z } from 'zod';
-import type { DuplicateCandidate, MatchDuplicateRequest } from '../contract/match-duplicate.js';
-import { DUPLICATE_VERDICTS } from '../contract/match-duplicate.js';
 
 /**
  * PROMPT: do two sets of photos show the same physical issue? Version 1.

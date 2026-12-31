@@ -1,8 +1,5 @@
-import type {
-  DuplicateCandidate,
-  MatchDuplicateRequest,
-  MatchDuplicateResponse,
-} from '../contract/match-duplicate.js';
+import type { MatchDuplicateRequest, MatchDuplicateResponse } from '@nit/shared';
+import type { DuplicateCandidate } from '../ports/duplicate-matcher.js';
 import { rankCandidates, type RankingOptions } from '../domain/duplicate-score.js';
 import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
 import { ProviderError } from '../ports/llm-provider.js';

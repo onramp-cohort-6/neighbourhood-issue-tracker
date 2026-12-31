@@ -1,7 +1,4 @@
-import type {
-  SummarizeDigestRequest,
-  SummarizeDigestResponse,
-} from '../contract/summarize-digest.js';
+import type { SummarizeDigestRequest, SummarizeDigestResponse } from '@nit/shared';
 import { templateDigest } from '../domain/digest-figures.js';
 import type { DigestWriter } from '../ports/digest-writer.js';
 

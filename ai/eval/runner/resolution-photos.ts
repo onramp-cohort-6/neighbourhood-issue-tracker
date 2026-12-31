@@ -12,7 +12,7 @@ import {
   RESOLUTION_VERDICTS,
   type ResolutionVerdict,
   type VerifyResolutionResponse,
-} from '../../src/contract/verify-resolution.js';
+} from '@nit/shared';
 import type { LlmProvider } from '../../src/ports/llm-provider.js';
 import { VERIFY_RESOLUTION_VERSION } from '../../src/prompts/verify-resolution.v1.js';
 import { casesOf, loadDataset, type ClassificationCase } from './dataset.js';

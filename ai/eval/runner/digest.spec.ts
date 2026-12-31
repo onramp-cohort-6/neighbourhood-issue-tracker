@@ -1,9 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import type {
-  SummarizeDigestRequest,
-  SummarizeDigestResponse,
-} from '../../src/contract/summarize-digest.js';
+import type { SummarizeDigestRequest, SummarizeDigestResponse } from '@nit/shared';
 import { templateDigest } from '../../src/domain/digest-figures.js';
 import type { DigestWriter } from '../../src/ports/digest-writer.js';
 import {
@@ -102,7 +99,7 @@ describe('measureDigest', () => {
   });
 
   it('does not count a language that has a headline but no summary', () => {
-    const partial = { ...digest, summary: { en: digest.summary.en } };
+    const partial = { ...digest, summary: { en: digest.summary.en ?? '' } };
     expect(measureDigest(request, partial).languages).toEqual(['en']);
   });
 });

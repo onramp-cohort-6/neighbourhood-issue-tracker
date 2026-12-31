@@ -1,14 +1,14 @@
 import {
-  DEFAULT_LOCALE,
-  LOCALIZED_TEXT_MAX_LENGTH,
-  isCoreLocale,
-  isSupportedLocale,
+  type AnalysisExtras,
   type AnalyzeReportRequest,
   type AnalyzeReportResponse,
+  DEFAULT_LOCALE,
+  LOCALIZED_TEXT_MAX_LENGTH,
   type MatchFieldRoleRequest,
   type TranslateRequest,
+  isCoreLocale,
+  isSupportedLocale,
 } from '@nit/shared';
-import type { AnalysisExtras } from '../contract/analysis-extras.js';
 import { embeddingText } from '../domain/embedding-text.js';
 import type {
   CivicEngine,
@@ -258,8 +258,7 @@ function toContract(
       analysis.instructionsInInput ? SUSPECT_CONFIDENCE : 1,
       Math.max(0, analysis.confidence),
     ),
-    // Not in contract v1 yet (see contract/analysis-extras): the worker drops what
-    // it does not know, so these are ready for the day the backend reads them.
+    // The optional fields of the contract (`analysisExtrasSchema` in @nit/shared).
     hazards: analysis.hazards,
     ...(isCoreLocale(analysis.detectedLanguage) && { detectedLocale: analysis.detectedLanguage }),
     sceneDescription: analysis.sceneDescription.trim().slice(0, SCENE_MAX_LENGTH) || undefined,

@@ -1,6 +1,7 @@
 import {
-  summarizeDigestRequestSchema as backendRequestSchema,
-  summarizeDigestResponseSchema as backendResponseSchema,
+  type SummarizeDigestRequest,
+  summarizeDigestRequestSchema,
+  summarizeDigestResponseSchema,
 } from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
@@ -8,10 +9,6 @@ import { ModelDigestWriter } from '../src/adapters/model-digest-writer.js';
 import { TemplateDigestWriter } from '../src/adapters/template-digest-writer.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
-import {
-  summarizeDigestResponseSchema,
-  type SummarizeDigestRequest,
-} from '../src/contract/summarize-digest.js';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { Digest } from '../src/prompts/summarize-digest.v1.js';
 import { FEATURE_ENDPOINTS, featureRoutes, type Features } from '../src/routes/feature-routes.js';
@@ -270,6 +267,29 @@ describe('the digest endpoint', () => {
     expect(answer.json().error.code).toBe('BAD_MODEL_OUTPUT');
   });
 
+  it('refuses a headline longer than a line, though the contract would take it', async () => {
+    const headline = { ...written.headline, en: 'Reports rose again this week. '.repeat(7) };
+    const { ask } = modelApp(new FakeLlm([{ ...written, headline }]));
+    const answer = await ask(week);
+
+    expect(headline.en.length).toBeGreaterThan(200);
+    expect(summarizeDigestResponseSchema.safeParse({ ...written, headline }).success).toBe(true);
+    expect(answer.statusCode).toBe(502);
+    expect(answer.json().error.code).toBe('BAD_MODEL_OUTPUT');
+  });
+
+  it('refuses a highlight longer than a few sentences', async () => {
+    const en = 'The pothole on the main road is still open. '.repeat(12);
+    const text = { ...written.highlights[0]!.text, en };
+    const long: Digest = { ...written, highlights: [{ text, refCodes: [KNOWN_CODE] }] };
+    const { ask } = modelApp(new FakeLlm([long]));
+    const answer = await ask(week);
+
+    expect(en.length).toBeGreaterThan(500);
+    expect(answer.statusCode).toBe(502);
+    expect(answer.json().error.code).toBe('BAD_MODEL_OUTPUT');
+  });
+
   it('is refused by the writer itself, before the answer is checked against the schema', async () => {
     const empty: Digest = { ...written, summary: { en: '', ar: ' ', fr: '' } };
     const writer = new ModelDigestWriter({
@@ -326,7 +346,7 @@ describe('the digest endpoint and the largest request the backend may send', () 
   };
 
   it('is a request the backend would send', () => {
-    expect(backendRequestSchema.safeParse(largest).success).toBe(true);
+    expect(summarizeDigestRequestSchema.safeParse(largest).success).toBe(true);
   });
 
   it('is answered without a model, with a digest the backend accepts', async () => {
@@ -334,7 +354,7 @@ describe('the digest endpoint and the largest request the backend may send', () 
     const answer = await ask(largest);
 
     expect(answer.statusCode).toBe(200);
-    const digest = backendResponseSchema.parse(answer.json());
+    const digest = summarizeDigestResponseSchema.parse(answer.json());
     expect(digest.highlights[0]?.text.en?.endsWith('… (days open: 19)')).toBe(true);
   });
 

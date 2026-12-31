@@ -1,31 +1,23 @@
 import {
   AI_CONTRACT_VERSION,
   AI_ENDPOINTS,
+  analysisExtrasSchema,
   analyzeReportRequestSchema,
   analyzeReportResponseSchema,
-  matchFieldRoleRequestSchema,
-  matchFieldRoleResponseSchema,
-  translateRequestSchema,
-  translateResponseSchema,
-} from '@nit/shared';
-import { z } from 'zod';
-import { analysisExtrasSchema } from '../contract/analysis-extras.js';
-import {
   matchDuplicateRequestSchema,
   matchDuplicateResponseSchema,
-} from '../contract/match-duplicate.js';
-import {
+  matchFieldRoleRequestSchema,
+  matchFieldRoleResponseSchema,
   suggestCategoryRequestSchema,
   suggestCategoryResponseSchema,
-} from '../contract/suggest-category.js';
-import {
   summarizeDigestRequestSchema,
   summarizeDigestResponseSchema,
-} from '../contract/summarize-digest.js';
-import {
+  translateRequestSchema,
+  translateResponseSchema,
   verifyResolutionRequestSchema,
   verifyResolutionResponseSchema,
-} from '../contract/verify-resolution.js';
+} from '@nit/shared';
+import { z } from 'zod';
 import { FEATURE_ENDPOINTS } from '../routes/feature-routes.js';
 import { ERROR_STATUS, type ErrorCode } from './errors.js';
 
@@ -109,7 +101,7 @@ const OPERATIONS: readonly Operation[] = [
     name: 'SummarizeDigest',
     summary: "Write a municipality's digest for a period",
     description:
-      'Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502).',
+      'Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502). A headline has at most 200 characters and a highlight 500, less than the schema allows.',
     request: summarizeDigestRequestSchema,
     response: summarizeDigestResponseSchema,
     flag: 'FEATURE_SUMMARIZE_DIGEST',

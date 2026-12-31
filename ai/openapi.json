@@ -404,7 +404,7 @@
       "post": {
         "operationId": "summarizeDigest",
         "summary": "Write a municipality's digest for a period",
-        "description": "Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502).\n\nOptional in the contract. The endpoint exists only when FEATURE_SUMMARIZE_DIGEST=true; otherwise it answers 404, and the backend does without it.",
+        "description": "Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502). A headline has at most 200 characters and a highlight 500, less than the schema allows.\n\nOptional in the contract. The endpoint exists only when FEATURE_SUMMARIZE_DIGEST=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],
@@ -1153,7 +1153,7 @@
             "type": "boolean"
           },
           "embedding": {
-            "description": "The issue as a vector, for the duplicate search. Not stored yet.",
+            "description": "The issue as a vector, for the duplicate search.",
             "type": "object",
             "properties": {
               "model": {
@@ -1633,7 +1633,8 @@
             "required": [
               "from",
               "to"
-            ]
+            ],
+            "description": "Both days included."
           },
           "totals": {
             "type": "object",
@@ -1641,22 +1642,26 @@
               "reported": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1000000
+                "maximum": 1000000,
+                "description": "Issues created in the period."
               },
               "resolved": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1000000
+                "maximum": 1000000,
+                "description": "Issues resolved in the period, whenever they were created."
               },
               "open": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1000000
+                "maximum": 1000000,
+                "description": "Issues not yet closed at the end of the period."
               },
               "overdue": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1000000
+                "maximum": 1000000,
+                "description": "Open issues older than the municipality's own limit."
               }
             },
             "required": [
@@ -1690,7 +1695,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The same two figures for the period before. Null for a first digest."
           },
           "medianHoursToResolve": {
             "anyOf": [
@@ -1799,7 +1805,27 @@
                       "minLength": 1,
                       "maxLength": 2000
                     }
-                  }
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                  "example": {
+                    "en": "Pothole",
+                    "ar": "حفرة"
+                  },
+                  "x-rules": [
+                    {
+                      "rule": "at least one language",
+                      "code": "AT_LEAST_ONE_LANGUAGE"
+                    },
+                    {
+                      "rule": "keys are supported language codes",
+                      "code": "UNSUPPORTED_LANGUAGE"
+                    }
+                  ]
                 },
                 "daysOpen": {
                   "type": "integer",
@@ -1814,7 +1840,8 @@
                 "title",
                 "daysOpen"
               ]
-            }
+            },
+            "description": "The overdue issues worth naming, most urgent first."
           },
           "hotspots": {
             "maxItems": 10,
@@ -1837,7 +1864,8 @@
                 "area",
                 "reported"
               ]
-            }
+            },
+            "description": "Areas with the most reports in the period."
           }
         },
         "required": [
@@ -1860,20 +1888,39 @@
               "en": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               },
               "ar": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               },
               "fr": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               }
             },
-            "additionalProperties": false
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+            "example": {
+              "en": "Pothole",
+              "ar": "حفرة"
+            },
+            "x-rules": [
+              {
+                "rule": "at least one language",
+                "code": "AT_LEAST_ONE_LANGUAGE"
+              },
+              {
+                "rule": "keys are supported language codes",
+                "code": "UNSUPPORTED_LANGUAGE"
+              }
+            ]
           },
           "summary": {
             "type": "object",
@@ -1894,7 +1941,26 @@
                 "maxLength": 2000
               }
             },
-            "additionalProperties": false
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+            "example": {
+              "en": "Pothole",
+              "ar": "حفرة"
+            },
+            "x-rules": [
+              {
+                "rule": "at least one language",
+                "code": "AT_LEAST_ONE_LANGUAGE"
+              },
+              {
+                "rule": "keys are supported language codes",
+                "code": "UNSUPPORTED_LANGUAGE"
+              }
+            ]
           },
           "highlights": {
             "maxItems": 5,
@@ -1908,20 +1974,39 @@
                     "en": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 500
+                      "maxLength": 2000
                     },
                     "ar": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 500
+                      "maxLength": 2000
                     },
                     "fr": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 500
+                      "maxLength": 2000
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                  "example": {
+                    "en": "Pothole",
+                    "ar": "حفرة"
+                  },
+                  "x-rules": [
+                    {
+                      "rule": "at least one language",
+                      "code": "AT_LEAST_ONE_LANGUAGE"
+                    },
+                    {
+                      "rule": "keys are supported language codes",
+                      "code": "UNSUPPORTED_LANGUAGE"
+                    }
+                  ]
                 },
                 "refCodes": {
                   "maxItems": 20,
@@ -1929,7 +2014,8 @@
                   "items": {
                     "type": "string",
                     "pattern": "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$"
-                  }
+                  },
+                  "description": "Only codes that were in the request's `overdueIssues`."
                 }
               },
               "required": [
@@ -1987,7 +2073,27 @@
                     "minLength": 1,
                     "maxLength": 2000
                   }
-                }
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                "example": {
+                  "en": "Pothole",
+                  "ar": "حفرة"
+                },
+                "x-rules": [
+                  {
+                    "rule": "at least one language",
+                    "code": "AT_LEAST_ONE_LANGUAGE"
+                  },
+                  {
+                    "rule": "keys are supported language codes",
+                    "code": "UNSUPPORTED_LANGUAGE"
+                  }
+                ]
               },
               "sceneDescription": {
                 "type": "string",
@@ -2056,7 +2162,27 @@
                       "minLength": 1,
                       "maxLength": 2000
                     }
-                  }
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                  "example": {
+                    "en": "Pothole",
+                    "ar": "حفرة"
+                  },
+                  "x-rules": [
+                    {
+                      "rule": "at least one language",
+                      "code": "AT_LEAST_ONE_LANGUAGE"
+                    },
+                    {
+                      "rule": "keys are supported language codes",
+                      "code": "UNSUPPORTED_LANGUAGE"
+                    }
+                  ]
                 },
                 "photoUrls": {
                   "minItems": 1,
@@ -2088,7 +2214,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Cosine similarity of the two embeddings. Null: the backend has none."
                 }
               },
               "required": [
@@ -2129,7 +2256,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "One of the candidates sent."
           },
           "confidence": {
             "type": "number",
@@ -2181,7 +2309,27 @@
                 "minLength": 1,
                 "maxLength": 2000
               }
-            }
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+            "example": {
+              "en": "Pothole",
+              "ar": "حفرة"
+            },
+            "x-rules": [
+              {
+                "rule": "at least one language",
+                "code": "AT_LEAST_ONE_LANGUAGE"
+              },
+              {
+                "rule": "keys are supported language codes",
+                "code": "UNSUPPORTED_LANGUAGE"
+              }
+            ]
           },
           "beforePhotoUrls": {
             "minItems": 1,
@@ -2191,7 +2339,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2000
-            }
+            },
+            "description": "From the residents' reports: the problem as it was."
           },
           "afterPhotoUrls": {
             "minItems": 1,
@@ -2201,7 +2350,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2000
-            }
+            },
+            "description": "Taken by the team as proof of the work."
           }
         },
         "required": [
@@ -2241,7 +2391,8 @@
           "description": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 2000
+            "maxLength": 2000,
+            "description": "What the resident typed so far."
           },
           "locale": {
             "type": "string",
@@ -2249,7 +2400,8 @@
               "en",
               "ar",
               "fr"
-            ]
+            ],
+            "description": "The app's language. The text may be in another."
           }
         },
         "required": [
@@ -2282,7 +2434,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Null: the text does not say enough to suggest one."
           },
           "confidence": {
             "type": "number",
