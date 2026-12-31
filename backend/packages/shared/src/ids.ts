@@ -19,6 +19,7 @@ export const ID_PREFIXES = {
   fieldRole: 'rol',
   accountToken: 'tok',
   follower: 'fol',
+  area: 'are',
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIXES;

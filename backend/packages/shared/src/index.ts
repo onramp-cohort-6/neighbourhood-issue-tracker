@@ -24,6 +24,7 @@ export * from './still-there.js';
 export * from './translation.js';
 export * from './validation.js';
 export * from './accounts.js';
+export * from './area.js';
 export * from './ai-contract.js';
 export * from './time.js';
 export * from './hazards.js';

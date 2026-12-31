@@ -18,6 +18,7 @@ export {
 } from 'drizzle-orm';
 // The error of a failed query, for tests that need one.
 export { DrizzleQueryError } from 'drizzle-orm';
+export * from './areas.js';
 export * from './audit/audit-writes.js';
 export * from './client.js';
 export * from './digests.js';

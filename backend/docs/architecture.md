@@ -74,7 +74,7 @@ apps/api/src/
     mail/                 MailModule: the Mailer from packages/mail (SMTP, or the log)
   modules/                one folder per feature
     health/  tenants/  geo/  devices/  auth/  reports/  media/
-    team/  issues/  overview/  audit/  digests/
+    team/  areas/  issues/  overview/  audit/  digests/
     support/  followers/  still-there/   what a resident does on an issue
     accounts/             staff accounts: invites, setup links, role and active changes
     admin/                platform admin: municipalities and their first manager
