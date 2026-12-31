@@ -170,7 +170,8 @@ matter most:
   new resident device IDs per network address. With 0 behind a proxy, all residents count as
   one address and new installs get `RATE_LIMITED`; with a number too high, a script can invent
   its address and avoid the limit. Raise `DEVICES_PER_ADDRESS_PER_HOUR` if residents on one
-  mobile network are refused.
+  mobile network are refused. The same address decides how many devices may support one
+  issue in a day (`SUPPORTS_PER_ADDRESS_PER_ISSUE_PER_DAY`, 10).
 - **`PUBLIC_API_URL`**: the public HTTPS address of the API, used in the photo links the
   API hands out.
 - **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set
