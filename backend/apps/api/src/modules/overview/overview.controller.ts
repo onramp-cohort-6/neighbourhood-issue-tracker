@@ -186,6 +186,7 @@ export class OverviewController {
         upvoteCount: 2,
         reportedAt: '2026-12-10T08:15:00.000Z',
         resolvedAt: '2026-12-12T14:00:00.000Z',
+        areaId: 'are_01jf3k8q2m7x9v4t6r1p0s5n8b',
         timeline: [
           { status: 'reported', at: '2026-12-10T08:15:00.000Z' },
           { status: 'acknowledged', at: '2026-12-11T09:00:00.000Z' },

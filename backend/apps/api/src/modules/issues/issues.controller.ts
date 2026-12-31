@@ -75,6 +75,7 @@ const SUMMARY_EXAMPLE = {
   priorityScore: 90,
   fieldRoleId: 'rol_01jf3k8q2m7x9v4t6r1p0s5n8c',
   assigneeId: null,
+  areaId: 'are_01jf3k8q2m7x9v4t6r1p0s5n8b',
   needsReview: false,
   heldBack: false,
   version: 3,

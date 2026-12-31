@@ -126,6 +126,11 @@ export const issueSummarySchema = z.object({
     ),
   fieldRoleId: idSchema('fieldRole').nullable().describe('The role the issue is routed to.'),
   assigneeId: idSchema('account').nullable(),
+  areaId: idSchema('area')
+    .nullable()
+    .describe(
+      'The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.',
+    ),
   needsReview: z
     .boolean()
     .describe('True when the AI could not classify it: check category and severity by hand.'),
@@ -298,6 +303,9 @@ export const issueListQuerySchema = z
     category: csvOf(z.enum(ISSUE_CATEGORIES)).meta({ description: 'Comma-separated categories.' }),
     severity: csvOf(z.enum(ISSUE_SEVERITIES)).meta({ description: 'Comma-separated severities.' }),
     fieldRoleId: idSchema('fieldRole').optional(),
+    areaId: idSchema('area')
+      .optional()
+      .meta({ description: 'Only issues inside this area, from `GET /v1/staff/areas`.' }),
     assignedToMe: booleanQuery.meta({ description: '`true`: only issues assigned to me.' }),
     needsReview: booleanQuery.meta({ description: '`true`: only issues the AI could not handle.' }),
     sort: z.enum(ISSUE_SORTS).default('newest').meta({

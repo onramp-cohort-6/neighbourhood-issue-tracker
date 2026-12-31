@@ -51,6 +51,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | First start of the app        | `POST /v1/devices` once; keep the ID and send it as `X-Device-Id`                                                                                                |
 | Municipality picker           | `GET /v1/municipalities`                                                                                                                                         |
+| Neighbourhood feed            | `GET /v1/municipalities/{municipalityId}/areas` for the names and outlines, then `GET /v1/issues?municipalityId=&areaId=`                                        |
 | Home: the four numbers        | `GET /v1/issues/stats?municipalityId=`                                                                                                                           |
 | Home: recent progress         | `GET /v1/issues?status=resolved&limit=3`                                                                                                                         |
 | Explore: cards and table      | `GET /v1/issues` with `search`, `category`, `status`, `sort`                                                                                                     |
@@ -63,6 +64,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Logo and colour               | `branding` on each item of `GET /v1/municipalities`; the platform's own in `GET /v1/branding`                                                                    |
 | Settings: logo and colour     | `PATCH /v1/staff/branding`, `PUT` and `DELETE /v1/staff/branding/logo`; the admin uses `/v1/admin/branding`                                                      |
 | Charts on the dashboards      | `byCategory` and `trend` on `GET /v1/issues/stats`                                                                                                               |
+| Issue details: where          | `areaId` of the issue (null outside every area); the name is in the list of areas above                                                                          |
 | Issue details: email me       | `POST /v1/issues/{issueId}/followers` with `email` and `locale`; when the answer has `confirmationNeeded: true`, say "open the link in the email we sent you"    |
 | Issue details: still there?   | `POST /v1/issues/{issueId}/still-there` with `answer`, shown when `stillThere.due` is true                                                                       |
 | Unsubscribe page (`?token=`)  | `POST /v1/followers/unsubscribe` with the `token` of the link                                                                                                    |
@@ -77,6 +79,7 @@ A request with photos is `multipart/form-data`: build a `FormData` and pass
 | Board: last week in short     | `GET /v1/staff/digests?limit=1` (managers and viewers)                                                                                                           |
 | Board: departments            | `GET /v1/staff/field-roles`                                                                                                                                      |
 | Areas (managers)              | `GET`, `POST /v1/staff/areas`, `PATCH`, `DELETE /v1/staff/areas/{areaId}`: `name` and `boundary`, a GeoJSON Polygon (it comes back as a MultiPolygon)            |
+| Board: by area                | `GET /v1/staff/issues?areaId=`; every staff issue carries `areaId`                                                                                               |
 | Review: status                | `POST /v1/staff/issues/{issueId}/status`; show only `allowedTransitions`                                                                                         |
 | Review: resolve with a photo  | `POST /v1/staff/issues/{issueId}/resolve`                                                                                                                        |
 | Review: title and description | `PATCH /v1/staff/issues/{issueId}/texts` with only the languages rewritten; `machineTranslated` says which languages the AI wrote                                |

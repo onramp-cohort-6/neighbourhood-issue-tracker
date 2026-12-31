@@ -7,6 +7,7 @@ import {
   listAreas,
   newId,
   updateArea,
+  TenantDbProvider,
   type MunicipalityDb,
 } from '@nit/db';
 import {
@@ -27,7 +28,13 @@ export class AreasService {
   constructor(
     @Inject(TenantDb) private readonly tenants: TenantDb,
     @Inject(TeamService) private readonly team: TeamService,
+    @Inject(TenantDbProvider) private readonly municipalities: TenantDbProvider,
   ) {}
+
+  /** What anyone may see: the areas of an active municipality. */
+  async listOf(municipalityId: string): Promise<Area[]> {
+    return listAreas(await this.municipalities.forMunicipality(municipalityId));
+  }
 
   async list(caller: StaffPrincipal): Promise<Area[]> {
     const { db } = await this.scope(caller);

@@ -79,6 +79,7 @@ describe('OpenAPI documentation (e2e)', () => {
       'GET /v1/media/{path}',
       'GET /v1/metrics',
       'GET /v1/municipalities',
+      'GET /v1/municipalities/{municipalityId}/areas',
       'GET /v1/reports/mine',
       'GET /v1/staff/areas',
       'GET /v1/staff/audit-log',
