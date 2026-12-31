@@ -243,6 +243,14 @@ there, the backend answers from its fixed rules and nothing fails.
 - Left out: rule 3 of the routing (the nearest municipality within 2 km) is still not built,
   and a report is not handed over to a municipality that is not active.
 
+## Done — `backend/boundary-import`
+
+- `pnpm db:boundary <id or slug> <file.geojson>` checks the outline in a GeoJSON file for a
+  municipality (area, validity, the unassigned reports inside it) and stores it with
+  `--write`: [architecture.md](architecture.md#an-outline-from-a-file--built).
+- Left out: the real files. Which source the outlines come from is still an open decision,
+  and the command does not warn when an outline overlaps another municipality's.
+
 ## Next, in order
 
 Each line is one branch and one pull request.

@@ -69,6 +69,7 @@ Then open:
 | `pnpm db:migrate`   | Apply migrations to the main DB and all municipality DBs        |
 | `pnpm db:seed`      | Create the demo municipality (local only)                       |
 | `pnpm db:bucket`    | Create the photo bucket if missing (production setup)           |
+| `pnpm db:boundary`  | Check a GeoJSON outline for a municipality; `--write` stores it |
 | `pnpm infra:down`   | Stop the Docker services                                        |
 
 ## Working together

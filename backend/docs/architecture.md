@@ -201,8 +201,36 @@ each one is and which outline is nearest, and nothing the resident wrote or phot
 
 The query uses `ST_Covers` on a GIST-indexed `geography(MultiPolygon, 4326)` column.
 
-> The seeded boundary is a placeholder rectangle. Real municipal polygons are still an open
-> question (open-admin-data, HDX and OpenStreetMap are the candidates).
+> The seeded boundary is a placeholder rectangle. Which source the real municipal polygons
+> come from is still an open question (open-admin-data, HDX and OpenStreetMap are the
+> candidates). The command that loads one is built.
+
+### An outline from a file — Built
+
+`pnpm db:boundary <id or slug> <file.geojson>` reads a GeoJSON file (a Polygon, a
+MultiPolygon, a Feature or a FeatureCollection) and says what the outline would do: its
+area, whether it is valid, and how many unassigned reports lie inside it. It stores nothing
+until it is run again with `--write`.
+
+```bash
+pnpm db:boundary jounieh lebanon-municipalities.geojson --where "NAME_EN=Jounieh"
+pnpm db:boundary jounieh lebanon-municipalities.geojson --where "NAME_EN=Jounieh" --write
+```
+
+- A file that holds several municipalities is refused until `--where PROPERTY=value` chooses
+  the features; the command lists the property names. The value is compared without regard
+  to case. Several matching features are joined into one outline.
+- Altitudes are dropped. An outline that crosses itself, or has more than 20 000 points, is
+  refused, as it is by the admin API.
+- Storing an outline replaces the one the municipality has. Reports that waited inside it are
+  handed over by the worker's next sweep (rule 5), if the municipality is active.
+- The command does not compare the outline with those of other municipalities. Where two
+  overlap, rule 2 decides.
+- In production there is no pnpm script: `node packages/db/dist/cli/boundary.js` with the
+  same arguments and the same settings as the API.
+- Before `--write` on a real municipality, write down where the file came from, its licence
+  and its date, and who compared the area and the shape with the municipality's real extent.
+  A wrong outline sends residents' reports to the wrong town hall without any error.
 
 ## API conventions — Built
 

@@ -20,6 +20,7 @@ export {
 export { DrizzleQueryError } from 'drizzle-orm';
 export * from './areas.js';
 export * from './audit/audit-writes.js';
+export * from './boundary-file.js';
 export * from './client.js';
 export * from './digests.js';
 export * from './env.js';
