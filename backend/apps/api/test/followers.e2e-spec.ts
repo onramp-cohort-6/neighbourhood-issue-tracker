@@ -8,8 +8,10 @@ import {
   desc,
   eq,
   followerToken,
+  followersToNotify,
   inArray,
   mainSchema,
+  markNotified,
   municipalitySchema,
   newId,
   newRefCode,
@@ -224,6 +226,19 @@ describe('Following an issue by email (e2e)', () => {
     expect(await notices.handle(await staffMove(id, 'in_progress'))).toMatchObject({ sent: 2 });
     expect(await notices.handle(moved)).toEqual({ sent: 0, removed: 0 });
     expect(mailer.sent).toHaveLength(2);
+  });
+
+  it('keeps the newest change a follower was emailed about when an older job ends later', async () => {
+    const id = await newIssue();
+    await follow(id, { email: address('race') }).expect(202);
+    const [row] = await followersOf(id);
+    const token = followerToken(secret, row!.id);
+    // Two jobs read the follower before either wrote: the newer change is recorded first.
+    await markNotified(mainDb, row!.id, token, 7);
+    await markNotified(mainDb, row!.id, token, 5);
+    expect((await followersOf(id))[0]!.notifiedChange).toBe(7);
+    // So a second run of the newer job finds nobody left to email.
+    expect(await followersToNotify(mainDb, id, 7)).toHaveLength(0);
   });
 
   it('ends one follow from the link in an email, and deletes all when the issue closes', async () => {
