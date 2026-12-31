@@ -4,12 +4,17 @@ import { withRequestId } from '@nit/logging';
 import { QUEUES, indexSyncDeduplication, translationJobId, type JobPayload } from '@nit/shared';
 import type { Job, Queue } from 'bullmq';
 import { JobProcessor } from '../jobs/job-processor.js';
+import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
+import { ReanalysisService } from '../reports/reanalysis.service.js';
 import { ReportPipeline, type PipelineOutcome } from '../reports/report-pipeline.js';
 
 /**
  * Turns reports into issues (see ReportPipeline), then asks for the issue index to be
  * updated. The `{ sweep: true }` job, run every two minutes, re-enqueues reports
  * whose job was lost or failed, each time after twice as long.
+ *
+ * The `{ reanalyse: true }` job, run every hour, asks the AI again about issues it could
+ * not analyse at intake (see ReanalysisService).
  *
  * While the job has attempts left, a report the AI could not analyse for a passing
  * reason fails its attempt and is run again after the backoff. The last attempt always
@@ -19,6 +24,8 @@ import { ReportPipeline, type PipelineOutcome } from '../reports/report-pipeline
 export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.reportProcessing> {
   constructor(
     @Inject(ReportPipeline) private readonly pipeline: ReportPipeline,
+    @Inject(ReanalysisService) private readonly reanalysis: ReanalysisService,
+    @Inject(MunicipalitiesRepository) private readonly municipalities: MunicipalitiesRepository,
     @InjectQueue(QUEUES.reportProcessing) private readonly reports: Queue,
     @InjectQueue(QUEUES.indexSync) private readonly indexSync: Queue,
     @InjectQueue(QUEUES.translation) private readonly translation: Queue,
@@ -29,7 +36,27 @@ export class ReportProcessingProcessor extends JobProcessor<typeof QUEUES.report
   protected async handle(
     payload: JobPayload<typeof QUEUES.reportProcessing>,
     job: Job,
-  ): Promise<PipelineOutcome | { requeued: number }> {
+  ): Promise<
+    | PipelineOutcome
+    | { requeued: number }
+    | { analysed: number; failed: number; failedMunicipalities: string[] }
+  > {
+    if ('reanalyse' in payload) {
+      const sweep = await this.municipalities.forEachActive((db) => this.reanalysis.sweep(db));
+      for (const { municipalityId, value } of sweep.results) {
+        if (value.analysed === 0) continue;
+        await this.indexSync.add('sync', withRequestId({ municipalityId }), {
+          deduplication: indexSyncDeduplication(municipalityId),
+        });
+      }
+      const total = (key: 'analysed' | 'failed') =>
+        sweep.results.reduce((sum, { value }) => sum + value[key], 0);
+      return {
+        analysed: total('analysed'),
+        failed: total('failed'),
+        failedMunicipalities: sweep.failed,
+      };
+    }
     if ('sweep' in payload) {
       const stuck = await this.pipeline.findStuck();
       // A distinct job ID per job: the earlier ones may still sit in the failed set.

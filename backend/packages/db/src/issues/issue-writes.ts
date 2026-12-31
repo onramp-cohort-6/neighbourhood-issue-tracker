@@ -17,7 +17,7 @@ import {
   isOpen,
   type NotifiedStatus,
 } from '@nit/shared';
-import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { recordAudit } from '../audit/audit-writes.js';
 import type { MunicipalityDb } from '../client.js';
 import { newId } from '../ids.js';
@@ -247,7 +247,7 @@ export async function createIssueFromReport(
   const issueId = newId('issue', input.reportedAt.getTime());
   const title = toLocalizedColumns(input.title);
   const description = input.description ? toLocalizedColumns(input.description) : null;
-  const embedding = storable(input.embedding);
+  const embedding = storableEmbedding(input.embedding);
 
   await tx.insert(issue).values({
     id: issueId,
@@ -299,7 +299,9 @@ export async function createIssueFromReport(
 }
 
 /** The vector if the column can hold it and cosine distance can be taken from it. */
-function storable(embedding: IssueEmbedding | null | undefined): IssueEmbedding | null {
+export function storableEmbedding(
+  embedding: IssueEmbedding | null | undefined,
+): IssueEmbedding | null {
   if (!embedding || embedding.vector.length !== EMBEDDING_DIMENSIONS) return null;
   // A vector of zeros has no direction: its similarity to anything is undefined.
   return embedding.vector.some((value) => value !== 0) && embedding.vector.every(Number.isFinite)
@@ -460,7 +462,13 @@ async function changeUpvotes(tx: MunicipalityTx, issueId: string, by: 1 | -1): P
  */
 export async function findDuplicateCandidate(
   db: MunicipalityExecutor,
-  input: { category: IssueCategory; location: { lat: number; lng: number }; now?: Date },
+  input: {
+    category: IssueCategory;
+    location: { lat: number; lng: number };
+    now?: Date;
+    /** An issue that is not a candidate: the one being compared. */
+    except?: string;
+  },
 ): Promise<string | null> {
   const point = geoPoint(input.location);
   const since = new Date((input.now ?? new Date()).getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS);
@@ -473,6 +481,7 @@ export async function findDuplicateCandidate(
         eq(issue.category, input.category),
         gte(issue.reportedAt, since),
         sql`ST_DWithin(${issue.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
+        input.except ? ne(issue.id, input.except) : undefined,
       ),
     )
     .orderBy(sql`${issue.location} <-> ${point}`)
@@ -498,6 +507,8 @@ export async function findNearbyOpenIssues(
     /** The report's vector, from its analysis. */
     embedding?: IssueEmbedding | null;
     now?: Date;
+    /** An issue that is not a candidate: the one being compared. */
+    except?: string;
   },
 ): Promise<
   {
@@ -513,7 +524,7 @@ export async function findNearbyOpenIssues(
   const point = geoPoint(input.location);
   const now = input.now ?? new Date();
   const since = new Date(now.getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS);
-  const embedding = storable(input.embedding);
+  const embedding = storableEmbedding(input.embedding);
   const rows = await db
     .select({
       id: issue.id,
@@ -537,6 +548,7 @@ export async function findNearbyOpenIssues(
         inArray(issue.status, ['reported', 'acknowledged', 'in_progress']),
         gte(issue.reportedAt, since),
         sql`ST_DWithin(${issue.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
+        input.except ? ne(issue.id, input.except) : undefined,
       ),
     )
     .orderBy(sql`(${issue.category} = ${input.category}) desc`, sql`${issue.location} <-> ${point}`)

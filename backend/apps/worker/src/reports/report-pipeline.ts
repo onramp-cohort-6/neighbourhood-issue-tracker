@@ -394,7 +394,7 @@ export class ReportPipeline {
   }
 
   /** Never throws and never hangs: a failure or a timeout becomes `{ ok: false }`. */
-  private async analyze(row: ReportRow): Promise<ReportAnalysis> {
+  async analyze(row: ReportRow): Promise<ReportAnalysis> {
     try {
       const analysis = await withTimeout(
         this.ai.analyzeReport({
@@ -424,12 +424,14 @@ export class ReportPipeline {
     tenantDb: MunicipalityDb,
     row: ReportRow,
     analysis: Extract<ReportAnalysis, { ok: true }>,
+    except?: string,
   ): Promise<Judged | null> {
     const candidates = await findNearbyOpenIssues(tenantDb, {
       category: analysis.category,
       location: { lat: row.lat, lng: row.lng },
       limit: DUPLICATE_MAX_CANDIDATES,
       embedding: analysis.embedding,
+      except,
     });
     // Nothing nearby: nothing to ask, and nothing for the fixed rule to find either.
     if (candidates.length === 0) return null;
@@ -463,6 +465,30 @@ export class ReportPipeline {
       this.logger.warn(`AI threw comparing ${row.id} with nearby issues: ${String(error)}`);
       return null;
     }
+  }
+
+  /**
+   * For an issue that already exists (`issueId`, made from this report): the open issue
+   * it may be a duplicate of, as a suggestion. The AI's choice when it names one,
+   * otherwise the fixed rule. Nothing is merged here.
+   */
+  async possibleDuplicate(
+    tenantDb: MunicipalityDb,
+    row: ReportRow,
+    analysis: Extract<ReportAnalysis, { ok: true }>,
+    issueId: string,
+  ): Promise<{ possibleDuplicateOf: string; confidence?: number } | null> {
+    const judged = await this.judgeDuplicate(tenantDb, row, analysis, issueId);
+    if (judged?.match.issueId) {
+      return { possibleDuplicateOf: judged.match.issueId, confidence: judged.match.confidence };
+    }
+    const nearest = await this.byFixedRule(tenantDb, {
+      category: analysis.category,
+      location: { lat: row.lat, lng: row.lng },
+      judged,
+      except: issueId,
+    });
+    return nearest ? { possibleDuplicateOf: nearest } : null;
   }
 
   /**
@@ -502,10 +528,11 @@ export class ReportPipeline {
       category: IssueCategory;
       location: { lat: number; lng: number };
       judged: Judged | null;
+      except?: string;
     },
   ): Promise<string | null> {
-    const { category, location, judged } = input;
-    const nearest = await findDuplicateCandidate(db, { category, location });
+    const { category, location, judged, except } = input;
+    const nearest = await findDuplicateCandidate(db, { category, location, except });
     if (!nearest || !judged?.seen.has(nearest)) return nearest;
     return !judged.compared && judged.match.issueId === nearest ? nearest : null;
   }
@@ -523,7 +550,7 @@ export class ReportPipeline {
     return target !== undefined && isOpen(target.status);
   }
 
-  private async matchFieldRole(
+  async matchFieldRole(
     tenantDb: MunicipalityDb,
     analysis: Extract<ReportAnalysis, { ok: true }>,
   ): Promise<string | null> {
@@ -552,6 +579,11 @@ export class ReportPipeline {
     } catch {
       return null;
     }
+  }
+
+  /** The report as the AI is shown it. Null when it no longer exists. */
+  loadReport(reportId: string): Promise<ReportRow | null> {
+    return this.load(reportId);
   }
 
   private async load(reportId: string): Promise<ReportRow | null> {

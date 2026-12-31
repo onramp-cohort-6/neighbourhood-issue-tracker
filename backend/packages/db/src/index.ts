@@ -26,6 +26,7 @@ export * from './followers.js';
 export * from './ids.js';
 export * from './issues/issue-writes.js';
 export * from './issues/issue-priority.js';
+export * from './issues/issue-reanalysis.js';
 export * from './issues/issue-transfer.js';
 export * from './issues/still-there.js';
 export * from './keyset.js';
