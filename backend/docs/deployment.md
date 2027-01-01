@@ -179,6 +179,11 @@ matter most:
   (20 requests a day per device). Set it once the app has the page: an address then gets
   one confirmation email, and updates only after its link is opened. The API and the worker
   read it from the same file; a worker without it fails the confirmation jobs.
+- **`REPORT_RETENTION_DAYS`, `PHOTO_RETENTION_DAYS`**: how many days after an issue was closed
+  the daily cleanup deletes the reports behind it, and its photos. 0, the default, keeps them
+  for ever. What goes and what stays is in [database.md](database.md#how-long-data-is-kept).
+  Only the worker reads them. They do not reach into the [backups](#backups): a dump keeps what
+  it holds until it is deleted, and the copy of the photos keeps every photo.
 - **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set
   `CIVIC_AI_TOKEN` (same `openssl rand -hex 32`) and `AI_PROVIDER`. With `stub` it answers
   with fixed rules at no cost; with `openrouter` it also needs `OPENROUTER_MODEL`, and
@@ -244,6 +249,8 @@ To collect numbers, set `METRICS_TOKEN` and point a Prometheus-compatible tool a
 
 ## Still to decide before going live
 
+- **How long to keep reports and photos:** the `..._RETENTION_DAYS` settings above. Until they
+  are set, everything is kept.
 - **Email provider:** any SMTP server works (the `SMTP_*` settings above); which provider, and
   the sender's domain, are still to choose. Until then no email is sent.
 - **Hosting:** where the team will deploy, which decides between option 1 and option 2.

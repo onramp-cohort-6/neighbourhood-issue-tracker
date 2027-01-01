@@ -190,6 +190,26 @@ that has not confirmed after 7 days is deleted by the daily cleanup. The address
 report (`report.follow_email`) goes the same way: the API counts it when the report arrives,
 and the worker adds the follow unconfirmed and queues the email once the report is an issue.
 
+## How long data is kept
+
+The daily `cleanup` job deletes personal data by age. Two periods are settings of the worker, in
+days since the issue was closed (`resolved`, `rejected`, `duplicate` or `cant_fix`) and last
+changed; 0, the default, keeps the data for ever, and anything else is at least 7, as long as a
+resolved issue can be reopened.
+
+| Setting                 | What is deleted                                                                                                                   | What stays                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `REPORT_RETENTION_DAYS` | The `report` rows of the issue: device key, place, the resident's words. Also reports given up on, that many days after they came | The issue with its title, description, history and number of reports. The resident no longer sees it in "My reports" |
+| `PHOTO_RETENTION_DAYS`  | The `issue_media` rows of the issue, the resident's photos and the staff's                                                        | The issue, without photos                                                                                            |
+
+A photo file goes in the same run, once neither a report nor an issue points to it. So
+`PHOTO_RETENTION_DAYS` needs `REPORT_RETENTION_DAYS`, with the same number of days or fewer;
+otherwise the worker does not start. `unassigned` reports are kept: a municipality may still get
+them. Municipalities that are not active keep their photos until they are active again.
+
+The other periods are fixed (`RETENTION_DAYS` in `packages/shared/src/jobs.ts`): followers 30 days
+after the issue is closed, addresses that never confirmed 7 days, ended sessions 7 days.
+
 ## "Is it still there?"
 
 An open issue is due for a check `STILL_THERE_AFTER_DAYS` (14) days after it was reported or
@@ -356,24 +376,24 @@ and what the AI said (`ai`: confidence, verdict, model, prompt) to managers only
 
 ## Jobs
 
-| Queue               | Job                           | When                                             | Does                                                                                                                                       |
-| ------------------- | ----------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `report-processing` | `{ reportId }`                | After intake                                     | The pipeline above                                                                                                                         |
-| `report-processing` | `{ sweep: true }`             | Every 2 minutes                                  | Re-queues stuck reports whose next job is due                                                                                              |
-| `report-processing` | `{ reanalyse: true }`         | Every hour                                       | Asks the AI again about issues it missed                                                                                                   |
-| `media`             | `{ path }`                    | After each upload                                | Resizes the photo, strips its metadata, makes the thumbnail                                                                                |
-| `media`             | `{ sweep: true }`             | Daily                                            | Queues the photos that have no thumbnail yet                                                                                               |
-| `index-sync`        | `{ municipalityId }`          | After every issue change                         | Copies the outbox to the index, queues the status notices                                                                                  |
-| `index-sync`        | `{ sweep: true }`             | Every 30 seconds                                 | Queues a sync for every active municipality                                                                                                |
-| `notifications`     | One status change             | From the outbox                                  | Emails the followers of the issue; after a merge, moves them to the issue that is kept                                                     |
-| `notifications`     | `{ confirmFollower }`         | After a follow, when `FOLLOW_CONFIRM_URL` is set | Emails the link that confirms the follow                                                                                                   |
-| `notifications`     | `{ sweep: true }`             | Mondays 09:00, Beirut                            | Asks the followers of old open issues whether the problem is still there                                                                   |
-| `translation`       | One issue or field role       | New issue, edit, transfer, team change           | Fills the languages nobody entered                                                                                                         |
-| `translation`       | `{ sweep: true }`             | Every hour                                       | Queues recent issues and roles still missing a language                                                                                    |
-| `verification`      | `{ municipalityId, issueId }` | After each resolve                               | Asks the AI whether the photos show the problem fixed                                                                                      |
-| `sla`               | `{}`                          | Every hour                                       | Refreshes the priority score of open issues                                                                                                |
-| `digest`            | `{}` or one municipality      | Mondays 08:00, Beirut                            | Stores the week's digest, emails the managers                                                                                              |
-| `cleanup`           | `{}`                          | Daily                                            | Deletes published outbox rows, dead sessions, followers of long-closed issues, addresses that never confirmed a follow and orphaned photos |
+| Queue               | Job                           | When                                             | Does                                                                                                                                                                                                    |
+| ------------------- | ----------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `report-processing` | `{ reportId }`                | After intake                                     | The pipeline above                                                                                                                                                                                      |
+| `report-processing` | `{ sweep: true }`             | Every 2 minutes                                  | Re-queues stuck reports whose next job is due                                                                                                                                                           |
+| `report-processing` | `{ reanalyse: true }`         | Every hour                                       | Asks the AI again about issues it missed                                                                                                                                                                |
+| `media`             | `{ path }`                    | After each upload                                | Resizes the photo, strips its metadata, makes the thumbnail                                                                                                                                             |
+| `media`             | `{ sweep: true }`             | Daily                                            | Queues the photos that have no thumbnail yet                                                                                                                                                            |
+| `index-sync`        | `{ municipalityId }`          | After every issue change                         | Copies the outbox to the index, queues the status notices                                                                                                                                               |
+| `index-sync`        | `{ sweep: true }`             | Every 30 seconds                                 | Queues a sync for every active municipality                                                                                                                                                             |
+| `notifications`     | One status change             | From the outbox                                  | Emails the followers of the issue; after a merge, moves them to the issue that is kept                                                                                                                  |
+| `notifications`     | `{ confirmFollower }`         | After a follow, when `FOLLOW_CONFIRM_URL` is set | Emails the link that confirms the follow                                                                                                                                                                |
+| `notifications`     | `{ sweep: true }`             | Mondays 09:00, Beirut                            | Asks the followers of old open issues whether the problem is still there                                                                                                                                |
+| `translation`       | One issue or field role       | New issue, edit, transfer, team change           | Fills the languages nobody entered                                                                                                                                                                      |
+| `translation`       | `{ sweep: true }`             | Every hour                                       | Queues recent issues and roles still missing a language                                                                                                                                                 |
+| `verification`      | `{ municipalityId, issueId }` | After each resolve                               | Asks the AI whether the photos show the problem fixed                                                                                                                                                   |
+| `sla`               | `{}`                          | Every hour                                       | Refreshes the priority score of open issues                                                                                                                                                             |
+| `digest`            | `{}` or one municipality      | Mondays 08:00, Beirut                            | Stores the week's digest, emails the managers                                                                                                                                                           |
+| `cleanup`           | `{}`                          | Daily                                            | Deletes published outbox rows, dead sessions, followers of long-closed issues, addresses that never confirmed a follow and orphaned photos; reports and photos of closed issues when a retention is set |
 
 Every payload has a zod schema in `packages/shared/src/jobs.ts`. The API checks it
 before adding a job and the worker checks it again (`JobProcessor`); a malformed job

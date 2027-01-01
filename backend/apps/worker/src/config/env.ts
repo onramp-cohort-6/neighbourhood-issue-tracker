@@ -1,8 +1,22 @@
 import { checkMailEnv, mailEnvShape } from '@nit/mail';
+import { REOPEN_WINDOW_DAYS } from '@nit/shared';
 import { z } from 'zod';
 
 /** A link template: it must hold its placeholder. */
 const link = (part: string, fallback: string) => z.string().includes(part).default(fallback);
+
+/** A number of days; 0 or unset keeps for ever. Never shorter than an issue can be reopened. */
+const retentionDays = z.preprocess(
+  (v) => (v === '' ? undefined : v),
+  z.coerce
+    .number()
+    .int()
+    .max(36_500)
+    .refine((days) => days === 0 || days >= REOPEN_WINDOW_DAYS, {
+      message: `0 (keep) or at least ${REOPEN_WINDOW_DAYS} days: a resolved issue can be reopened that long`,
+    })
+    .default(0),
+);
 
 const envSchema = z
   .object({
@@ -47,6 +61,13 @@ const envSchema = z
     ),
     /** Same as the API's: followers are asked about an open issue this many days old. */
     STILL_THERE_AFTER_DAYS: z.coerce.number().int().min(1).max(365).default(14),
+    /**
+     * Days after an issue is closed until the reports behind it are deleted: the resident's
+     * words, place and device. A report that was given up on goes as many days after it came.
+     */
+    REPORT_RETENTION_DAYS: retentionDays,
+    /** Days after an issue is closed until its photos are deleted. The issue itself stays. */
+    PHOTO_RETENTION_DAYS: retentionDays,
     ...mailEnvShape,
     /** The photo bucket, same settings as the API's: the worker removes orphaned photos. */
     S3_ENDPOINT: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
@@ -58,6 +79,15 @@ const envSchema = z
   .refine((env) => !env.CIVIC_AI_URL || env.CIVIC_AI_TOKEN, {
     message: 'CIVIC_AI_URL needs CIVIC_AI_TOKEN',
   })
+  .refine(
+    ({ REPORT_RETENTION_DAYS: reports, PHOTO_RETENTION_DAYS: photos }) =>
+      photos === 0 || (reports > 0 && reports <= photos),
+    {
+      path: ['PHOTO_RETENTION_DAYS'],
+      message:
+        'set REPORT_RETENTION_DAYS too, to the same number of days or fewer: a photo stays while its report does',
+    },
+  )
   .superRefine(checkMailEnv);
 
 export type Env = z.infer<typeof envSchema>;
