@@ -51,7 +51,10 @@ describe('Logo and colour of a municipality and of the platform (e2e)', () => {
       .set(manager)
       .attach('photos', PNG, 'logo.png')
       .expect(200);
-    expect(withLogo.body.logoUrl).toMatch(/^\/v1\/media\/branding\/.+\.png\?exp=\d+&sig=/);
+    // Filed under the municipality itself, so its logo is found without the database.
+    expect(withLogo.body.logoUrl).toMatch(
+      /^\/v1\/media\/branding\/mun_demo\/med_[0-9a-z]+\.png\?exp=\d+&sig=/,
+    );
 
     const seen = await demoBranding();
     expect(seen?.themeColor).toBe('#ab12cd');
@@ -93,7 +96,7 @@ describe('Logo and colour of a municipality and of the platform (e2e)', () => {
     const shown = await request(http).get('/v1/branding').expect(200);
     expect(shown.body.themeColor).toBe('#102030');
     await request(http).get(shown.body.logoUrl).expect(200);
-    expect(logo.body.logoUrl).toContain('/v1/media/branding/');
+    expect(logo.body.logoUrl).toContain('/v1/media/branding/platform/');
 
     expect(await demoBranding()).toMatchObject({ themeColor: before?.themeColor ?? null });
     const reset = await request(http).delete('/v1/admin/branding/logo').set(admin).expect(200);
