@@ -839,7 +839,11 @@
     "previewHint": "This is how buttons and highlights will look.",
     "colorSaved": "Colour saved",
     "logoSaved": "Logo saved",
-    "logoRemoved": "Logo removed"
+    "logoRemoved": "Logo removed",
+    "fromLogo": "Colours from your logo",
+    "fromLogoHint": "Choose one of its main colours, or click anywhere on the logo to take the colour at that point. Nothing changes until you save.",
+    "logoToPick": "Your logo. Click a point to take its colour.",
+    "pointAtLogo": "Point at the logo"
   },
   "chart": {
     "reported": "Reported",

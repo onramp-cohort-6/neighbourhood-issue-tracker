@@ -839,7 +839,11 @@
     "previewHint": "Voici l’apparence des boutons et des éléments mis en avant.",
     "colorSaved": "Couleur enregistrée",
     "logoSaved": "Logo enregistré",
-    "logoRemoved": "Logo retiré"
+    "logoRemoved": "Logo retiré",
+    "fromLogo": "Couleurs de votre logo",
+    "fromLogoHint": "Choisissez l’une de ses couleurs principales, ou cliquez n’importe où sur le logo pour prendre la couleur à cet endroit. Rien ne change avant l’enregistrement.",
+    "logoToPick": "Votre logo. Cliquez sur un point pour prendre sa couleur.",
+    "pointAtLogo": "Pointez le logo"
   },
   "chart": {
     "reported": "Signalés",
