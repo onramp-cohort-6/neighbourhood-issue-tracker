@@ -1,5 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { TenantDbProvider, eq, mainSchema, type MainDb, type MunicipalityDb } from '@nit/db';
+import {
+  TenantDbProvider,
+  eq,
+  mainSchema,
+  withoutQueryParameters,
+  type MainDb,
+  type MunicipalityDb,
+} from '@nit/db';
 import { MAIN_DB } from '../infra/infra.module.js';
 
 const { municipality } = mainSchema;
@@ -40,8 +47,10 @@ export class MunicipalitiesRepository {
       try {
         const db = await this.tenants.forMunicipality(municipalityId);
         outcome.results.push({ municipalityId, value: await work(db, municipalityId) });
-      } catch (error) {
+      } catch (thrown) {
         outcome.failed.push(municipalityId);
+        // A failed query would otherwise put a resident's words in the log.
+        const error = withoutQueryParameters(thrown);
         this.logger.warn(
           `${municipalityId}: skipped, ${error instanceof Error ? error.message : String(error)}`,
         );

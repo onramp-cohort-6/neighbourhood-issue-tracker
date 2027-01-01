@@ -1,6 +1,5 @@
+import { type SummarizeDigestRequest, summarizeDigestResponseSchema } from '@nit/shared';
 import { describe, expect, it } from 'vitest';
-import type { SummarizeDigestRequest } from '../contract/summarize-digest.js';
-import { summarizeDigestResponseSchema } from '../contract/summarize-digest.js';
 import {
   allowedNumbers,
   digestFigures,

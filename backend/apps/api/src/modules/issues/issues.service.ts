@@ -1,12 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { localizedFrom, recordIssueChange, type MunicipalityDb } from '@nit/db';
+import {
+  localizedFrom,
+  localizedSet,
+  recordIssueChange,
+  translatedFrom,
+  type MunicipalityDb,
+} from '@nit/db';
 import {
   ISSUE_CATEGORIES,
   ISSUE_SEVERITIES,
   ISSUE_STATUSES,
   REOPEN_WINDOW_DAYS,
+  applyHumanEdit,
   isOpen,
+  presentLocales,
   staffAllowedTransitions,
   toPage,
   toStillThere,
@@ -14,12 +22,14 @@ import {
   type ChangeStatusBody,
   type ClassifyBody,
   type MergeBody,
+  type DashboardActivity,
   type DashboardSummary,
+  type EditTextsBody,
   type IssueDetail,
   type IssueListQuery,
-  isIssueEventReason,
   type IssueStatus,
   type IssueSummary,
+  type LocalizedText,
   type Page,
   type ResolveIssueFields,
   type TenantScopedRole,
@@ -38,6 +48,7 @@ import { JobQueue } from '../../infra/queue/job-queue.js';
 import { MediaUrlSigner } from '../../infra/storage/media-url-signer.js';
 import { PhotoStorage } from '../../infra/storage/photo-storage.js';
 import { TeamService } from '../team/team.service.js';
+import { historyEntry } from './history-entry.js';
 import {
   IssuesRepository,
   type IssueDetailRow,
@@ -67,7 +78,9 @@ function toSummary(row: IssueSummaryRow): IssueSummary {
     priorityScore: row.priorityScore,
     fieldRoleId: row.fieldRoleId,
     assigneeId: row.assigneeId,
+    areaId: row.areaId,
     needsReview: row.needsReview,
+    heldBack: row.heldBack,
     version: row.version,
     reportedAt: row.reportedAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -100,9 +113,14 @@ export class IssuesService {
   ) {}
 
   async list(caller: StaffPrincipal, query: IssueListQuery): Promise<Page<IssueSummary>> {
-    // The sorts on a number carry that number and the ID; the others the ID alone.
-    const numbered = query.sort === 'most_upvoted' || query.sort === 'priority';
-    cursorValues(query.cursor, numbered ? ['number', 'string'] : ['string']);
+    // A cursor holds the sort's keys: the ID alone, or the numbers before it.
+    const kinds = {
+      newest: ['string'],
+      oldest: ['string'],
+      most_upvoted: ['number', 'string'],
+      priority: ['number', 'number', 'number', 'string'],
+    } as const;
+    cursorValues(query.cursor, kinds[query.sort]);
     const { db, staff, scope } = await this.context(caller);
     const rows = await this.repo.list(db, query, scope, staff.accountId);
     return toPage(rows, query.limit, toSummary, (row) => this.repo.cursorOf(row, query.sort));
@@ -268,9 +286,12 @@ export class IssuesService {
       this.checkVersion(current, body.version);
       const category = body.category ?? current.category;
       const severity = body.severity ?? current.severity;
+      // Sent: the whole list, each code once. Not sent: the list stays out of this correction.
+      const hazards = body.hazards && [...new Set(body.hazards)];
       const applied = await this.repo.updateIfVersion(tx, issueId, body.version, {
         category,
         severity,
+        ...(hazards ? { hazards } : {}),
         needsReview: false,
       });
       if (!applied) throw conflict(body.version);
@@ -282,12 +303,69 @@ export class IssuesService {
           data: {
             category,
             severity,
-            previous: { category: current.category, severity: current.severity },
+            ...(hazards ? { hazards } : {}),
+            previous: {
+              category: current.category,
+              severity: current.severity,
+              ...(hazards ? { hazards: current.hazards } : {}),
+            },
           },
         },
       ]);
     });
 
+    await this.jobs.requestIndexSync(staff.municipalityId);
+    return this.detail(db, issueId, scope, staff.role as StaffRole);
+  }
+
+  /**
+   * Staff rewrite some languages of the title or the description. Those languages are a
+   * person's from then on; the other languages the AI wrote are dropped, and the worker
+   * is asked to write them again from the new text. The history keeps what the rewritten
+   * languages said before.
+   */
+  async editTexts(
+    caller: StaffPrincipal,
+    issueId: string,
+    body: EditTextsBody,
+  ): Promise<IssueDetail> {
+    const { db, staff, scope } = await this.context(caller);
+
+    await db.transaction(async (tx) => {
+      const current = await this.repo.find(tx, issueId, scope);
+      if (!current) throw notFound();
+      this.checkVersion(current, body.version);
+      const fields = { title: body.title, description: body.description };
+      const set: Parameters<IssuesRepository['updateIfVersion']>[3] = {};
+      const edited: Record<string, string[]> = { title: [], description: [] };
+      const previous: Record<string, LocalizedText> = {};
+      for (const field of ['title', 'description'] as const) {
+        const edit = fields[field];
+        if (!edit) continue;
+        const before = translatedFrom(current, field);
+        const after = applyHumanEdit(before, edit);
+        Object.assign(set, localizedSet(field, after.text, after.machineTranslated));
+        edited[field] = presentLocales(edit);
+        const said = Object.fromEntries(
+          edited[field].flatMap((locale) =>
+            before.text[locale] === undefined ? [] : [[locale, before.text[locale]]],
+          ),
+        );
+        if (Object.keys(said).length > 0) previous[field] = said;
+      }
+      const applied = await this.repo.updateIfVersion(tx, issueId, body.version, set);
+      if (!applied) throw conflict(body.version);
+      await recordIssueChange(tx, issueId, [
+        {
+          type: 'edited',
+          actorType: 'staff',
+          actorId: staff.accountId,
+          data: { edited, previous },
+        },
+      ]);
+    });
+
+    await this.jobs.requestTranslation(staff.municipalityId, 'issue', issueId);
     await this.jobs.requestIndexSync(staff.municipalityId);
     return this.detail(db, issueId, scope, staff.role as StaffRole);
   }
@@ -350,7 +428,12 @@ export class IssuesService {
 
   async summary(caller: StaffPrincipal): Promise<DashboardSummary> {
     const { db, scope } = await this.context(caller);
-    const { byStatus, byCategory, bySeverity, totals } = await this.repo.summary(db, scope);
+    const { byStatus, byCategory, bySeverity, totals, activity } = await this.repo.summary(
+      db,
+      scope,
+    );
+    const oneDecimal = (hours: number | null | undefined) =>
+      hours === null || hours === undefined ? null : Math.round(Number(hours) * 10) / 10;
     const zeroes = <K extends string>(keys: readonly K[]) =>
       Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>;
     return {
@@ -368,10 +451,23 @@ export class IssuesService {
       },
       needsReview: totals?.needsReview ?? 0,
       resolvedLast30Days: totals?.resolved30 ?? 0,
-      medianHoursToResolve:
-        totals?.medianHours === null || totals?.medianHours === undefined
-          ? null
-          : Math.round(Number(totals.medianHours) * 10) / 10,
+      medianHoursToResolve: oneDecimal(totals?.medianHours),
+      averageHoursToResolve: oneDecimal(totals?.averageHours),
+      resolutionRate: totals?.reportedLately
+        ? Math.round((totals.resolvedOfThose / totals.reportedLately) * 1000) / 1000
+        : null,
+      recentActivity: activity.map((entry) => ({
+        id: entry.id,
+        type: entry.type as DashboardActivity['type'],
+        issueId: entry.issueId,
+        refCode: entry.refCode,
+        title: localizedFrom(entry, 'title'),
+        category: entry.category,
+        fromStatus: entry.fromStatus,
+        toStatus: entry.toStatus,
+        actorType: entry.actorType,
+        at: entry.at.toISOString(),
+      })) as DashboardActivity[],
     };
   }
 
@@ -450,6 +546,8 @@ export class IssuesService {
       priorityReasons: priority.reasons,
       hazards: row.hazards,
       description: Object.keys(description).length > 0 ? description : null,
+      residentCategory: row.residentCategory,
+      machineTranslated: { title: row.titleMt, description: row.descriptionMt },
       allowedTransitions: staffAllowedTransitions(role, row.status),
       resolvedAt: row.resolvedAt?.toISOString() ?? null,
       stillThere: toStillThere(row, this.env.STILL_THERE_AFTER_DAYS),
@@ -463,17 +561,7 @@ export class IssuesService {
         ...this.signer.links(item.path),
         contentType: item.contentType,
       })),
-      history: history.map((event) => ({
-        id: event.id,
-        type: event.type,
-        fromStatus: event.fromStatus,
-        toStatus: event.toStatus,
-        actorType: event.actorType,
-        actorId: event.actorId,
-        note: event.note,
-        reason: isIssueEventReason(event.data.reason) ? event.data.reason : null,
-        at: event.createdAt.toISOString(),
-      })),
+      history: history.map((event) => historyEntry(event, role)),
     } as IssueDetail;
   }
 }

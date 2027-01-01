@@ -1,0 +1,1 @@
+ALTER TABLE "report" ADD COLUMN "adopted_at" timestamp with time zone;

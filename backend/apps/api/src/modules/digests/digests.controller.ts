@@ -57,7 +57,14 @@ export class DigestsController {
                 daysOpen: 21,
               },
             },
-            summary: { en: 'New issues reported: 4. Resolved: 1.' },
+            headline: { en: 'More reports, and one road that needs a decision' },
+            summary: { en: 'Twelve new issues were reported and nine were resolved.' },
+            highlights: [
+              {
+                text: { en: 'The pothole on the main road has been open for three weeks.' },
+                refCodes: ['7K3Q-9XPA'],
+              },
+            ],
             createdAt: '2026-12-28T06:00:02.000Z',
           },
         ],
@@ -66,6 +73,8 @@ export class DigestsController {
     notes: [
       '`figures.totals.overdue` and `overdueIssues`: open for 14 days or more, most urgent first. `urgentOpen`: open with severity `high` or `critical`. `previous` is null when the week before had nothing.',
       '`summary` always has `en`, `ar` and `fr`. Categories and severities are codes: the client words them.',
+      '`headline` and `highlights` exist only when the AI wrote the digest: otherwise `headline` is null and `highlights` is empty. Each highlight names the overdue issues it is about (`refCodes`, all of them in `figures.overdueIssues`): link them.',
+      '`figures.totals.reported` does not count rejected reports or issues merged as duplicates.',
     ],
   })
   list(

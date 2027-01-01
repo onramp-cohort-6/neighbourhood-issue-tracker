@@ -19,6 +19,9 @@ const routes: FastifyPluginAsync = async (scope) => {
   scope.get('/bad-photo', async () => {
     throw new PhotoError('unreachable', 'status 404 from http://10.0.0.7/internal');
   });
+  scope.get('/slow-photo', async () => {
+    throw new PhotoError('timed_out', 'http://10.0.0.7/internal');
+  });
   scope.get('/boom', async () => {
     throw new Error('connection string postgres://nit:hunter2@db');
   });
@@ -56,6 +59,31 @@ describe('GET /health', () => {
     const response = await fetch(`${address}/health`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok' });
+  });
+
+  // The worker can ask once at start, with its token, whether the two sides agree on it.
+  it('answers a caller that sends the right token', async () => {
+    const response = await start().inject({
+      method: 'GET',
+      url: '/health',
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ status: 'ok' });
+  });
+
+  it.each([
+    ['a wrong token', `Bearer ${WRONG_TOKEN}`],
+    ['the right token under another scheme', `Basic ${TOKEN}`],
+    ['an empty bearer value', 'Bearer '],
+  ])('tells a caller that sends %s, with 401', async (_case, authorization) => {
+    const response = await start().inject({
+      method: 'GET',
+      url: '/health',
+      headers: { authorization },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json().error).toMatchObject({ code: 'UNAUTHENTICATED' });
   });
 });
 
@@ -168,6 +196,21 @@ describe('error format', () => {
     expect(response.body).not.toContain('10.0.0.7');
   });
 
+  it('answers a photo that could not be fetched in time with 503: asking again may work', async () => {
+    const response = await start().inject({
+      method: 'GET',
+      url: '/slow-photo',
+      headers: OK_HEADERS,
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toMatchObject({
+      code: 'PHOTO_UNREACHABLE',
+      details: { reason: 'timed_out' },
+    });
+    expect(response.headers['retry-after']).toBe('5');
+    expect(response.body).not.toContain('10.0.0.7');
+  });
+
   it('hides the cause of an unexpected error and gives the request ID to quote', async () => {
     const response = await start().inject({ method: 'GET', url: '/boom', headers: OK_HEADERS });
     expect(response.statusCode).toBe(500);
@@ -193,7 +236,21 @@ describe('request ID', () => {
     expect(response.headers['x-request-id']).toBe('req_8f2a41c09d3b7e65');
   });
 
-  it.each([['has spaces and "quotes"'], ['x'.repeat(65)]])(
+  // The worker sends the ID on its own log lines: the request that queued the job, or
+  // the job's ID, which for a scheduled job (the weekly digest) holds colons.
+  it.each([['repeat:weeklyDigest:1798551510000'], ['notice_mun_demo_109'], ['job.42']])(
+    'keeps the ID of a job of the worker (%s)',
+    async (inbound) => {
+      const response = await start().inject({
+        method: 'GET',
+        url: '/health',
+        headers: { 'x-request-id': inbound },
+      });
+      expect(response.headers['x-request-id']).toBe(inbound);
+    },
+  );
+
+  it.each([['has spaces and "quotes"'], ['x'.repeat(65)], ['a\tb'], ['a;b'], ['a/b']])(
     'replaces an unsafe inbound ID (%s)',
     async (inbound) => {
       const response = await start().inject({

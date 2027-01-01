@@ -3,6 +3,7 @@
  *
  * - field_role    jobs field officers hold ("Roads and sidewalks"); issues route to them
  * - staff         who works here, and in which field role (accounts are in the main DB)
+ * - area          named parts of the municipality, each with its outline
  * - issue         the tickets staff work on
  * - issue_report  every resident report that became, or was merged into, an issue
  * - issue_media   photos: the resident's, and the proof of the fix
@@ -44,6 +45,7 @@ import {
   type AuditAction,
   type AuditTargetType,
   type DigestFigures,
+  type DigestHighlight,
   type IssueCategory,
   type IssueEventType,
   type IssueSeverity,
@@ -54,6 +56,7 @@ import {
 import {
   anyLanguage,
   flag,
+  geographyMultiPolygon,
   geographyPoint,
   localizedColumns,
   oneOf,
@@ -120,6 +123,36 @@ export const staff = pgTable(
 
 export type StaffRow = typeof staff.$inferSelect;
 
+/**
+ * A named part of the municipality, drawn by its managers. Nothing points at an area: an
+ * issue is in the areas whose outline covers its point, asked when it is read. So an
+ * outline can be redrawn or removed without touching an issue. Names are a person's
+ * words in every language: place names are not machine-translated.
+ */
+export const area = pgTable(
+  'area',
+  {
+    id: text('id').primaryKey(),
+    nameEn: text('name_en'),
+    nameAr: text('name_ar'),
+    nameFr: text('name_fr'),
+    nameI18n: jsonb('name_i18n').$type<Record<string, string>>().notNull().default({}),
+    boundary: geographyMultiPolygon('boundary').notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    index('area_boundary_gix').using('gist', t.boundary),
+    anyLanguage('area_name_present', {
+      en: t.nameEn,
+      ar: t.nameAr,
+      fr: t.nameFr,
+      i18n: t.nameI18n,
+    }),
+  ],
+);
+
+export type AreaRow = typeof area.$inferSelect;
+
 export const issue = pgTable(
   'issue',
   {
@@ -140,6 +173,14 @@ export const issue = pgTable(
     priorityScore: integer('priority_score').notNull().default(0),
     /** The AI could not classify it; staff should check category and severity. */
     needsReview: flag('needs_review', false),
+    /**
+     * Not shown to residents yet: nobody has checked it (its analysis failed, the report
+     * gave the AI orders, or the AI saw no civic issue). Cleared by a later analysis that
+     * finds a civic issue, or by any change a staff member makes; never set again.
+     */
+    heldBack: flag('held_back', false),
+    /** What the resident chose on the report form, if anything. Never changed afterwards. */
+    residentCategory: text('resident_category').$type<IssueCategory>(),
     /**
      * The issue as a vector, from the AI's analysis of the report that created it, and the
      * model that made it. Null without AI. Compared by cosine distance in the duplicate
@@ -175,7 +216,6 @@ export const issue = pgTable(
     index('issue_open_gix')
       .using('gist', t.location)
       .where(sql`${t.status} in ('reported', 'acknowledged', 'in_progress')`),
-    index('issue_embedding_idx').using('hnsw', t.embedding.op('vector_cosine_ops')),
     check(
       'issue_embedding_has_model',
       sql`(${t.embedding} is null) = (${t.embeddingModel} is null)`,
@@ -188,6 +228,7 @@ export const issue = pgTable(
     }),
     oneOf('issue_status_valid', t.status, ISSUE_STATUSES),
     oneOf('issue_category_valid', t.category, ISSUE_CATEGORIES),
+    oneOf('issue_resident_category_valid', t.residentCategory, ISSUE_CATEGORIES),
     oneOf('issue_severity_valid', t.severity, ISSUE_SEVERITIES),
     check('issue_version_positive', sql`${t.version} > 0`),
     check('issue_upvotes_non_negative', sql`${t.upvoteCount} >= 0`),
@@ -325,7 +366,12 @@ export const digest = pgTable(
     weekStart: date('week_start').primaryKey(),
     figures: jsonb('figures').$type<DigestFigures>().notNull(),
     ...localizedColumns('summary', 'summary'),
-    /** Set once the managers were emailed, so a second run of the week emails nobody. */
+    /** Written by the AI only: empty when the backend wrote the summary itself. */
+    ...localizedColumns('headline', 'headline'),
+    highlights: jsonb('highlights').$type<DigestHighlight[]>().notNull().default([]),
+    /** The accounts that were sent this digest: a later run emails only the others. */
+    emailedTo: text('emailed_to').array().notNull().default([]),
+    /** Set once every manager was emailed. From then on a run of the week emails nobody. */
     emailedAt: timestampColumn('emailed_at'),
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
   },

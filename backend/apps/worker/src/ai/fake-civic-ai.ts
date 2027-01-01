@@ -3,6 +3,7 @@ import { categoryFromKeywords } from '@nit/shared';
 import type {
   CivicAI,
   FieldRoleCandidate,
+  FieldRoleMatch,
   IssueCategory,
   IssueSeverity,
   LocalizedText,
@@ -69,15 +70,20 @@ export class FakeCivicAI implements CivicAI {
       severity: SEVERITY[category] ?? 'low',
       title: TITLES[category],
       description: this.asIs(report),
-      confidence: category === 'other' ? 0.3 : 0.8,
+      // A keyword it knows: as sure as a fixed rule gets, so above the review threshold.
+      confidence: category === 'other' ? 0.3 : 0.95,
     };
   }
 
   async matchFieldRole(
     issue: { category: IssueCategory },
     roles: readonly FieldRoleCandidate[],
-  ): Promise<string | null> {
-    return roles.find((role) => role.categories.includes(issue.category))?.id ?? null;
+  ): Promise<FieldRoleMatch> {
+    return {
+      fieldRoleId: roles.find((role) => role.categories.includes(issue.category))?.id ?? null,
+      // A rule, and it says so: the first team that lists the category.
+      meta: { model: null, promptVersion: null, latencyMs: 0 },
+    };
   }
 
   /** The stand-in has no opinion: duplicates are then matched by distance and category. */

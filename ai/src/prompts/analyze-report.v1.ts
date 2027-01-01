@@ -1,6 +1,5 @@
-import { ISSUE_CATEGORIES, ISSUE_SEVERITIES } from '@nit/shared';
+import { HAZARDS, ISSUE_CATEGORIES, ISSUE_SEVERITIES } from '@nit/shared';
 import { z } from 'zod';
-import { HAZARDS } from '../domain/hazards.js';
 
 /**
  * PROMPT: analyse one report. Version 1.

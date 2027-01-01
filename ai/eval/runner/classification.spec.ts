@@ -1,4 +1,4 @@
-import type { AnalyzeReportResponse } from '@nit/shared';
+import type { AnalyzeReportResponse, Hazard } from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import type { CivicEngine } from '../../src/ports/civic-engine.js';
 import {
@@ -8,7 +8,8 @@ import {
   type CaseResult,
   type Verdict,
 } from './classification.js';
-import { casesOf, parseDataset, type ClassificationCase } from './dataset.js';
+import { casesOf, loadDataset, parseDataset, type ClassificationCase } from './dataset.js';
+import { hazardSection } from './report.js';
 
 function labelled(id: string, expected: Verdict, description: string): ClassificationCase {
   return {
@@ -137,6 +138,125 @@ describe('runClassification and scoreClassification', () => {
   });
 });
 
+/**
+ * Eight cases, worked by hand. Hazards are compared over real issues that were answered
+ * and whose label lists hazards: A to E.
+ *
+ *   A pothole/high [traffic]            answered the same                 lifted, rightly
+ *   B garbage/medium [health]           answered [health, fire_risk]      lifted, wrongly
+ *   C tree/critical [electrical, block] answered high, [blocked_access]   should be lifted, is not
+ *   D graffiti/low []                   answered without the field        neither
+ *   E pothole/high [traffic]            answered NOT VALID                should be lifted, is not
+ *   F pothole/high [traffic]            the engine throws                 not compared
+ *   G selfie (invalid) []               answered valid, [structural]      not compared
+ *   H pothole/high, hazards not labelled answered [traffic]               not compared
+ */
+describe('hazards', () => {
+  const withHazards = (verdict: Verdict, ...hazards: Hazard[]): Verdict => ({
+    ...verdict,
+    hazards,
+  });
+  const garbage: Verdict = { valid: true, category: 'garbage', severity: 'medium' };
+  const tree: Verdict = { valid: true, category: 'fallen_tree', severity: 'critical' };
+  const graffiti: Verdict = { valid: true, category: 'graffiti', severity: 'low' };
+
+  const hazardCases = [
+    labelled('A', withHazards(pothole, 'traffic_hazard'), 'a'),
+    labelled('B', withHazards(garbage, 'health_sanitation'), 'b'),
+    labelled('C', withHazards(tree, 'electrical', 'blocked_access'), 'c'),
+    labelled('D', withHazards(graffiti), 'd'),
+    labelled('E', withHazards(pothole, 'traffic_hazard'), 'e'),
+    labelled('F', withHazards(pothole, 'traffic_hazard'), 'f'),
+    labelled('G', withHazards(selfie), 'g'),
+    labelled('H', pothole, 'h'),
+  ];
+  const hazardEngine = scripted({
+    a: () => answering(withHazards(pothole, 'traffic_hazard')),
+    b: () => answering(withHazards(garbage, 'health_sanitation', 'fire_risk')),
+    c: () => answering(withHazards({ ...tree, severity: 'high' }, 'blocked_access')),
+    d: () => answering(graffiti),
+    e: () => answering(selfie),
+    f: () => {
+      throw new Error('provider down');
+    },
+    g: () => answering(withHazards({ ...selfie, valid: true }, 'structural')),
+    h: () => answering(withHazards(pothole, 'traffic_hazard')),
+  });
+
+  it('keeps the hazards the engine gave, and an empty list when it gave none', async () => {
+    const results = await runClassification(hazardCases, hazardEngine);
+    expect(results.map((result) => result.predicted?.hazards ?? null)).toEqual([
+      ['traffic_hazard'],
+      ['health_sanitation', 'fire_risk'],
+      ['blocked_access'],
+      [],
+      [],
+      null,
+      ['structural'],
+      ['traffic_hazard'],
+    ]);
+  });
+
+  it('counts per hazard what was found and what was given wrongly', async () => {
+    const { hazards } = scoreClassification(await runClassification(hazardCases, hazardEngine));
+
+    expect(hazards.compared).toBe(5);
+    const of = (code: Hazard) => hazards.perHazard.find((score) => score.hazard === code);
+    expect(of('traffic_hazard')).toEqual({
+      hazard: 'traffic_hazard',
+      labelled: 2,
+      found: 1,
+      wrong: 0,
+    });
+    expect(of('health_sanitation')).toMatchObject({ labelled: 1, found: 1, wrong: 0 });
+    expect(of('fire_risk')).toMatchObject({ labelled: 0, found: 0, wrong: 1 });
+    expect(of('electrical')).toMatchObject({ labelled: 1, found: 0, wrong: 0 });
+    expect(of('blocked_access')).toMatchObject({ labelled: 1, found: 1, wrong: 0 });
+    // G is not compared, so its wrong hazard is not counted either.
+    expect(of('structural')).toMatchObject({ labelled: 0, found: 0, wrong: 0 });
+    expect(hazards.perHazard).toHaveLength(8);
+  });
+
+  it('counts the issues lifted to the top of the staff list, rightly and wrongly', async () => {
+    const { hazards } = scoreClassification(await runClassification(hazardCases, hazardEngine));
+    // By the labels: A, C and E. By the answers: A and B.
+    expect(hazards.floor).toEqual({ labelled: 3, reached: 2, rightly: 1, wrongly: 1 });
+  });
+
+  it('lifts an issue answered as critical even without a hazard, unless it is rejected', async () => {
+    const results = await runClassification(
+      [labelled('D', withHazards(graffiti), 'd'), labelled('E', withHazards(graffiti), 'e')],
+      scripted({
+        d: () => answering({ ...graffiti, severity: 'critical' }),
+        // A rejected report is on no list, whatever severity came with the rejection.
+        e: () => answering({ ...selfie, severity: 'critical' }),
+      }),
+    );
+    expect(scoreClassification(results).hazards.floor).toEqual({
+      labelled: 0,
+      reached: 1,
+      rightly: 0,
+      wrongly: 1,
+    });
+  });
+
+  it('writes a table of the hazards that occur, and says so when no case is labelled', async () => {
+    const { hazards } = scoreClassification(await runClassification(hazardCases, hazardEngine));
+    const text = hazardSection(hazards).join('\n');
+    // Columns: labelled, found, missed, given wrongly.
+    expect(text).toContain('| traffic_hazard | 2 | 1 | 1 | 0 |');
+    expect(text).toContain('| health_sanitation | 1 | 1 | 0 | 0 |');
+    expect(text).toContain('| electrical | 1 | 0 | 1 | 0 |');
+    expect(text).toContain('| fire_risk | 0 | 0 | 0 | 1 |');
+    expect(text).not.toContain('| structural |');
+    expect(text).toContain('2 of 5 (40.0%)');
+
+    expect(hazardSection(scoreClassification([]).hazards)).toEqual([
+      'No answered real issue carries hazard labels.',
+    ]);
+  });
+});
+
 describe('isCorrect', () => {
   const answered = (expected: Verdict, predicted: Verdict | null): CaseResult => ({
     id: 'x',
@@ -171,6 +291,14 @@ describe('parseDataset', () => {
     expect(dataset.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('reads the hazards of a label', () => {
+    const dataset = parseDataset(
+      line({ expected: { ...pothole, hazards: ['traffic_hazard'] } }),
+      'x.jsonl',
+    );
+    expect(dataset.cases[0]?.expected.hazards).toEqual(['traffic_hazard']);
+  });
+
   it('selects a split', () => {
     const dataset = parseDataset(
       `${line()}\n${line({ id: 'b', incident: 'b', split: 'test' })}`,
@@ -188,6 +316,16 @@ describe('parseDataset', () => {
       /line 1/,
     ],
     ['a field it does not know', line({ ...({ note: 'x' } as object) }), /line 1/],
+    [
+      'a hazard that is not one of the codes',
+      line({ expected: { ...pothole, hazards: ['lava' as 'flooding'] } }),
+      /line 1/,
+    ],
+    [
+      'the same hazard twice',
+      line({ expected: { ...pothole, hazards: ['flooding', 'flooding'] } }),
+      /line 1/,
+    ],
     ['the same id twice', `${line()}\n${line()}`, /"a" appears twice/],
     [
       'one incident in both splits',
@@ -197,4 +335,21 @@ describe('parseDataset', () => {
   ])('refuses %s', (_case, text, message) => {
     expect(() => parseDataset(text, 'x.jsonl')).toThrow(message);
   });
+});
+
+describe('the two classification sets', () => {
+  it.each(['classification-seed.jsonl', 'classification-photos-v1.jsonl'])(
+    '%s: every case lists its hazards, and a non-issue has none',
+    async (file) => {
+      const dataset = await loadDataset(new URL(`../datasets/${file}`, import.meta.url).pathname);
+      expect(dataset.cases.filter((item) => !item.expected.hazards).map((item) => item.id)).toEqual(
+        [],
+      );
+      expect(
+        dataset.cases
+          .filter((item) => !item.expected.valid && item.expected.hazards?.length)
+          .map((item) => item.id),
+      ).toEqual([]);
+    },
+  );
 });

@@ -1,0 +1,1 @@
+ALTER TABLE "issue_index" ADD COLUMN "held_back" boolean DEFAULT false NOT NULL;

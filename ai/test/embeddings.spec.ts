@@ -1,10 +1,9 @@
-import { AI_ENDPOINTS, analyzeReportResponseSchema } from '@nit/shared';
+import { AI_ENDPOINTS, analysisExtrasSchema, analyzeReportResponseSchema } from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import { ModelEngine } from '../src/adapters/model-engine.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
-import { analysisExtrasSchema } from '../src/contract/analysis-extras.js';
 import type { Embedder, Embedding } from '../src/ports/embedder.js';
 import { ProviderError } from '../src/ports/llm-provider.js';
 import type { Analysis } from '../src/prompts/analyze-report.v3.js';

@@ -2,7 +2,9 @@ import type { INestApplication } from '@nestjs/common';
 import {
   TenantDbProvider,
   createIssueFromReport,
+  refreshIssuePriority,
   refreshOpenPriorities,
+  and,
   eq,
   inArray,
   mainSchema,
@@ -13,7 +15,7 @@ import {
   type MunicipalityDb,
 } from '@nit/db';
 import { getQueueToken } from '@nestjs/bullmq';
-import { QUEUES } from '@nit/shared';
+import { AI_OPINION_JOB_OPTIONS, QUEUES } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -196,6 +198,58 @@ describe('Staff issues (e2e)', () => {
     expect(second.body.items[0].id).toBe(ids[1]);
   });
 
+  it('orders issues of the same priority by severity, then support, then the one waiting longest', async () => {
+    // Four issues on the life-safety floor, so all at 90, made in this order.
+    const title = `Tie ${newId('report').slice(-8)}`;
+    const tied = async (severity: 'medium' | 'critical', upvotes: number): Promise<string> => {
+      const { issueId } = await db.transaction((tx) =>
+        createIssueFromReport(tx, {
+          reportId: newId('report'),
+          refCode: newRefCode(),
+          status: 'reported',
+          category: 'pothole',
+          severity,
+          hazards: ['electrical'],
+          title: { en: title },
+          description: null,
+          location: { lat: 33.98, lng: 35.63 },
+          fieldRoleId: null,
+          needsReview: false,
+          reportedAt: new Date(),
+          photos: [],
+        }),
+      );
+      created.push(issueId);
+      await db.update(issue).set({ upvoteCount: upvotes }).where(eq(issue.id, issueId));
+      expect(await refreshIssuePriority(db, issueId)).toBe(90);
+      return issueId;
+    };
+    const waitingLongest = await tied('medium', 0);
+    const newest = await tied('medium', 0);
+    const supported = await tied('medium', 5);
+    const critical = await tied('critical', 0);
+    const order = [critical, supported, waitingLongest, newest];
+
+    const page = (query: object) =>
+      request(http)
+        .get('/v1/staff/issues')
+        .query({ sort: 'priority', search: title, ...query })
+        .set(as('manager'))
+        .expect(200);
+    const all = await page({ limit: 100 });
+    expect(all.body.items.map((item: { id: string }) => item.id)).toEqual(order);
+
+    // Page by page, the same order, with no issue twice and none skipped.
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const { body } = await page({ limit: 1, ...(cursor ? { cursor } : {}) });
+      seen.push(...body.items.map((item: { id: string }) => item.id));
+      cursor = body.nextCursor ?? undefined;
+    } while (cursor);
+    expect(seen).toEqual(order);
+  });
+
   it('raises the priority of an issue that only waits, on the hourly refresh', async () => {
     const id = await newIssue();
     const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 3600_000);
@@ -213,6 +267,30 @@ describe('Staff issues (e2e)', () => {
     // 20 for a medium severity, 15 for two weeks of waiting. The version is untouched.
     expect(row).toEqual({ score: 35, version: 1 });
     expect(await refreshOpenPriorities(db)).toBe(0);
+  });
+
+  it('does not undo a change saved while the hourly refresh was at work', async () => {
+    const id = await newIssue();
+    const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 3600_000);
+    await db.update(issue).set({ reportedAt: twoWeeksAgo }).where(eq(issue.id, id));
+    const scoreOf = async () =>
+      (await db.select({ score: issue.priorityScore }).from(issue).where(eq(issue.id, id)))[0]!
+        .score;
+
+    let hourly: Promise<number> | undefined;
+    let withSupporters = 0;
+    await db.transaction(async (tx) => {
+      // Forty residents support the issue: saved with its new score, not committed yet.
+      await tx.update(issue).set({ upvoteCount: 40 }).where(eq(issue.id, id));
+      withSupporters = (await refreshIssuePriority(tx, id))!;
+      // The hourly refresh starts now and reads the issue as it was before that change.
+      hourly = refreshOpenPriorities(db);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    await hourly;
+    // 35 without the supporters (see the test above): what the refresh read must not win.
+    expect(withSupporters).toBeGreaterThan(35);
+    expect(await scoreOf()).toBe(withSupporters);
   });
 
   it('shows the manager an issue the AI thinks may be the same, until it is closed', async () => {
@@ -418,9 +496,13 @@ describe('Staff issues (e2e)', () => {
     expect(resolved.body.resolutionCheck).toBeNull();
     const jobs = app.get<Queue>(getQueueToken(QUEUES.verification));
     const queued = await jobs.getJobs(['waiting', 'delayed', 'active', 'completed']);
-    expect(queued.filter((job) => job.data.issueId === id).map((job) => job.data)).toEqual([
+    const mine = queued.filter((job) => job.data.issueId === id);
+    expect(mine.map((job) => job.data)).toEqual([
       expect.objectContaining({ municipalityId: 'mun_demo', issueId: id }),
     ]);
+    // A busy AI is asked again for about two hours, not three times in fifteen seconds.
+    expect(mine[0]!.opts.attempts).toBe(AI_OPINION_JOB_OPTIONS.attempts);
+    expect(mine[0]!.opts.backoff).toEqual(AI_OPINION_JOB_OPTIONS.backoff);
     // What the worker writes once the AI answered: an opinion, the issue stays resolved.
     await db.insert(issueEvent).values({
       issueId: id,
@@ -511,6 +593,69 @@ describe('Staff issues (e2e)', () => {
       .set(as('lighting'))
       .send({ category: 'sidewalk', version: 2 })
       .expect(404);
+  });
+
+  it('lets staff correct the hazards the AI saw, which moves the priority at once', async () => {
+    const id = await newIssue();
+    const correct = (body: object) =>
+      request(http).patch(`/v1/staff/issues/${id}/classification`).set(as('roads')).send(body);
+
+    // A bare wire the AI did not see: a hazard that can kill lifts the issue to the floor.
+    const raised = await correct({ hazards: ['electrical', 'electrical'], version: 1 }).expect(200);
+    expect(raised.body).toMatchObject({
+      hazards: ['electrical'],
+      category: 'pothole',
+      severity: 'medium',
+      priorityScore: 90,
+      version: 2,
+    });
+    expect(raised.body.priorityReasons[0].code).toBe('life_safety_floor');
+
+    // Nothing dangerous after all: the list is emptied, and the score is the severity's alone.
+    const cleared = await correct({ hazards: [], severity: 'low', version: 2 }).expect(200);
+    expect(cleared.body).toMatchObject({ hazards: [], severity: 'low', version: 3 });
+    expect(cleared.body.priorityReasons.map((r: { code: string }) => r.code)).toEqual(['severity']);
+
+    // A correction of the severity alone leaves the hazards as they are.
+    await correct({ hazards: ['flooding'], version: 3 }).expect(200);
+    const kept = await correct({ severity: 'medium', version: 4 }).expect(200);
+    expect(kept.body.hazards).toEqual(['flooding']);
+
+    const unknown = await correct({ hazards: ['dragons'], version: 5 }).expect(400);
+    expect(unknown.body.error.details.fields[0].path).toBe('hazards.0');
+
+    // The history keeps what the list was before, as for the category and the severity.
+    const events = await db
+      .select({ data: issueEvent.data })
+      .from(issueEvent)
+      .where(and(eq(issueEvent.issueId, id), eq(issueEvent.type, 'classified')))
+      .orderBy(issueEvent.id);
+    expect(events.map((event) => event.data)).toEqual([
+      {
+        category: 'pothole',
+        severity: 'medium',
+        hazards: ['electrical'],
+        previous: { category: 'pothole', severity: 'medium', hazards: [] },
+      },
+      {
+        category: 'pothole',
+        severity: 'low',
+        hazards: [],
+        previous: { category: 'pothole', severity: 'medium', hazards: ['electrical'] },
+      },
+      {
+        category: 'pothole',
+        severity: 'low',
+        hazards: ['flooding'],
+        previous: { category: 'pothole', severity: 'low', hazards: [] },
+      },
+      // The hazards were not part of this correction.
+      {
+        category: 'pothole',
+        severity: 'medium',
+        previous: { category: 'pothole', severity: 'low' },
+      },
+    ]);
   });
 
   it('merges a duplicate into the kept issue, moving its supporters and reports', async () => {

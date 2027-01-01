@@ -101,6 +101,24 @@ This starts two programs and restarts them when you change code:
 
 Leave this terminal open. Stop both with **Ctrl+C**.
 
+### 7.1 With the AI service (optional)
+
+Without it the backend uses a stand-in of its own: it classifies a report from keywords in its
+text, translates nothing and never looks at a photo. That is enough to try every route. To run
+the real service, which lives in the `ai/` folder next to `backend/`:
+
+1. In `ai/`: copy `.env.example` to `.env`, run `pnpm install`, then `pnpm dev`. It listens on
+   http://localhost:8000. As copied, it answers from fixed rules and needs no key
+   (`AI_PROVIDER=stub`); with `AI_PROVIDER=openrouter`, a key and a model it asks a model, which
+   costs money.
+2. In `backend/.env`: set `CIVIC_AI_URL=http://localhost:8000` and `CIVIC_AI_TOKEN` to the value
+   of `CIVIC_AI_TOKEN` in `ai/.env`.
+3. Start `pnpm dev` again. The worker says in its log whether it reached the service: one line
+   when it answered, an error line naming the setting to look at when it did not.
+
+The service downloads the photos of a report from the API, so the API must be running and
+`PHOTO_ALLOWED_ORIGINS` in `ai/.env` must name its address (http://localhost:3000 as copied).
+
 ## 8. Open Swagger
 
 Open **http://localhost:3000/v1/docs** in your browser.
@@ -240,7 +258,8 @@ All in the `backend/` folder of the repository:
 - [`docs/backend-plan.md`](backend-plan.md): what is done, what comes next, and the open decisions.
 - [`docs/backend-conventions.md`](backend-conventions.md): error codes, validation codes,
   languages, branches.
-- [`docs/ai-contract.md`](ai-contract.md): **for the AI service**, the three endpoints the backend
-  calls and their exact format.
+- [`docs/ai-contract.md`](ai-contract.md): **for the AI service**, the endpoints the backend
+  calls (three it needs, four it can do without) and their exact format.
 
-Questions or problems: ask Mariam.
+Questions or problems: ask Maroun, who owns the backend since 30 December 2026. Mariam Srour
+built it until then.

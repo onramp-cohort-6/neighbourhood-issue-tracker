@@ -26,6 +26,11 @@ const envSchema = z
     /** New device IDs one network address may get per hour. 0 turns the limit off. */
     DEVICES_PER_ADDRESS_PER_HOUR: z.coerce.number().int().min(0).default(60),
     /**
+     * Devices at one network address that may support the same issue in a day. Mobile
+     * networks share addresses, so it is not one. 0 turns the limit off.
+     */
+    SUPPORTS_PER_ADDRESS_PER_ISSUE_PER_DAY: z.coerce.number().int().min(0).default(10),
+    /**
      * How many proxies stand between the internet and the API (a load balancer, Caddy, …).
      * With the wrong number, every resident seems to come from the proxy's address.
      */
@@ -62,6 +67,18 @@ const envSchema = z
       .string()
       .refine((value) => value.includes('{token}'), 'must contain {token}')
       .default('http://localhost:3001/setup-password?token={token}'),
+    /**
+     * The page of the resident app that confirms a follow, with `{token}`: the same value
+     * as the worker's, which writes the link. Set: an address gets updates about an issue
+     * only after it opened the link of a confirmation email. Unset: a follow counts at once.
+     */
+    FOLLOW_CONFIRM_URL: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z
+        .string()
+        .refine((value) => value.includes('{token}'), 'must contain {token}')
+        .optional(),
+    ),
     /** Serves the API docs (Swagger) at `/v1/docs`. `false` hides them: the routes answer 404. */
     API_DOCS_ENABLED: z
       .preprocess(

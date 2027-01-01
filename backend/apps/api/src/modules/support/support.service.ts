@@ -10,6 +10,7 @@ import type { SupportRemoved, SupportResponse } from '@nit/shared';
 import { deviceKey } from '../../common/auth/device-id.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { JobQueue } from '../../infra/queue/job-queue.js';
+import { IssueActionLimitService } from '../devices/issue-action-limit.service.js';
 import { SupportRepository } from './support.repository.js';
 
 const notFound = () => new AppError('NOT_FOUND', 'Issue not found');
@@ -32,14 +33,21 @@ export class SupportService {
     @Inject(SupportRepository) private readonly repo: SupportRepository,
     @Inject(TenantDbProvider) private readonly tenants: TenantDbProvider,
     @Inject(JobQueue) private readonly jobs: JobQueue,
+    @Inject(IssueActionLimitService) private readonly limits: IssueActionLimitService,
   ) {}
 
-  async support(deviceId: string, issueId: string): Promise<SupportResponse> {
+  async support(deviceId: string, issueId: string, address?: string): Promise<SupportResponse> {
     // A device's report of this issue already counts as its support.
     const reported = await this.repo.reportedBy(deviceKey(deviceId), issueId);
+    const counted = await this.limits.consume('support', { deviceId, issueId, address });
+    // Only a support that was added uses up the day: not a repeat, not a refused one.
     const { result, upvoteCount } = await this.change(deviceId, issueId, (tx, supporter) =>
       addSupportToIssue(tx, { issueId, supporter, alreadyCounted: reported }),
-    );
+    ).catch(async (error: unknown) => {
+      await counted.giveBack();
+      throw error;
+    });
+    if (result !== 'added') await counted.giveBack();
     return { issueId, upvoteCount, added: result === 'added' };
   }
 

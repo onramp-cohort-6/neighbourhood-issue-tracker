@@ -85,6 +85,48 @@
       "when": 1798506530021,
       "tag": "0011_issue_still_there",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798639541390,
+      "tag": "0012_digest_ai_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798643572344,
+      "tag": "0013_issue_held_back",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798645243169,
+      "tag": "0014_issue_edited",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798646529727,
+      "tag": "0015_issue_resident_category",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798652906270,
+      "tag": "0016_drop_issue_embedding_idx",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798655539372,
+      "tag": "0017_area",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import type { SummarizeDigestRequest, SummarizeDigestResponse } from './ai-contract.js';
+import type { AnswerMeta, SummarizeDigestRequest, SummarizeDigestResponse } from './ai-contract.js';
 import type { Hazard } from './hazards.js';
 import type { IssueCategory, IssueSeverity } from './issue.js';
 import type { CoreLocale, LocalizedText, Locale } from './locale.js';
@@ -12,6 +12,8 @@ import type { ResolutionVerdict } from './resolution.js';
  *
  * - Never throw. A failure returns `{ ok: false }` and the backend carries on: the
  *   issue is created with `needsReview` so staff still get it.
+ * - Say whether a failure may pass (`mayPass`): the backend runs such a report again
+ *   before it carries on without the analysis.
  * - Return only codes from the lists in @nit/shared (categories, severities).
  * - Stay under `CIVIC_AI_TIMEOUT_MS`; the backend gives up after that.
  *
@@ -55,10 +57,20 @@ export type ReportAnalysis =
        * compared with the vectors of nearby issues in the duplicate check.
        */
       embedding?: IssueEmbedding;
-      /** What produced the analysis. Kept in the issue's history. */
-      meta?: { model: string; promptVersion: string; latencyMs: number };
+      /** What produced the analysis; no model when its `model` is null. Kept in the issue's history. */
+      meta?: AnswerMeta;
     }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      /** A short code-like reason (`status 503`, `TimeoutError`). Never resident text. */
+      reason: string;
+      /**
+       * True when asking again may succeed (the service was busy, down or too slow).
+       * False or absent when the same answer would come back (a refused request, a bad
+       * answer).
+       */
+      mayPass?: boolean;
+    };
 
 export interface IssueEmbedding {
   model: string;
@@ -93,18 +105,46 @@ export interface DuplicateMatch {
   /** One of the candidates, or null when the verdict is `different`. */
   issueId: string | null;
   confidence: number;
+  /** What produced the verdict, when the service says. */
+  meta?: AnswerMeta;
+}
+
+export interface FieldRoleMatch {
+  /** One of the roles given, or null when none fits. */
+  fieldRoleId: string | null;
+  /** What chose it, when the service says. A null `model` in it: a rule, not a model. */
+  meta?: AnswerMeta;
+}
+
+/** Whether a model had a part in an answer: no, when the answer says that a rule decided. */
+export function decidedBy(meta: AnswerMeta | undefined): 'ai' | 'rule' {
+  return meta && meta.model === null ? 'rule' : 'ai';
+}
+
+export interface ResolutionOpinion {
+  verdict: ResolutionVerdict;
+  confidence: number;
+  meta?: AnswerMeta;
+}
+
+/**
+ * The AI could not be asked, for a reason that may pass (no connection, a timeout, too
+ * busy). `busy` says which: whoever asked should ask again later.
+ */
+export interface AiBusy {
+  busy: string;
 }
 
 export interface CivicAI {
   analyzeReport(report: ReportForAnalysis): Promise<ReportAnalysis>;
   /**
    * Picks the field role that should handle an issue from the municipality's roles.
-   * Null when none fits; the issue then waits for a manager to assign it.
+   * No role when none fits; the issue then waits for a manager to assign it.
    */
   matchFieldRole(
     issue: { category: IssueCategory; title: LocalizedText; description: LocalizedText | null },
     roles: readonly FieldRoleCandidate[],
-  ): Promise<string | null>;
+  ): Promise<FieldRoleMatch>;
   /**
    * Is the report one of these open issues? Null when it cannot say (the service does
    * not offer it, or failed): the backend then falls back on distance and category.
@@ -120,14 +160,15 @@ export interface CivicAI {
   ): Promise<DuplicateMatch | null>;
   /**
    * Do the photos taken after the work show the reported problem fixed? An opinion
-   * only. Null when it cannot say (not offered, failed).
+   * only. Null when it cannot say and asking again would change nothing (not offered,
+   * refused); `busy` when it could not be asked for a reason that may pass.
    */
   verifyResolution(input: {
     category: IssueCategory;
     title: LocalizedText;
     beforePhotoPaths: readonly string[];
     afterPhotoPaths: readonly string[];
-  }): Promise<{ verdict: ResolutionVerdict; confidence: number } | null>;
+  }): Promise<ResolutionOpinion | AiBusy | null>;
   /** A week's figures in sentences. Null when it cannot (not offered, failed). */
   summarizeDigest(figures: SummarizeDigestRequest): Promise<SummarizeDigestResponse | null>;
 }

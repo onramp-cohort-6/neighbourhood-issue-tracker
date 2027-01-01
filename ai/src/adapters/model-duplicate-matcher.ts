@@ -1,8 +1,5 @@
-import type {
-  DuplicateCandidate,
-  MatchDuplicateRequest,
-  MatchDuplicateResponse,
-} from '../contract/match-duplicate.js';
+import type { MatchDuplicateRequest, MatchDuplicateResponse } from '@nit/shared';
+import type { DuplicateCandidate } from '../ports/duplicate-matcher.js';
 import { rankCandidates, type RankingOptions } from '../domain/duplicate-score.js';
 import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
 import { ProviderError } from '../ports/llm-provider.js';
@@ -12,7 +9,7 @@ import {
   comparisonSchema,
   matchDuplicateUserText,
 } from '../prompts/match-duplicate.v1.js';
-import { inTurn, type ModelWork } from './model-work.js';
+import { inTurn, Made, type ModelWork } from './model-work.js';
 import { usablePhotos, type PhotoLoader } from './photo-loader.js';
 import { noCandidateLeft } from './rule-duplicate-matcher.js';
 
@@ -24,6 +21,8 @@ const MAX_COMPARISONS = 2;
 const MIN_TIME_FOR_ANOTHER_MS = 7000;
 
 type Compared = Pick<MatchDuplicateResponse, 'verdict' | 'confidence'>;
+/** The answer before the note on what produced it. */
+type Decided = Omit<MatchDuplicateResponse, 'meta'>;
 
 /**
  * The duplicate check with a vision model.
@@ -42,6 +41,11 @@ export class ModelDuplicateMatcher implements DuplicateMatcher {
   constructor(private readonly options: ModelWork & RankingOptions & { loadPhotos: PhotoLoader }) {}
 
   async matchDuplicate(request: MatchDuplicateRequest): Promise<MatchDuplicateResponse> {
+    const made = new Made(MATCH_DUPLICATE_VERSION);
+    return { ...(await this.decide(request, made)), meta: made.meta };
+  }
+
+  private async decide(request: MatchDuplicateRequest, made: Made): Promise<Decided> {
     const { ranked } = rankCandidates(request.report.category, request.candidates, {
       similarityFloor: this.options.similarityFloor,
     });
@@ -54,10 +58,10 @@ export class ModelDuplicateMatcher implements DuplicateMatcher {
       // Without the new report's photos nothing can be compared: a person decides.
       if (!ofReport) return { verdict: 'unsure', issueId: best.candidate.issueId, confidence: 0 };
 
-      let unsure: MatchDuplicateResponse | null = null;
+      let unsure: Decided | null = null;
       let leastSure = 1;
       for (const { candidate } of ranked.slice(0, MAX_COMPARISONS)) {
-        const compared = await this.compare(request.report, candidate, ofReport, deadline);
+        const compared = await this.compare(request.report, candidate, ofReport, deadline, made);
         if (compared.verdict === 'same') return { ...compared, issueId: candidate.issueId };
         if (compared.verdict === 'unsure') unsure ??= { ...compared, issueId: candidate.issueId };
         leastSure = Math.min(leastSure, compared.confidence);
@@ -78,20 +82,23 @@ export class ModelDuplicateMatcher implements DuplicateMatcher {
     candidate: DuplicateCandidate,
     ofReport: readonly Buffer[],
     deadline: number,
+    made: Made,
   ): Promise<Compared> {
     const ofCandidate = await this.photos(candidate.photoUrls);
     if (!ofCandidate) return { verdict: 'unsure', confidence: 0 };
-    const { value } = await this.options.llm.generate({
-      task: 'match-duplicate',
-      promptVersion: MATCH_DUPLICATE_VERSION,
-      system: MATCH_DUPLICATE_SYSTEM,
-      userText: matchDuplicateUserText(report, candidate, ofReport.length, ofCandidate.length),
-      images: [...ofReport, ...ofCandidate],
-      schemaName: 'duplicate_comparison',
-      schema: comparisonSchema,
-      maxOutputTokens: this.options.maxOutputTokens,
-      deadline,
-    });
+    const { value } = made.by(
+      await this.options.llm.generate({
+        task: 'match-duplicate',
+        promptVersion: MATCH_DUPLICATE_VERSION,
+        system: MATCH_DUPLICATE_SYSTEM,
+        userText: matchDuplicateUserText(report, candidate, ofReport.length, ofCandidate.length),
+        images: [...ofReport, ...ofCandidate],
+        schemaName: 'duplicate_comparison',
+        schema: comparisonSchema,
+        maxOutputTokens: this.options.maxOutputTokens,
+        deadline,
+      }),
+    );
     // Checked again here: not every provider holds a model to the schema it was given,
     // and a verdict that is none of the three must not pass as "different".
     const compared = comparisonSchema.safeParse(value);

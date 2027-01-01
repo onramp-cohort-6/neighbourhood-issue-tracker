@@ -11,7 +11,7 @@ import {
   newRefCode,
   type MunicipalityDb,
 } from '@nit/db';
-import type { CivicAI } from '@nit/shared';
+import { RESOLUTION_FLAG_AT_CONFIDENCE, type CivicAI } from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
 import { InfraModule } from '../src/infra/infra.module.js';
@@ -68,6 +68,25 @@ describe('Resolution check (e2e)', () => {
 
   const events = (id: string) =>
     db.select().from(issueEvent).where(eq(issueEvent.issueId, id)).orderBy(asc(issueEvent.id));
+
+  it('keeps which model and prompt gave the opinion, as the other entries do', async () => {
+    const id = await resolvedIssue();
+    const meta = { model: 'test-model', promptVersion: 'verify-resolution.v1', latencyMs: 30 };
+    vi.spyOn(ai, 'verifyResolution').mockResolvedValueOnce({
+      verdict: 'resolved',
+      confidence: 0.8,
+      meta,
+    });
+
+    await checks.check('mun_demo', id);
+
+    expect((await events(id)).at(-1)?.data).toEqual({
+      reason: 'RESOLUTION_CHECK',
+      verdict: 'resolved',
+      confidence: 0.8,
+      ai: meta,
+    });
+  });
 
   it("writes the AI's opinion on the photos of the fix to the issue's history", async () => {
     const id = await resolvedIssue();
@@ -161,6 +180,39 @@ describe('Resolution check (e2e)', () => {
     await resolvedWith(id, 1);
     expect(await checks.check('mun_demo', id)).toBe('resolved');
     spy.mockRestore();
+  });
+
+  it('asks again when the AI could not be asked for a reason that may pass', async () => {
+    const id = await resolvedIssue();
+    const spy = vi
+      .spyOn(ai, 'verifyResolution')
+      .mockResolvedValueOnce({ busy: 'status 503' })
+      .mockResolvedValueOnce({ verdict: 'resolved', confidence: 0.9 });
+    // The job fails, so the queue runs it again; nothing is written meanwhile.
+    await expect(checks.check('mun_demo', id)).rejects.toThrow('status 503');
+    expect(await events(id)).toHaveLength(0);
+    expect(await checks.check('mun_demo', id)).toBe('resolved');
+    expect(await events(id)).toHaveLength(1);
+    spy.mockRestore();
+  });
+
+  it('marks the issue for the manager when the AI is sure the problem is not fixed', async () => {
+    const flagOf = async (id: string) =>
+      (await db.select().from(issue).where(eq(issue.id, id)))[0]!;
+    const opinions = [
+      { verdict: 'not_resolved', confidence: RESOLUTION_FLAG_AT_CONFIDENCE, flagged: true },
+      { verdict: 'not_resolved', confidence: RESOLUTION_FLAG_AT_CONFIDENCE - 0.1, flagged: false },
+      { verdict: 'resolved', confidence: 0.99, flagged: false },
+      { verdict: 'cannot_tell', confidence: 0.99, flagged: false },
+    ] as const;
+    for (const { verdict, confidence, flagged } of opinions) {
+      const id = await resolvedIssue();
+      const spy = vi.spyOn(ai, 'verifyResolution').mockResolvedValueOnce({ verdict, confidence });
+      expect(await checks.check('mun_demo', id)).toBe(verdict);
+      // An opinion: the issue stays resolved either way.
+      expect(await flagOf(id)).toMatchObject({ status: 'resolved', needsReview: flagged });
+      spy.mockRestore();
+    }
   });
 
   it('writes nothing when nobody could look at the photos', async () => {

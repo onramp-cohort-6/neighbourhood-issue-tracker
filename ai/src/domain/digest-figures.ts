@@ -1,9 +1,9 @@
-import { CORE_LOCALES } from '@nit/shared';
+import {
+  CORE_LOCALES,
+  type SummarizeDigestRequest,
+  type SummarizeDigestResponse,
+} from '@nit/shared';
 import { numbersIn } from './number-grounding.js';
-import type {
-  SummarizeDigestRequest,
-  SummarizeDigestResponse,
-} from '../contract/summarize-digest.js';
 
 /**
  * THE FIGURES OF A DIGEST
@@ -114,6 +114,19 @@ export function quietDigest(): SummarizeDigestResponse {
   };
 }
 
+/** A request may carry titles of 2 000 characters; a highlight holds 500. */
+const TITLE_SHOWN = 200;
+
+function shortTitle(title: string): string {
+  // By character, not by code unit: half an emoji must not end a title.
+  const characters = [...title];
+  if (characters.length <= TITLE_SHOWN) return title;
+  return `${characters
+    .slice(0, TITLE_SHOWN - 1)
+    .join('')
+    .trimEnd()}…`;
+}
+
 /**
  * A digest made of the figures alone, with no model: labels and numbers. It is what
  * the service answers when it runs without a model, and it shows the least a digest
@@ -140,7 +153,7 @@ export function templateDigest(request: SummarizeDigestRequest): SummarizeDigest
       const text: SummarizeDigestResponse['headline'] = {};
       for (const locale of CORE_LOCALES) {
         const title = issue.title[locale];
-        if (title) text[locale] = `${title} (${days[locale]} ${issue.daysOpen})`;
+        if (title) text[locale] = `${shortTitle(title)} (${days[locale]} ${issue.daysOpen})`;
       }
       return { text, refCodes: [issue.refCode] };
     }),

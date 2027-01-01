@@ -8,8 +8,10 @@ import {
   desc,
   eq,
   followerToken,
+  followersToNotify,
   inArray,
   mainSchema,
+  markNotified,
   municipalitySchema,
   newId,
   newRefCode,
@@ -20,6 +22,7 @@ import {
 import { Mailer, type MailMessage } from '@nit/mail';
 import {
   DAY_MS,
+  FOLLOWER_EMAIL_JOB_OPTIONS,
   FOLLOWS_PER_DAY,
   QUEUES,
   redisConnection,
@@ -31,6 +34,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // The worker's own processors, run in-process: this test plays the worker's part.
 import { MunicipalitiesRepository } from '../../worker/src/municipalities/municipalities.repository.js';
+import { CleanupProcessor } from '../../worker/src/processors/cleanup.processor.js';
 import { IndexSyncProcessor } from '../../worker/src/processors/index-sync.processor.js';
 import { NotificationsProcessor } from '../../worker/src/processors/notifications.processor.js';
 import { ENV, type Env } from '../src/config/env.js';
@@ -158,6 +162,13 @@ describe('Following an issue by email (e2e)', () => {
     const queued = await queues[1]!.getJobs(['waiting']);
     const mine = queued.filter((job) => job.data.issueId === issueId && job.data.status === to);
     expect(mine.map((job) => job.id)).toEqual([statusNoticeJobId(MUNICIPALITY, change!.id)]);
+    // A mail server is down for minutes, not seconds: the job waits a minute, then twice as
+    // long each time, and covers about two hours before it is left with the failed jobs.
+    const { attempts, backoff } = mine[0]!.opts;
+    expect({ attempts, backoff }).toEqual({
+      attempts: FOLLOWER_EMAIL_JOB_OPTIONS.attempts,
+      backoff: FOLLOWER_EMAIL_JOB_OPTIONS.backoff,
+    });
     mailer.sent = [];
     return mine[0]!.data as Parameters<NotificationsProcessor['handle']>[0];
   }
@@ -167,7 +178,8 @@ describe('Following an issue by email (e2e)', () => {
     const email = address('Layla');
     const first = await follow(id, { email, locale: 'fr' }).expect(202);
     const second = await follow(id, { email: email.toUpperCase(), locale: 'en' }).expect(202);
-    expect([first.body, second.body]).toEqual([{ accepted: true }, { accepted: true }]);
+    const accepted = { accepted: true, confirmationNeeded: false };
+    expect([first.body, second.body]).toEqual([accepted, accepted]);
     const rows = await followersOf(id);
     expect(rows).toMatchObject([
       { municipalityId: MUNICIPALITY, email: email.toLowerCase(), locale: 'fr', notifiedChange: 0 },
@@ -225,6 +237,19 @@ describe('Following an issue by email (e2e)', () => {
     expect(mailer.sent).toHaveLength(2);
   });
 
+  it('keeps the newest change a follower was emailed about when an older job ends later', async () => {
+    const id = await newIssue();
+    await follow(id, { email: address('race') }).expect(202);
+    const [row] = await followersOf(id);
+    const token = followerToken(secret, row!.id);
+    // Two jobs read the follower before either wrote: the newer change is recorded first.
+    await markNotified(mainDb, row!.id, token, 7);
+    await markNotified(mainDb, row!.id, token, 5);
+    expect((await followersOf(id))[0]!.notifiedChange).toBe(7);
+    // So a second run of the newer job finds nobody left to email.
+    expect(await followersToNotify(mainDb, id, 7)).toHaveLength(0);
+  });
+
   it('ends one follow from the link in an email, and deletes all when the issue closes', async () => {
     const id = await newIssue();
     const [stays, leaves] = [address('stays'), address('leaves')];
@@ -249,36 +274,106 @@ describe('Following an issue by email (e2e)', () => {
     expect(await followersOf(id)).toHaveLength(0);
   });
 
-  it('moves the followers of a merged issue to the one that stays open', async () => {
-    const [closed, kept] = [await newIssue(), await newIssue()];
-    const [both, onlyClosed] = [address('both'), address('only-closed')];
-    await follow(closed, { email: both, locale: 'en' }).expect(202);
-    await follow(closed, { email: onlyClosed, locale: 'fr' }).expect(202);
+  it('moves the followers of a merged issue to the one that is kept', async () => {
+    const [merged, kept] = [await newIssue(), await newIssue()];
+    const [onlyMerged, both] = [address('only-merged'), address('both')];
+    await follow(merged, { email: onlyMerged, locale: 'en' }).expect(202);
+    await follow(merged, { email: both, locale: 'fr' }).expect(202);
     await follow(kept, { email: both, locale: 'ar' }).expect(202);
 
-    const detail = await request(http).get(`/v1/staff/issues/${closed}`).set(manager).expect(200);
+    const detail = await request(http).get(`/v1/staff/issues/${merged}`).set(manager).expect(200);
     await request(http)
-      .post(`/v1/staff/issues/${closed}/merge`)
+      .post(`/v1/staff/issues/${merged}/merge`)
       .set(manager)
       .send({ intoIssueId: kept, version: detail.body.version as number })
       .expect(200);
-    // Both are told about the merge; the one already following the kept issue is not doubled.
-    expect(await notices.handle(await noticeOf(closed, 'duplicate'))).toEqual({
-      sent: 2,
-      removed: 1,
-      moved: 1,
-    });
-    expect(await followersOf(closed)).toHaveLength(0);
-    const now = (await followersOf(kept)).map((row) => [row.email, row.locale]).sort();
-    expect(now).toEqual(
-      [
-        [both, 'ar'],
-        [onlyClosed, 'fr'],
-      ].sort(),
-    );
+    const notice = await noticeOf(merged, 'duplicate');
+    expect(await notices.handle(notice)).toEqual({ sent: 2, removed: 1, moved: 1 });
 
-    // The next change of the kept issue reaches both.
+    // The last email about the merged report says where its news comes from now.
+    const toMoved = mailer.sent.find((mail) => mail.to === onlyMerged)!;
+    expect(toMoved.text).toContain('merged with another report');
+    expect(toMoved.text).toContain(`https://app.test/resident?issue=${kept}`);
+    expect(toMoved.text).not.toContain(`issue=${merged}`);
+
+    // Nobody follows the merged issue any more; the kept one has each address once, in the
+    // language it chose there.
+    expect(await followersOf(merged)).toHaveLength(0);
+    const now = (await followersOf(kept)).map((row) => `${row.email} ${row.locale}`).sort();
+    expect(now).toEqual([`${onlyMerged} en`, `${both} ar`].sort());
+    // The job runs again: nothing is sent or moved twice.
+    expect(await notices.handle(notice)).toEqual({ sent: 0, removed: 0, moved: 0 });
+
+    // The next change of the kept issue reaches both, once each.
     expect(await notices.handle(await staffMove(kept, 'acknowledged'))).toMatchObject({ sent: 2 });
+    expect(mailer.sent.map((mail) => mail.to).sort()).toEqual([onlyMerged, both].sort());
+  });
+
+  it('moves the others at a merge while one address takes no email, and a follow confirmed on either counts', async () => {
+    const [merged, kept] = [await newIssue(), await newIssue()];
+    const [fine, refused, pending] = [address('fine'), address('refused'), address('pending')];
+    // A device of its own: the others of this file use up most of the shared one's day.
+    const own = (await request(http).post('/v1/devices').expect(201)).body.deviceId as string;
+    for (const email of [fine, refused, pending]) await follow(merged, { email }, own).expect(202);
+    await follow(kept, { email: pending }, own).expect(202);
+    // Asked to confirm on the kept issue and not done yet; confirmed on the merged one.
+    await mainDb
+      .update(issueFollower)
+      .set({ confirmedAt: null })
+      .where(and(eq(issueFollower.issueId, kept), eq(issueFollower.email, pending)));
+
+    const detail = await request(http).get(`/v1/staff/issues/${merged}`).set(manager).expect(200);
+    await request(http)
+      .post(`/v1/staff/issues/${merged}/merge`)
+      .set(manager)
+      .send({ intoIssueId: kept, version: detail.body.version as number })
+      .expect(200);
+    const notice = await noticeOf(merged, 'duplicate');
+    mailer.failing.add(refused);
+    await expect(notices.handle(notice)).rejects.toThrow('1 of 3 emails not sent');
+
+    // The next try still finds the one who got nothing; the others follow the kept issue.
+    expect((await followersOf(merged)).map((row) => row.email)).toEqual([refused]);
+    const now = await followersOf(kept);
+    expect(now.map((row) => row.email).sort()).toEqual([fine, pending].sort());
+    expect(now.every((row) => row.confirmedAt !== null)).toBe(true);
+
+    mailer.sent = [];
+    expect(await notices.handle(notice)).toEqual({ sent: 1, removed: 0, moved: 1 });
+    expect(mailer.sent.map((mail) => mail.to)).toEqual([refused]);
+    expect(await followersOf(merged)).toHaveLength(0);
+  });
+
+  it('ends the follows of a closed issue also when the emails went out in a run that died', async () => {
+    const id = await newIssue();
+    await follow(id, { email: address('late') }).expect(202);
+    await notices.handle(await staffMove(id, 'acknowledged'));
+    const closed = await staffMove(id, 'cant_fix');
+    if (!('changeId' in closed)) throw new Error('not a status change');
+    // The first run sent its email and recorded it, then died before it deleted anybody.
+    const [row] = await followersOf(id);
+    await markNotified(mainDb, row!.id, followerToken(secret, row!.id), closed.changeId);
+    expect(await notices.handle(closed)).toEqual({ sent: 0, removed: 1 });
+    expect(mailer.sent).toHaveLength(0);
+    expect(await followersOf(id)).toHaveLength(0);
+  });
+
+  it('deletes old addresses also on a day the photo sweep fails', async () => {
+    const id = await newIssue();
+    await follow(id, { email: address('stale') }).expect(202);
+    await mainDb
+      .update(issueIndex)
+      .set({ status: 'resolved', updatedAt: new Date(Date.now() - 31 * DAY_MS) })
+      .where(eq(issueIndex.issueId, id));
+    // The photo sweep reads every municipality's database: one that is away fails it.
+    const photos = { sweep: () => Promise.reject(new Error('A municipality database is away')) };
+    const municipalities = { forEachActive: async () => ({ results: [], failed: [] }) };
+    const keepAll = { REPORT_RETENTION_DAYS: 0, PHOTO_RETENTION_DAYS: 0 };
+    const cleanup = new CleanupProcessor(mainDb, municipalities as never, photos as never, keepAll);
+    const job = { id: 'cleanup-test', data: {}, attemptsMade: 0, opts: {} };
+    // The job still fails, so it is tried again and seen; the addresses are gone all the same.
+    await expect(cleanup.process(job as never)).rejects.toThrow('is away');
+    expect(await followersOf(id)).toHaveLength(0);
   });
 
   it('forgets the followers of an issue closed a month ago, and no others', async () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HAZARDS } from './hazards.js';
 import { REF_CODE_PATTERN, idSchema } from './ids.js';
 import { ISSUE_STATUSES, allowedTransitions, type IssueStatus } from './issue-status.js';
 import { localizedTextSchema, type CoreLocale } from './locale.js';
@@ -43,6 +44,7 @@ export const ISSUE_EVENT_TYPES = [
   'assigned',
   'upvoted',
   'classified',
+  'edited',
   'note',
 ] as const;
 export type IssueEventType = (typeof ISSUE_EVENT_TYPES)[number];
@@ -125,9 +127,19 @@ export const issueSummarySchema = z.object({
     ),
   fieldRoleId: idSchema('fieldRole').nullable().describe('The role the issue is routed to.'),
   assigneeId: idSchema('account').nullable(),
+  areaId: idSchema('area')
+    .nullable()
+    .describe(
+      'The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.',
+    ),
   needsReview: z
     .boolean()
     .describe('True when the AI could not classify it: check category and severity by hand.'),
+  heldBack: z
+    .boolean()
+    .describe(
+      'True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue.',
+    ),
   version: z
     .number()
     .int()
@@ -148,6 +160,37 @@ export const issueMediaSchema = z.object({
 });
 export type IssueMedia = z.infer<typeof issueMediaSchema>;
 
+/** Who settled an automatic step: a model, or a rule that needs none. */
+export const DECIDED_BY = ['ai', 'rule'] as const;
+export type DecidedBy = (typeof DECIDED_BY)[number];
+
+export const issueEventAiSchema = z.object({
+  confidence: z
+    .number()
+    .min(0)
+    .max(1)
+    .nullable()
+    .describe('How sure the AI was, 0 to 1. Null when the step has no confidence.'),
+  model: z.string().nullable().describe('The model that answered. Null when a rule did.'),
+  promptVersion: z
+    .string()
+    .nullable()
+    .describe('The version of the instructions the model was given.'),
+  verdict: z
+    .string()
+    .nullable()
+    .describe(
+      'On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere.',
+    ),
+});
+export type IssueEventAi = z.infer<typeof issueEventAiSchema>;
+
+/** Per text field of an issue, a list of languages. */
+const machineTranslatedSchema = z.object({
+  title: z.array(z.string()),
+  description: z.array(z.string()),
+});
+
 export const issueEventSchema = z.object({
   id: z.number().int(),
   type: z.enum(ISSUE_EVENT_TYPES),
@@ -162,6 +205,31 @@ export const issueEventSchema = z.object({
     .describe(
       'On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `POSSIBLE_DUPLICATE`: the AI thinks this may be the issue in `possibleDuplicateOf`; a manager decides. `RESOLUTION_CHECK`: the AI opinion on the photos of the fix, in `resolutionCheck`. `TRANSFERRED`: another municipality passed the issue on to this one. `RESIDENTS_SAY_GONE`: three residents answered that the problem is no longer there; staff should check. Show your own text for each.',
     ),
+  category: z
+    .enum(ISSUE_CATEGORIES)
+    .nullable()
+    .describe('On a `classified` entry: the category it set. Null on every other entry.'),
+  fieldRoleId: idSchema('fieldRole')
+    .nullable()
+    .describe(
+      'On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.',
+    ),
+  matchedBy: z
+    .enum(DECIDED_BY)
+    .nullable()
+    .describe(
+      'What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.',
+    ),
+  edited: machineTranslatedSchema
+    .nullable()
+    .describe(
+      'On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry.',
+    ),
+  ai: issueEventAiSchema
+    .nullable()
+    .describe(
+      'What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI.',
+    ),
   at: z.iso.datetime(),
 });
 export type IssueEvent = z.infer<typeof issueEventSchema>;
@@ -173,6 +241,15 @@ export const issueDetailSchema = issueSummarySchema.extend({
   allowedTransitions: z
     .array(z.enum(ISSUE_STATUSES))
     .describe('Statuses the issue can move to now. Show only these buttons.'),
+  residentCategory: z
+    .enum(ISSUE_CATEGORIES)
+    .nullable()
+    .describe(
+      'The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.',
+    ),
+  machineTranslated: machineTranslatedSchema.describe(
+    'The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good.',
+  ),
   media: z.array(issueMediaSchema),
   history: z.array(issueEventSchema).describe('Newest first, at most 50 entries.'),
   resolvedAt: z.iso.datetime().nullable(),
@@ -180,7 +257,7 @@ export const issueDetailSchema = issueSummarySchema.extend({
   hazards: z
     .array(z.string())
     .describe(
-      'What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...).',
+      'What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`).',
     ),
   priorityReasons: z
     .array(
@@ -227,11 +304,14 @@ export const issueListQuerySchema = z
     category: csvOf(z.enum(ISSUE_CATEGORIES)).meta({ description: 'Comma-separated categories.' }),
     severity: csvOf(z.enum(ISSUE_SEVERITIES)).meta({ description: 'Comma-separated severities.' }),
     fieldRoleId: idSchema('fieldRole').optional(),
+    areaId: idSchema('area')
+      .optional()
+      .meta({ description: 'Only issues inside this area, from `GET /v1/staff/areas`.' }),
     assignedToMe: booleanQuery.meta({ description: '`true`: only issues assigned to me.' }),
     needsReview: booleanQuery.meta({ description: '`true`: only issues the AI could not handle.' }),
     sort: z.enum(ISSUE_SORTS).default('newest').meta({
       description:
-        '`priority` puts the most urgent first (see `priorityScore`); `most_upvoted` the most supported.',
+        '`priority` puts the most urgent first (see `priorityScore`), and among issues of the same score the more severe, then the more supported, then the one waiting longest; `most_upvoted` the most supported.',
     }),
     search: searchQuery,
     ...pageQueryShape,
@@ -293,17 +373,42 @@ export const assignBodySchema = z
   });
 export type AssignBody = z.infer<typeof assignBodySchema>;
 
+export const editTextsBodySchema = z
+  .object({
+    title: localizedTextSchema
+      .optional()
+      .describe('Only the languages to rewrite, e.g. `{ "en": "Open manhole" }`.'),
+    description: localizedTextSchema.optional().describe('Only the languages to rewrite.'),
+    version: z.number().int().min(1).describe('The `version` you last read.'),
+  })
+  .strict()
+  .refine((body) => body.title !== undefined || body.description !== undefined, {
+    message: 'Send title, description or both',
+    params: { code: 'REQUIRED' },
+  });
+export type EditTextsBody = z.infer<typeof editTextsBodySchema>;
+
 export const classifyBodySchema = z
   .object({
     category: z.enum(ISSUE_CATEGORIES).optional().describe('The right category.'),
     severity: z.enum(ISSUE_SEVERITIES).optional().describe('The right severity.'),
+    hazards: z
+      .array(z.enum(HAZARDS))
+      .max(HAZARDS.length)
+      .optional()
+      .describe(
+        'The whole right list of what makes it dangerous: it replaces the one the AI gave. Empty when nothing does.',
+      ),
     version: z.number().int().min(1).describe('The `version` you last read.'),
   })
   .strict()
-  .refine((body) => body.category !== undefined || body.severity !== undefined, {
-    message: 'Send category, severity or both',
-    params: { code: 'REQUIRED' },
-  });
+  .refine(
+    (body) => [body.category, body.severity, body.hazards].some((sent) => sent !== undefined),
+    {
+      message: 'Send category, severity, hazards or several of them',
+      params: { code: 'REQUIRED' },
+    },
+  );
 export type ClassifyBody = z.infer<typeof classifyBodySchema>;
 
 /**

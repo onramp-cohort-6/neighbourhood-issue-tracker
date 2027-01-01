@@ -1,14 +1,14 @@
 import {
-  DEFAULT_LOCALE,
-  LOCALIZED_TEXT_MAX_LENGTH,
-  isCoreLocale,
-  isSupportedLocale,
+  type AnalysisExtras,
   type AnalyzeReportRequest,
   type AnalyzeReportResponse,
+  DEFAULT_LOCALE,
+  LOCALIZED_TEXT_MAX_LENGTH,
   type MatchFieldRoleRequest,
   type TranslateRequest,
+  isCoreLocale,
+  isSupportedLocale,
 } from '@nit/shared';
-import type { AnalysisExtras } from '../contract/analysis-extras.js';
 import { embeddingText } from '../domain/embedding-text.js';
 import type {
   CivicEngine,
@@ -39,7 +39,7 @@ import {
   translationSchema,
 } from '../prompts/translate.v1.js';
 import type { ConcurrencyLimit } from './concurrency-limit.js';
-import { MIN_TIME_TO_ANSWER_MS } from './model-work.js';
+import { Made, MIN_TIME_TO_ANSWER_MS } from './model-work.js';
 import type { PhotoLoader } from './photo-loader.js';
 
 export interface ModelEngineOptions {
@@ -95,7 +95,10 @@ export class ModelEngine implements CivicEngine {
 
     // The photos are downloaded inside the turn: they are what takes the memory.
     return this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, async () => {
-      const photos = await this.options.loadPhotos(request.photoUrls);
+      // A second download is worth its time only while the model can still answer after it.
+      const photos = await this.options.loadPhotos(request.photoUrls, {
+        retryBefore: deadline - MIN_TIME_TO_ANSWER_MS,
+      });
       const { value, model } = await this.options.llm.generate({
         task: 'analyze-report',
         promptVersion: ANALYZE_REPORT_VERSION,
@@ -156,57 +159,74 @@ export class ModelEngine implements CivicEngine {
    * when several teams list it, or none does. Whatever it says, the answer is one of
    * the teams that were sent, or no team.
    */
-  async matchFieldRole({ issue, roles }: MatchFieldRoleRequest): Promise<MatchFieldRoleResponse> {
+  async matchFieldRole(request: MatchFieldRoleRequest): Promise<MatchFieldRoleResponse> {
+    const made = new Made(MATCH_FIELD_ROLE_VERSION);
+    return { fieldRoleId: await this.team(request, made), meta: made.meta };
+  }
+
+  private async team({ issue, roles }: MatchFieldRoleRequest, made: Made): Promise<string | null> {
     const listing = roles.filter((role) => role.categories.includes(issue.category));
     const [first, second] = listing;
-    if (first && !second) return { fieldRoleId: first.id };
-    if (roles.length === 0) return { fieldRoleId: null };
+    if (first && !second) return first.id;
+    if (roles.length === 0) return null;
 
     // Several teams claim the category: the choice is between them. None does: any
     // team may fit by its description, or none.
     const offered = (first ? listing : roles).slice(0, MAX_TEAMS_OFFERED);
     const deadline = Date.now() + this.options.deadlineMs;
     try {
-      const { value } = await this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, () =>
-        this.options.llm.generate({
-          task: 'match-field-role',
-          promptVersion: MATCH_FIELD_ROLE_VERSION,
-          system: MATCH_FIELD_ROLE_SYSTEM,
-          userText: matchFieldRoleUserText(issue, offered),
-          schemaName: 'team_choice',
-          schema: teamChoiceSchema(offered.length),
-          maxOutputTokens: this.options.maxOutputTokens,
-          deadline,
-        }),
+      const { value } = await this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, async () =>
+        made.by(
+          await this.options.llm.generate({
+            task: 'match-field-role',
+            promptVersion: MATCH_FIELD_ROLE_VERSION,
+            system: MATCH_FIELD_ROLE_SYSTEM,
+            userText: matchFieldRoleUserText(issue, offered),
+            schemaName: 'team_choice',
+            schema: teamChoiceSchema(offered.length),
+            maxOutputTokens: this.options.maxOutputTokens,
+            deadline,
+          }),
+        ),
       );
       // A label that was not offered, or "none", finds nothing here.
       const chosen = offered[teamLabels(offered.length).indexOf(value.team)];
-      return { fieldRoleId: chosen?.id ?? null };
+      return chosen?.id ?? null;
     } catch (error) {
       // Without the model, a team that lists the category is still a correct
       // destination by the municipality's own rules: the backend's stand-in does the same.
-      if (error instanceof ProviderError && first) return { fieldRoleId: first.id };
+      if (error instanceof ProviderError && first) return first.id;
       throw error;
     }
   }
 
   async translate(request: TranslateRequest): Promise<TranslateResponse> {
+    const made = new Made(TRANSLATE_VERSION);
+    return { translations: await this.translations(request, made), meta: made.meta };
+  }
+
+  private async translations(
+    request: TranslateRequest,
+    made: Made,
+  ): Promise<Record<string, string>> {
     const into = TRANSLATABLE.filter((locale) => request.to.includes(locale));
     const text = request.text.trim().slice(0, LOCALIZED_TEXT_MAX_LENGTH);
-    if (into.length === 0 || text === '') return { translations: {} };
+    if (into.length === 0 || text === '') return {};
 
     const deadline = Date.now() + this.options.deadlineMs;
-    const { value } = await this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, () =>
-      this.options.llm.generate({
-        task: 'translate',
-        promptVersion: TRANSLATE_VERSION,
-        system: TRANSLATE_SYSTEM,
-        userText: translateUserText(text, request.from, into),
-        schemaName: 'translation',
-        schema: translationSchema,
-        maxOutputTokens: this.options.maxOutputTokens,
-        deadline,
-      }),
+    const { value } = await this.options.limit.run(deadline - MIN_TIME_TO_ANSWER_MS, async () =>
+      made.by(
+        await this.options.llm.generate({
+          task: 'translate',
+          promptVersion: TRANSLATE_VERSION,
+          system: TRANSLATE_SYSTEM,
+          userText: translateUserText(text, request.from, into),
+          schemaName: 'translation',
+          schema: translationSchema,
+          maxOutputTokens: this.options.maxOutputTokens,
+          deadline,
+        }),
+      ),
     );
 
     // Only what was asked for, never empty, and never the source handed back as a
@@ -218,7 +238,7 @@ export class ModelEngine implements CivicEngine {
         translations[locale] = translated;
       }
     }
-    return { translations };
+    return translations;
   }
 }
 
@@ -255,8 +275,7 @@ function toContract(
       analysis.instructionsInInput ? SUSPECT_CONFIDENCE : 1,
       Math.max(0, analysis.confidence),
     ),
-    // Not in contract v1 yet (see contract/analysis-extras): the worker drops what
-    // it does not know, so these are ready for the day the backend reads them.
+    // The optional fields of the contract (`analysisExtrasSchema` in @nit/shared).
     hazards: analysis.hazards,
     ...(isCoreLocale(analysis.detectedLanguage) && { detectedLocale: analysis.detectedLanguage }),
     sceneDescription: analysis.sceneDescription.trim().slice(0, SCENE_MAX_LENGTH) || undefined,

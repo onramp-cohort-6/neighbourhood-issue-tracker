@@ -1,8 +1,5 @@
 import { z } from 'zod';
-import {
-  RESOLUTION_VERDICTS,
-  type VerifyResolutionRequest,
-} from '../contract/verify-resolution.js';
+import { RESOLUTION_VERDICTS, type VerifyResolutionRequest } from '@nit/shared';
 
 /**
  * PROMPT: do the photos taken after the work show the reported problem fixed?

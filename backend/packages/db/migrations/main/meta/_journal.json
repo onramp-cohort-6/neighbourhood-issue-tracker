@@ -78,6 +78,34 @@
       "when": 1798626740260,
       "tag": "0010_shiny_lake",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798643569286,
+      "tag": "0011_issue_index_held_back",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798646522061,
+      "tag": "0012_report_category",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798649240924,
+      "tag": "0013_issue_follower_confirmed",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798712815755,
+      "tag": "0014_report_adopted_at",
+      "breakpoints": true
     }
   ]
 }

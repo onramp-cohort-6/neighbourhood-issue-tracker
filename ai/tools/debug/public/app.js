@@ -298,6 +298,17 @@ async function gapsView() {
         'Open the API documentation (Swagger)',
       ),
     ),
+    status.urls.mail
+      ? h(
+          'p',
+          {},
+          h(
+            'a',
+            { href: status.urls.mail, target: '_blank', rel: 'noreferrer' },
+            'Open the mailbox the services send to (Mailpit)',
+          ),
+        )
+      : h('p', { class: 'muted' }, 'Emails are written to the log of the service that sends them.'),
   ];
 }
 

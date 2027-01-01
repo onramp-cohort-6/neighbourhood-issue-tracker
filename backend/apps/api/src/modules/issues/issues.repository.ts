@@ -1,12 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  afterCursor,
+  afterKeys,
   and,
+  areaIdAt,
   asc,
   containsText,
   desc,
   eq,
   inArray,
+  isInArea,
   latLngOf,
   mainSchema,
   municipalitySchema,
@@ -18,9 +20,13 @@ import {
   type MunicipalityExecutor,
   type MunicipalityTx,
   type SQL,
+  type SortKey,
   type StoredPhoto,
 } from '@nit/db';
 import {
+  DASHBOARD_ACTIVITY_LIMIT,
+  DASHBOARD_ACTIVITY_TYPES,
+  ISSUE_SEVERITIES,
   ISSUE_STATUSES,
   isOpen,
   type IssueListQuery,
@@ -55,7 +61,10 @@ const summaryColumns = {
   priorityScore: issue.priorityScore,
   fieldRoleId: issue.fieldRoleId,
   assigneeId: issue.assigneeId,
+  // Asked now, from the outlines as they are: no issue stores its area.
+  areaId: areaIdAt(issue.location),
   needsReview: issue.needsReview,
+  heldBack: issue.heldBack,
   version: issue.version,
   reportedAt: issue.reportedAt,
   updatedAt: issue.updatedAt,
@@ -63,10 +72,13 @@ const summaryColumns = {
 
 const detailColumns = {
   ...summaryColumns,
+  titleMt: issue.titleMt,
   descriptionEn: issue.descriptionEn,
   descriptionAr: issue.descriptionAr,
   descriptionFr: issue.descriptionFr,
   descriptionI18n: issue.descriptionI18n,
+  descriptionMt: issue.descriptionMt,
+  residentCategory: issue.residentCategory,
   resolvedAt: issue.resolvedAt,
   hazards: issue.hazards,
   confirmedAt: issue.confirmedAt,
@@ -75,21 +87,30 @@ const detailColumns = {
   stillThereAnswerAt: issue.stillThereAnswerAt,
 };
 
-/** Columns and direction of each sort. The last column is unique, so the order is total. */
-const SORTS: Record<
-  IssueSort,
-  {
-    columns: [
-      typeof issue.upvoteCount | typeof issue.priorityScore | typeof issue.id,
-      ...(typeof issue.id)[],
-    ];
-    direction: 'asc' | 'desc';
-  }
-> = {
-  newest: { columns: [issue.id], direction: 'desc' },
-  oldest: { columns: [issue.id], direction: 'asc' },
-  most_upvoted: { columns: [issue.upvoteCount, issue.id], direction: 'desc' },
-  priority: { columns: [issue.priorityScore, issue.id], direction: 'desc' },
+/** 1 for the mildest severity, 4 for critical. */
+const SEVERITY_RANK = sql<number>`array_position(array[${sql.raw(
+  ISSUE_SEVERITIES.map((severity) => `'${severity}'`).join(', '),
+)}], ${issue.severity})`.mapWith(Number);
+
+/**
+ * The keys of each sort, first to last. The last one is unique, so the order is total.
+ * By priority, many issues share a score (every one on the life-safety floor has 90):
+ * among them the more severe comes first, then the more supported, then the one that
+ * has waited longest (IDs sort by time).
+ */
+const SORTS: Record<IssueSort, readonly SortKey[]> = {
+  newest: [{ by: issue.id, direction: 'desc' }],
+  oldest: [{ by: issue.id, direction: 'asc' }],
+  most_upvoted: [
+    { by: issue.upvoteCount, direction: 'desc' },
+    { by: issue.id, direction: 'desc' },
+  ],
+  priority: [
+    { by: issue.priorityScore, direction: 'desc' },
+    { by: SEVERITY_RANK, direction: 'desc' },
+    { by: issue.upvoteCount, direction: 'desc' },
+    { by: issue.id, direction: 'asc' },
+  ],
 };
 
 export type IssueSummaryRow = Awaited<ReturnType<IssuesRepository['list']>>[number];
@@ -151,26 +172,29 @@ export class IssuesRepository {
       query.category ? inArray(issue.category, query.category) : undefined,
       query.severity ? inArray(issue.severity, query.severity) : undefined,
       query.fieldRoleId ? eq(issue.fieldRoleId, query.fieldRoleId) : undefined,
+      query.areaId ? isInArea(query.areaId, issue.location) : undefined,
       query.assignedToMe ? eq(issue.assigneeId, accountId) : undefined,
       query.needsReview === undefined ? undefined : eq(issue.needsReview, query.needsReview),
       query.search
         ? containsText([issue.titleEn, issue.titleAr, issue.titleFr, issue.refCode], query.search)
         : undefined,
-      query.cursor ? afterCursor(sort.columns, query.cursor, sort.direction) : undefined,
+      query.cursor ? afterKeys(sort, query.cursor) : undefined,
     ];
-    const order = sort.direction === 'desc' ? desc : asc;
     return db
       .select(summaryColumns)
       .from(issue)
       .where(and(...conditions))
-      .orderBy(...sort.columns.map((column) => order(column)))
+      .orderBy(...sort.map((key) => (key.direction === 'desc' ? desc(key.by) : asc(key.by))))
       .limit(query.limit + 1);
   }
 
   /** Cursor values of a row for the given sort. */
   cursorOf(row: IssueSummaryRow, sort: IssueSort): (string | number)[] {
     if (sort === 'most_upvoted') return [row.upvoteCount, row.id];
-    if (sort === 'priority') return [row.priorityScore, row.id];
+    if (sort === 'priority') {
+      const severityRank = ISSUE_SEVERITIES.indexOf(row.severity) + 1;
+      return [row.priorityScore, severityRank, row.upvoteCount, row.id];
+    }
     return [row.id];
   }
 
@@ -243,7 +267,7 @@ export class IssuesRepository {
   }
 
   /**
-   * Counts for the dashboard. The four queries share one connection and one snapshot:
+   * Counts for the dashboard. The five queries share one connection and one snapshot:
    * run in parallel they took four of the municipality's five connections, so two
    * dashboards opening at once filled the pool.
    */
@@ -257,7 +281,10 @@ export class IssuesRepository {
   private async summaryIn(db: MunicipalityDb, scope: IssueScope) {
     const where = scopeCondition(scope);
     const open = inArray(issue.status, OPEN_STATUSES);
-    const [byStatus, byCategory, bySeverity, totals] = await Promise.all([
+    const resolvedLately = sql`${issue.resolvedAt} > now() - interval '30 days'`;
+    const reportedLately = sql`${issue.reportedAt} > now() - interval '30 days'`;
+    const hoursToResolve = sql`extract(epoch from ${issue.resolvedAt} - ${issue.reportedAt}) / 3600`;
+    const [byStatus, byCategory, bySeverity, totals, activity] = await Promise.all([
       db
         .select({ key: issue.status, count: sql<number>`count(*)::int` })
         .from(issue)
@@ -276,15 +303,45 @@ export class IssuesRepository {
       db
         .select({
           needsReview: sql<number>`count(*) filter (where ${issue.needsReview} and ${issue.status} in ('reported', 'acknowledged', 'in_progress'))::int`,
-          resolved30: sql<number>`count(*) filter (where ${issue.resolvedAt} > now() - interval '30 days')::int`,
+          resolved30: sql<number>`count(*) filter (where ${resolvedLately})::int`,
           medianHours: sql<
             number | null
-          >`percentile_cont(0.5) within group (order by extract(epoch from ${issue.resolvedAt} - ${issue.reportedAt}) / 3600) filter (where ${issue.resolvedAt} > now() - interval '30 days')`,
+          >`percentile_cont(0.5) within group (order by ${hoursToResolve}) filter (where ${resolvedLately})`,
+          averageHours: sql<
+            number | null
+          >`(avg(${hoursToResolve}) filter (where ${resolvedLately}))::float8`,
+          // A rejected report was no issue and a duplicate lives on in another one:
+          // neither is something to resolve.
+          reportedLately: sql<number>`count(*) filter (where ${reportedLately} and ${issue.status} not in ('rejected', 'duplicate'))::int`,
+          resolvedOfThose: sql<number>`count(*) filter (where ${reportedLately} and ${issue.status} = 'resolved')::int`,
         })
         .from(issue)
         .where(where),
+      // Newest first by the entry's own ID, which is the primary key: the newest few
+      // are read from its end.
+      db
+        .select({
+          id: issueEvent.id,
+          type: issueEvent.type,
+          fromStatus: issueEvent.fromStatus,
+          toStatus: issueEvent.toStatus,
+          actorType: issueEvent.actorType,
+          at: issueEvent.createdAt,
+          issueId: issue.id,
+          refCode: issue.refCode,
+          category: issue.category,
+          titleEn: issue.titleEn,
+          titleAr: issue.titleAr,
+          titleFr: issue.titleFr,
+          titleI18n: issue.titleI18n,
+        })
+        .from(issueEvent)
+        .innerJoin(issue, eq(issue.id, issueEvent.issueId))
+        .where(and(where, inArray(issueEvent.type, DASHBOARD_ACTIVITY_TYPES)))
+        .orderBy(desc(issueEvent.id))
+        .limit(DASHBOARD_ACTIVITY_LIMIT),
     ]);
-    return { byStatus, byCategory, bySeverity, totals: totals[0] };
+    return { byStatus, byCategory, bySeverity, totals: totals[0], activity };
   }
 
   /** Statuses an issue can be in while it still counts as open. */

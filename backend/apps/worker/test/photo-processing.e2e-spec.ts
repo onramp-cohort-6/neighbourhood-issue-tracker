@@ -3,6 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { newId, thumbnailPathOf } from '@nit/db';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ENV, type Env } from '../src/config/env.js';
 import { InfraModule } from '../src/infra/infra.module.js';
 import { PhotoBucket } from '../src/media/photo-bucket.service.js';
 import { PhotoProcessingService } from '../src/media/photo-processing.service.js';
@@ -97,5 +98,21 @@ describe('Photo processing (e2e)', () => {
     const found: string[] = [];
     for await (const page of service.findUnprocessed([PREFIX])) found.push(...page);
     expect(found).toEqual([waiting]);
+  });
+
+  it('finds nothing to do, and does not fail, while the photo bucket does not exist yet', async () => {
+    // The very first start of a new installation: the worker's sweep runs before the API
+    // has created the bucket.
+    const env = { ...moduleRef.get<Env>(ENV), S3_BUCKET: `nit-not-created-${Date.now()}` };
+    const early = new PhotoBucket(env);
+    try {
+      const batches: string[][] = [];
+      for await (const batch of new PhotoProcessingService(early).findUnprocessed()) {
+        batches.push(batch);
+      }
+      expect(batches).toEqual([]);
+    } finally {
+      early.onModuleDestroy();
+    }
   });
 });

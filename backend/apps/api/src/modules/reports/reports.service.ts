@@ -8,6 +8,7 @@ import {
   type PageQuery,
   type ReportReceipt,
   type SubmitReportFields,
+  type UnassignedReport,
 } from '@nit/shared';
 import { deviceKey } from '../../common/auth/device-id.js';
 import { cursorValues } from '../../common/pagination/cursor.js';
@@ -15,6 +16,7 @@ import type { ValidatedPhoto } from '../../common/upload/photo-files.pipe.js';
 import { JobQueue } from '../../infra/queue/job-queue.js';
 import { PhotoStorage } from '../../infra/storage/photo-storage.js';
 import { ReportLimitService } from '../devices/report-limit.service.js';
+import { FollowersService } from '../followers/followers.service.js';
 import { GeoService } from '../geo/geo.service.js';
 import { ReportsRepository } from './reports.repository.js';
 
@@ -46,6 +48,7 @@ export class ReportsService {
     @Inject(GeoService) private readonly geo: GeoService,
     @Inject(PhotoStorage) private readonly storage: PhotoStorage,
     @Inject(JobQueue) private readonly jobs: JobQueue,
+    @Inject(FollowersService) private readonly followers: FollowersService,
   ) {}
 
   async submit(
@@ -74,10 +77,11 @@ export class ReportsService {
         municipalityId: municipality?.id ?? null,
         location,
         description: fields.description ?? null,
+        category: fields.category ?? null,
         locale: fields.locale,
         photos: stored,
         separate: fields.separate,
-        followEmail: fields.followEmail ?? null,
+        followEmail: await this.followers.addressForReport(fields.followEmail),
         status,
       }));
     } catch (error) {
@@ -108,6 +112,7 @@ export class ReportsService {
         status: row.status,
         issueStatus: row.issueStatus,
         issueId: row.issueId,
+        heldBack: row.heldBack ?? false,
         title: reportTitle(row),
         municipalityId: row.municipalityId,
         submittedAt: row.createdAt.toISOString(),
@@ -119,5 +124,22 @@ export class ReportsService {
   /** Reports waiting in the unassigned pool (no municipality covers them). */
   countUnassigned(): Promise<number> {
     return this.reports.countUnassigned();
+  }
+
+  /** Reports the worker gave up on: still waiting after their last job. */
+  countGivenUp(): Promise<number> {
+    return this.reports.countGivenUp();
+  }
+
+  /** The unassigned pool for the platform admin: where each report is, newest first. */
+  async listUnassigned(query: PageQuery): Promise<Page<UnassignedReport>> {
+    const [afterId] = (cursorValues(query.cursor, ['string']) ?? []) as [string?];
+    const rows = await this.reports.listUnassigned(query.limit, afterId);
+    return toPage(
+      rows,
+      query.limit,
+      (row) => row,
+      (row) => [row.reportId],
+    );
   }
 }

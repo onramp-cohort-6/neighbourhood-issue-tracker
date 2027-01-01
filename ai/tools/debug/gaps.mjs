@@ -12,8 +12,8 @@
  */
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { askAi } from './backend.mjs';
-import { BACKEND, FEATURES, ROOT, mode } from './services.mjs';
+import { askAi, mailsHeld } from './backend.mjs';
+import { BACKEND, FEATURES, MAIL_URL, ROOT, SMTP_HOST, mode } from './services.mjs';
 import { demoMunicipality, municipalities, shared, tenant } from './store.mjs';
 import { calls, kindOf } from './trace.mjs';
 
@@ -23,7 +23,6 @@ const PIPELINE = 'apps/worker/src/reports/report-pipeline.ts';
  * The evidence of a line is live; its owner is not, so check the plan when in doubt.
  */
 const BACKEND_PLAN = 'backend/docs/backend-plan.md';
-const DIGEST_PLAN = 'Team: choose an email provider. Then backend (its next step 1)';
 /** The confidence the AI side proposes to review below (measured, not agreed yet). */
 const REVIEW_BELOW = 0.9;
 
@@ -80,7 +79,7 @@ async function endpointLines(backendSource) {
           title,
           'gap',
           'Offered by the AI service; no code in the backend calls it.',
-          { owner: path === '/summarize-digest' ? DIGEST_PLAN : 'Backend' },
+          { owner: 'Backend' },
         );
       }
       if (offered === null)
@@ -100,7 +99,7 @@ function queueLines() {
     .filter((name) => !shared.PROCESSED_QUEUES.includes(name))
     .map((name) =>
       line('Queues', `Jobs in "${name}"`, 'gap', 'The queue has a name but no processor.', {
-        owner: ['digest', 'notifications'].includes(name) ? DIGEST_PLAN : 'Backend',
+        owner: 'Backend',
       }),
     );
 }
@@ -222,13 +221,41 @@ function requestIdLine() {
       );
 }
 
+/** Email is a matter of how the services are set up here, so that is what this reads. */
+async function emailLine() {
+  const email = (state, evidence, owner) =>
+    line('Email', 'Emails are sent', state, evidence, {
+      ...(owner && { owner }),
+      where: 'packages/mail/src/create-mailer.ts',
+    });
+  if (!SMTP_HOST) {
+    return email(
+      'gap',
+      'SMTP_HOST and MAIL_FROM are not both set here, so the services write each email to their log.',
+      'Whoever runs the services: copy the SMTP_* and MAIL_FROM lines of backend/.env.example into backend/.env (they point at Mailpit)',
+    );
+  }
+  if (!MAIL_URL)
+    return email('untested', `Sent through ${SMTP_HOST}, which this console cannot read.`);
+  const held = await mailsHeld();
+  if (held === null) {
+    return email(
+      'broken',
+      `Mailpit does not answer at ${MAIL_URL}, so sending fails.`,
+      'Whoever runs the services: docker compose up -d mailpit, in backend/',
+    );
+  }
+  return held > 0
+    ? email('works', `Mailpit holds ${held} ${held === 1 ? 'email' : 'emails'}.`)
+    : email('untested', 'Mailpit is running and holds no email yet.');
+}
+
 export async function findGaps() {
   const read = (path) => readFile(join(BACKEND, path), 'utf8');
-  const [worker, api, pipeline, mail, frontend] = await Promise.all([
+  const [worker, api, pipeline, frontend] = await Promise.all([
     sourceText(join(BACKEND, 'apps', 'worker', 'src')),
     sourceText(join(BACKEND, 'apps', 'api', 'src')),
     read(PIPELINE),
-    read('apps/api/src/infra/mail/mail.module.ts'),
     sourceText(join(ROOT, 'frontend', 'src')),
   ]);
   const lines = [
@@ -238,15 +265,8 @@ export async function findGaps() {
     ...(await embeddingLines()),
     ...(await dataLines(pipeline)),
     ...queueLines(),
+    await emailLine(),
   ];
-  if (/new LogMailer\(/.test(mail) && !/new (?!LogMailer)\w*Mailer\(/.test(mail)) {
-    lines.push(
-      line('Email', 'Emails are sent', 'gap', 'The only mailer writes to the API log.', {
-        owner: 'Team: choose a provider',
-        where: 'apps/api/src/infra/mail/mail.module.ts',
-      }),
-    );
-  }
   const connected = /\/v1\/|API_URL/.test(frontend);
   lines.push(
     connected

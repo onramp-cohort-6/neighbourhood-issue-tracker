@@ -106,3 +106,5 @@ The model is simulated; the photo work is real. On the machine the result names.
 | 2026-12-19 | 20 | 4 | 11 of 20 | 14.9 s | 269 MB |
 | 2026-12-19 | 20 | 8 | 20 of 20 | 15.0 s | 281 MB |
 | 2026-12-19 | 4 | 8 | 4 of 4 | 5.7 s | 239 MB |
+| 2026-12-30 | 20 | 8 | 19 of 20 | 17.0 s | 382 MB |
+| 2026-12-30 | 20 | 8 | 19 of 20 | 16.9 s | 356 MB |

@@ -1,0 +1,2 @@
+ALTER TABLE "issue" ADD COLUMN "resident_category" text;--> statement-breakpoint
+ALTER TABLE "issue" ADD CONSTRAINT "issue_resident_category_valid" CHECK ("issue"."resident_category" in ('pothole', 'road_damage', 'streetlight', 'garbage', 'water_leak', 'sewage', 'sidewalk', 'traffic_sign', 'fallen_tree', 'graffiti', 'stray_animals', 'other'));

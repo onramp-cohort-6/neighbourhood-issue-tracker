@@ -31,12 +31,56 @@ describe('the words of the weekly digest', () => {
     const figures = digestFigures([open], period);
     // The AI wrote English only: the other two languages keep the backend's own words.
     const summary = { ...templateSummary(figures), en: 'A quiet week.' };
-    const mail = digestEmail('manager@example.org', figures, summary);
+    const mail = digestEmail('manager@example.org', {
+      figures,
+      headline: null,
+      summary,
+      highlights: [],
+    });
     expect(mail.to).toBe('manager@example.org');
     expect(mail.subject).toContain('Weekly summary');
     const [arabic, english, french] = mail.text.split('\n\n———\n\n');
     expect(arabic).toContain(summary.ar);
     expect(english).toBe('The week from 2026-12-21 to 2026-12-27\nA quiet week.');
     expect(french).toContain(summary.fr);
+  });
+
+  it('puts the headline above the summary and the highlights under it, with their issues', () => {
+    const figures = digestFigures([open], period);
+    const mail = digestEmail('manager@example.org', {
+      figures,
+      headline: { en: 'One road needs a decision', fr: 'Une route attend une décision' },
+      summary: { en: 'A quiet week.' },
+      highlights: [
+        { text: { en: 'The oldest pothole is still open.' }, refCodes: ['7K3Q-9XPA', '7K3Q-0001'] },
+        { text: { en: 'Lighting reports doubled.' }, refCodes: [] },
+      ],
+    });
+    const [, english, french] = mail.text.split('\n\n———\n\n');
+    expect(english).toBe(
+      [
+        'The week from 2026-12-21 to 2026-12-27',
+        'One road needs a decision',
+        'A quiet week.',
+        '- The oldest pothole is still open. (7K3Q-9XPA, 7K3Q-0001)',
+        '- Lighting reports doubled.',
+      ].join('\n'),
+    );
+    // A language the AI did not write falls back to one it did, as everywhere else.
+    expect(french).toContain('Une route attend une décision');
+    expect(french).toContain('A quiet week.');
+  });
+
+  it('says in its own summary where most new reports came from', () => {
+    const souk = { id: 'are_souk', name: 'Old Souk' };
+    const inWeek = { ...open, reportedAt: new Date('2026-12-22T10:00:00Z'), area: souk };
+    const summary = templateSummary(
+      digestFigures([inWeek, { ...inWeek, refCode: '7K3Q-0002' }], period),
+    );
+    expect(summary.en).toContain('Most new reports came from Old Souk: 2.');
+    expect(summary.fr).toContain('Old Souk : 2.');
+    expect(summary.ar).toContain('Old Souk: 2.');
+    // No hotspot: no sentence.
+    expect(templateSummary(digestFigures([inWeek], period)).en).not.toContain('Most new reports');
   });
 });

@@ -25,13 +25,20 @@ const PROVIDER_ERROR_CODE: Record<ProviderErrorKind, ErrorCode> = {
   budget: 'BUDGET_REACHED',
 };
 
-/** An inbound request ID is kept only when it is safe to put in a header and a log line. */
-const SAFE_REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * An inbound request ID is kept only when it is safe to put in a header and a log line.
+ * Colons and dots are let through: the worker sends the ID of a scheduled job, such as
+ * `repeat:weeklyDigest:1798551510000`.
+ */
+const SAFE_REQUEST_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+/** A busy or slow API has usually recovered by then; the worker's own backoff starts at 5 s. */
+const PHOTO_RETRY_AFTER_SECONDS = '5';
 
 /**
  * The HTTP app, built without listening so tests can call it directly.
  *
- *   /health            open, for container health checks
+ *   /health            open, for container health checks; a token, when one is sent,
+ *                      is checked, so a caller can find out that its own is wrong
  *   contract routes    bearer token, then contract version, then the route
  *
  * Routes hold no logic: they parse, call a use case and answer.
@@ -70,12 +77,19 @@ export function buildApp(env: Env, options: AppOptions = {}): FastifyInstance {
     }
     if (error instanceof PhotoError) {
       // The reason is a code; the detail may name an internal address and stays in the log.
-      request.log.warn({ reason: error.reason }, 'photo unusable');
-      return reply.status(422).send(
-        errorBody('PHOTO_UNUSABLE', 'A photo could not be used', request.id, {
-          reason: error.reason,
-        }),
-      );
+      const details = { reason: error.reason };
+      if (error.mayPass) {
+        // The download failed, not the photo: the caller may ask again in a moment.
+        request.log.warn(details, 'photo not fetched');
+        return reply
+          .status(ERROR_STATUS.PHOTO_UNREACHABLE)
+          .header('Retry-After', PHOTO_RETRY_AFTER_SECONDS)
+          .send(errorBody('PHOTO_UNREACHABLE', 'No photo could be fetched', request.id, details));
+      }
+      request.log.warn(details, 'photo unusable');
+      return reply
+        .status(ERROR_STATUS.PHOTO_UNUSABLE)
+        .send(errorBody('PHOTO_UNUSABLE', 'A photo could not be used', request.id, details));
     }
     if (error instanceof ProviderError) {
       // The worker only needs the status to fall back; the detail is for whoever reads the log.
@@ -105,10 +119,17 @@ export function buildApp(env: Env, options: AppOptions = {}): FastifyInstance {
     return reply.status(500).send(errorBody('INTERNAL', 'Unexpected error', request.id));
   });
 
-  app.get('/health', async () => ({ status: 'ok' }));
+  const checkToken = requireToken(env.CIVIC_AI_TOKEN);
+
+  app.get('/health', async (request) => {
+    // No header: a container's health check. With one, the caller is asking about its
+    // own setup, and a wrong token here would be refused on every real call.
+    if (request.headers.authorization !== undefined) await checkToken(request);
+    return { status: 'ok' };
+  });
 
   app.register(async (scope) => {
-    scope.addHook('onRequest', requireToken(env.CIVIC_AI_TOKEN));
+    scope.addHook('onRequest', checkToken);
     scope.addHook('onRequest', requireContractVersion);
     if (options.contractRoutes) await scope.register(options.contractRoutes);
     if (options.featureRoutes) await scope.register(options.featureRoutes);

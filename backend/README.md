@@ -4,7 +4,7 @@ The backend of the Neighbourhood Issue Tracker: the REST API, the background wor
 database. Everything backend lives in this `backend/` folder; run every command below from
 here.
 
-Owner: Mariam Srour.
+Owner: Maroun, since 30 December 2026. Built by Mariam Srour until then.
 
 ## What is in this folder
 
@@ -69,6 +69,7 @@ Then open:
 | `pnpm db:migrate`   | Apply migrations to the main DB and all municipality DBs        |
 | `pnpm db:seed`      | Create the demo municipality (local only)                       |
 | `pnpm db:bucket`    | Create the photo bucket if missing (production setup)           |
+| `pnpm db:boundary`  | Check a GeoJSON outline for a municipality; `--write` stores it |
 | `pnpm infra:down`   | Stop the Docker services                                        |
 
 ## Working together

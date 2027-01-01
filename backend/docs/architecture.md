@@ -18,7 +18,8 @@ flowchart LR
 
   api -- enqueue --> redis[(Redis<br/>queues, counters, cache)]
   redis -- jobs --> worker
-  worker --> ai[AI package<br/>classify, dedup]
+  worker --> ai[AI service, ai/<br/>its own process, over HTTP]
+  api -. category suggestion .-> ai
 
   api --> main[(Main DB<br/>registry, boundaries,<br/>devices, issue index)]
   worker --> main
@@ -35,7 +36,7 @@ classification, duplicate detection, email) runs afterwards in the worker.
 | Decision               | Choice                                            | Why                                                                                                |
 | ---------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | Shape                  | Modular monolith (NestJS)                         | Three developers; microservices would cost more in deploys and contracts than they return          |
-| Language               | TypeScript everywhere                             | One stack for frontend, backend and AI (LangChain.js)                                              |
+| Language               | TypeScript everywhere                             | One stack for frontend, backend and AI. The AI service calls its model provider over HTTP itself   |
 | Database               | PostgreSQL + PostGIS (+ pgvector)                 | Point-in-polygon routing, nearby-duplicate search, embeddings                                      |
 | Tenancy                | One main DB + one database per municipality       | Strong isolation; a municipality can be backed up, moved or hosted alone                           |
 | DB access              | Drizzle ORM                                       | Typed SQL, and a connection can be chosen per request, which database-per-tenant needs             |
@@ -44,7 +45,7 @@ classification, duplicate detection, email) runs afterwards in the worker.
 | Photos                 | S3-compatible bucket, object keys in the database | Shared by every API instance; RustFS locally, any S3 provider in production, behind `PhotoStorage` |
 | Staff auth             | JWT (Dec 8); to be detailed with Abdelhafiz       | See [backend-plan.md](backend-plan.md)                                                             |
 | Residents              | Anonymous, device ID, 10 reports a day            | No barrier to reporting; protects the reporter                                                     |
-| Languages              | Arabic and English stored side by side            | AI translates; admins can correct                                                                  |
+| Languages              | English, Arabic and French stored side by side    | AI translates; staff can correct, one language at a time                                           |
 | Monorepo               | pnpm workspaces + Turborepo                       | Shared types between apps; each package is a future service boundary                               |
 | Module system, tooling | ESM, Vitest, oxlint                               | The NestJS 12 defaults                                                                             |
 
@@ -73,19 +74,25 @@ apps/api/src/
     mail/                 MailModule: the Mailer from packages/mail (SMTP, or the log)
   modules/                one folder per feature
     health/  tenants/  geo/  devices/  auth/  reports/  media/
-    team/  issues/  overview/
+    team/  areas/  issues/  overview/  audit/  digests/
+    support/  followers/  still-there/   what a resident does on an issue
     accounts/             staff accounts: invites, setup links, role and active changes
     admin/                platform admin: municipalities and their first manager
 
 apps/worker/src/
   jobs/                   JobProcessor base class (payload check), job schedules
-  processors/             one file per queue: report-processing, index-sync, translation,
-                          cleanup
+  processors/             one file per queue: report-processing, media, index-sync,
+                          translation, notifications, digest, resolution-check (the
+                          verification queue), priority (the sla queue), cleanup
   municipalities/         the active municipalities, and running a sweep on each one alone
   media/                  PhotoBucket, PhotoProcessingService (resize, thumbnails),
                           OrphanPhotosService: deletes photos no report or issue points to
-  reports/                ReportPipeline: classify, deduplicate, route, save
+  reports/                ReportPipeline: classify, deduplicate, route, save; and the
+                          service that asks the AI again about issues it could not analyse
   translation/            TranslationService: fills the languages nobody entered
+  notifications/          the emails to followers, in three languages
+  digest/                 the weekly digest of a municipality
+  resolution/             the AI's opinion on the photos of a fix
   ai/                     HttpCivicAI (the AI service) and the FakeCivicAI / FakeTranslator
                           stand-ins used when CIVIC_AI_URL is not set
 
@@ -162,8 +169,12 @@ flowchart LR
 - **Onboarding** (`provisionMunicipality` in `@nit/db`, used by the admin API and the seed):
   create the database, register it as `onboarding`, migrate it, then the admin adds the manager,
   sets the boundary and activates it. Every step is safe to repeat.
-- **Isolation is tested**: `tenant-isolation.e2e-spec.ts` calls every staff route with another
-  municipality's IDs and expects 404 each time.
+- **Isolation is tested**, for the routes named here and no others:
+  `tenant-isolation.e2e-spec.ts` calls the staff routes for issues (list, one issue, status,
+  assignment, the dashboard summary), teams and members with another municipality's IDs. A
+  list answers with the caller's own rows only; a route that names a record answers 404.
+  Merging, transferring, resolving, the classification and text corrections, the audit log
+  and the digests are not in that test.
 - Locally all municipality databases live on the one Docker server. Moving a municipality to
   its own server later is a change to its `db_ref` row, not to code.
 - Migrations: `pnpm db:migrate` migrates the main DB, then each municipality DB in turn. Each
@@ -172,19 +183,55 @@ flowchart LR
 **Not shared between tenants, ever:** a municipality's issues, staff roles and audit log stay in
 its own database. **Never visible to staff:** resident device data, which stays in the main DB.
 
-## Geo routing — Built (rules 1–2), Planned (3–4)
+## Geo routing — Built (rules 1, 2, 4 and 5), Planned (3)
 
 `GET /v1/geo/resolve?lat=&lng=` answers "which municipality handles this point?".
 
 1. One municipality's boundary covers the point: route there. **Built**
 2. Several overlap (common in Lebanon): the smallest polygon wins. **Built**
 3. None, but one within 2 km in the same kaza: nearest, flagged "boundary uncertain". Planned
-4. Nothing nearby: the report goes to the unassigned pool in the main DB. Planned
+4. No municipality covers the point: the report is stored as `unassigned` in the main DB and
+   not processed. **Built**
+5. An outline covers the point later (a municipality is activated, or its outline is
+   corrected): within a few minutes the worker's sweep hands the report to that municipality
+   and it is processed like a new one; its tries are spaced from that moment. **Built**
+
+The platform admin reads the waiting reports with `GET /v1/admin/reports/unassigned`: where
+each one is and which outline is nearest, and nothing the resident wrote or photographed.
 
 The query uses `ST_Covers` on a GIST-indexed `geography(MultiPolygon, 4326)` column.
 
-> The seeded boundary is a placeholder rectangle. Real municipal polygons are still an open
-> question (open-admin-data, HDX and OpenStreetMap are the candidates).
+> The seeded boundary is a placeholder rectangle. Which source the real municipal polygons
+> come from is still an open question (open-admin-data, HDX and OpenStreetMap are the
+> candidates). The command that loads one is built.
+
+### An outline from a file — Built
+
+`pnpm db:boundary <id or slug> <file.geojson>` reads a GeoJSON file (a Polygon, a
+MultiPolygon, a Feature or a FeatureCollection) and says what the outline would do: its
+area, whether it is valid, and how many unassigned reports lie inside it. It stores nothing
+until it is run again with `--write`.
+
+```bash
+pnpm db:boundary jounieh lebanon-municipalities.geojson --where "NAME_EN=Jounieh"
+pnpm db:boundary jounieh lebanon-municipalities.geojson --where "NAME_EN=Jounieh" --write
+```
+
+- A file that holds several municipalities is refused until `--where PROPERTY=value` chooses
+  the features; the command lists the property names. The value is compared without regard
+  to case. Several matching features are joined into one outline, as separate parts: parts
+  that share a border are refused, so merge them in a GIS tool first.
+- Altitudes are dropped. An outline that crosses itself, or has more than 20 000 points, is
+  refused, as it is by the admin API.
+- Storing an outline replaces the one the municipality has. Reports that waited inside it are
+  handed over by the worker's next sweep (rule 5), if the municipality is active.
+- The command does not compare the outline with those of other municipalities. Where two
+  overlap, rule 2 decides.
+- In production there is no pnpm script: `node packages/db/dist/cli/boundary.js` with the
+  same arguments and the same settings as the API.
+- Before `--write` on a real municipality, write down where the file came from, its licence
+  and its date, and who compared the area and the shape with the municipality's real extent.
+  A wrong outline sends residents' reports to the wrong town hall without any error.
 
 ## API conventions — Built
 
@@ -303,7 +350,8 @@ sequenceDiagram
 
 - **Nothing is lost if Redis is down.** The report is already stored; a sweep in the worker
   re-queues reports that were never processed.
-- **A report outside every municipality** goes straight to the unassigned pool.
+- **A report outside every municipality** goes straight to the unassigned pool, and leaves it
+  when an active outline covers its place.
 - **The AI is a separate HTTP service** (contract: `docs/ai-contract.md`). The worker calls it
   when `CIVIC_AI_URL` is set; otherwise a built-in stand-in classifies by keywords and translates
   nothing. Photos reach the AI as signed links that expire after an hour.
@@ -314,13 +362,19 @@ sequenceDiagram
 - **AI contract.** The worker calls AI through two interfaces (`CivicAI`, `Translator`); the HTTP
   client behind them checks every answer against the schemas in `ai-contract.ts` and never throws.
   Maroun owns prompts and models; the backend owns database access, retries and logging.
-- **AI never blocks a report.** A failed or slow AI step marks the report "needs review" and it
-  still reaches staff.
-- **Duplicates.** PostGIS finds open issues within ~150 m from the last 30 days, then similarity
-  decides. A duplicate adds an upvote to the existing ticket instead of creating a new one.
-  Its photos are kept with that ticket (12 report photos at most). A report sent with
+- **AI never blocks a report.** A failure that may pass (no connection, a timeout, a busy
+  service) is tried again by the job, three times in all. After that the issue is created
+  anyway, marked `needsReview` and held back from residents until a staff member has acted on
+  it; an hourly sweep asks the AI again about such issues for seven days. The same holds for a
+  report that gives the AI orders or in which it sees no civic issue: staff see it, residents
+  do not, until a person has looked.
+- **Duplicates.** PostGIS finds open issues within ~150 m from the last 30 days. The AI then
+  says whether the report is one of them, with the similarity of their vectors as one of its
+  inputs; when it is not asked or does not answer, the same category within that distance
+  decides. A duplicate adds an upvote to the existing issue instead of creating a new one.
+  Its photos are kept with that issue (12 report photos at most). A report sent with
   `separate=true` (the resident saw the issues nearby and said this is another one) is never
-  merged: it becomes its own ticket, flagged for review with the nearby one as a suggestion.
+  merged: it becomes its own issue, flagged for review with the nearby one as a suggestion.
 - **Following from the report form.** `followEmail` on a report makes its sender a follower of
   the ticket the report becomes, a merged one included. The address stays on the report only
   until it is processed, and is dropped when the report is rejected. When staff merge two
@@ -340,23 +394,25 @@ sequenceDiagram
 ### Background queues
 
 Names are fixed in `packages/shared/src/queues.ts`, and the payload of each queue is a zod
-schema in `jobs.ts`, checked when a job is added and again when it runs. `report-processing`,
-`media`, `index-sync`, `translation`, `cleanup` and `sla` (the priority refresh) are built; the others
-are planned.
+schema in `jobs.ts`, checked when a job is added and again when it runs. All nine run.
 
-| Queue               | Does                                               | Trigger                              |
-| ------------------- | -------------------------------------------------- | ------------------------------------ |
-| `report-processing` | Validate, classify, route, dedup, score, save      | Each new report                      |
-| `media`             | Resize, strip metadata, thumbnails                 | Each upload, daily sweep             |
-| `index-sync`        | Copy issue changes into the main DB's issue index  | Each issue change                    |
-| `notifications`     | Email and push                                     | Status changes                       |
-| `sla`               | Refresh priority scores (later: overdue, escalate) | Hourly                               |
-| `digest`            | Weekly summary per municipality                    | Mondays 08:00                        |
-| `verification`      | "Is this still there?" prompts                     | Daily                                |
-| `translation`       | Fill languages nobody entered (issues, teams)      | New issue, team change, hourly sweep |
-| `cleanup`           | Old outbox rows, dead sessions, orphaned photos    | Daily                                |
+| Queue               | Does                                                                                 | Trigger                                     |
+| ------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------- |
+| `report-processing` | Validate, classify, route, dedup, score, save                                        | Each new report                             |
+| `media`             | Resize, strip metadata, thumbnails                                                   | Each upload, daily sweep                    |
+| `index-sync`        | Copy issue changes into the main DB's issue index                                    | Each issue change                           |
+| `notifications`     | Emails to followers: a status change, the weekly "still there?", a follow to confirm | Status changes, Mondays 09:00, a new follow |
+| `sla`               | Refresh priority scores                                                              | Hourly                                      |
+| `digest`            | Weekly summary per municipality, emailed to its managers                             | Mondays 08:00                               |
+| `verification`      | The AI's opinion on the photos of a fix                                              | Each resolved issue                         |
+| `translation`       | Fill languages nobody entered (issues, teams)                                        | New issue, team change, hourly sweep        |
+| `cleanup`           | Old outbox rows, dead sessions, orphaned photos, data past its retention             | Daily                                       |
 
-Jobs retry 3 times with exponential backoff, then stay in the failed set for review.
+Jobs retry 3 times with exponential backoff, then stay in the failed set for review. Three
+kinds wait longer, because what they need is away for minutes and not seconds: an email to a
+follower and the AI's opinion on a fix (8 tries over about two hours), and the digest of a
+municipality the weekly run could not finish (6 tries over about two and a half hours). A
+report has its own rule: [database.md](database.md).
 
 ### Rules that keep a later split possible
 
@@ -386,8 +442,9 @@ backend on one server. How to deploy, the settings and the health checks are in
 `journey.e2e-spec.ts` follows one report across everything: sent by a resident, classified and
 routed, worked on and resolved by staff, then seen as resolved by the resident and on the map.
 
-`tenant-isolation.e2e-spec.ts` onboards a second municipality and calls every staff route
-with its manager's token and the demo municipality's IDs: every attempt must answer 404.
+`tenant-isolation.e2e-spec.ts` onboards a second municipality and calls the staff routes for
+issues, teams and members with its manager's token and the demo municipality's IDs: a list
+shows none of the demo rows, and every route that names one answers 404.
 
 ## Local infrastructure — Built
 
@@ -462,11 +519,15 @@ off). A manager hands the issue over with `POST /v1/staff/issues/{id}/transfer`.
 
 Each issue has a priority score from 0 to 100, so staff can sort the list by what to look
 at first (`GET /v1/staff/issues?sort=priority`). The formula is `priorityScore` in
-`packages/shared/src/priority.ts`: severity (40), a hazard the AI saw (25), upvotes (20)
-and time waiting (15), with a floor of 90 for anything critical or life-threatening. The
-weights are a starting point; they are named constants in that file.
+`packages/shared/src/priority.ts`: severity (40), a hazard (25; the AI's list, or the one
+staff put in its place), upvotes (20) and time waiting (15), with a floor of 90 for anything
+critical or life-threatening. The weights are a starting point; they are named constants in
+that file.
 
-The score is stored on the issue (`priority_score`) so the sort uses an index. It is
+Many issues share a score: every one on the floor has exactly 90. Among equals the list puts
+the more severe first, then the more supported, then the one that has waited longest.
+
+The score is stored on the issue (`priority_score`) so the sort need not compute it. It is
 derived and never edited: `recordIssueChange` recomputes it inside every issue change, and
 the hourly `sla` job recomputes open issues, because waiting counts too. The issue detail
 also returns the parts of the score as codes (`priorityReasons`) for the dashboard to explain.

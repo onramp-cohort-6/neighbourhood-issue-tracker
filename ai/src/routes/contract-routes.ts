@@ -1,5 +1,6 @@
 import {
   AI_ENDPOINTS,
+  analysisExtrasSchema,
   analyzeReportRequestSchema,
   analyzeReportResponseSchema,
   matchFieldRoleRequestSchema,
@@ -9,7 +10,6 @@ import {
   translateResponseSchema,
 } from '@nit/shared';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
-import { analysisExtrasSchema } from '../contract/analysis-extras.js';
 import { AppError } from '../http/errors.js';
 import type { CivicEngine } from '../ports/civic-engine.js';
 
@@ -20,7 +20,7 @@ interface Schema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false; error: ContractError };
 }
 
-/** Optional fields beyond the contract, checked with a schema of this service. */
+/** The optional fields of an answer, as the side that sends them must write them. */
 interface ExtrasSchema {
   safeParse(
     input: unknown,
@@ -37,9 +37,10 @@ interface ExtrasSchema {
  * applies to what it receives. An answer the worker would reject is stopped here and
  * logged, so the failure shows up on the side that caused it.
  *
- * `extras` names fields the contract does not have yet. They are added to the answer
- * when they are well formed and left out when they are not: an optional field never
- * costs the answer itself.
+ * `extras` is the strict form of the answer's optional fields. The contract's own
+ * schema reads each leniently, as the worker does, and drops a malformed one in
+ * silence; this second check is what says so in the log. An optional field never costs
+ * the answer itself.
  */
 export function contractRoute<Request, Response extends object>(
   scope: FastifyInstance,

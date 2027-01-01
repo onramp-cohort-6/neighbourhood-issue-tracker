@@ -41,7 +41,7 @@ export class OverviewController {
   @ApiDoc({
     summary: 'Issues on the map',
     description:
-      'Public issues inside the visible area, across every municipality. Rejected and duplicate reports are never shown.',
+      'Public issues inside the visible area, across every municipality. Rejected and duplicate reports are never shown, nor one that nobody has checked yet.',
     whenToUse: 'The public map, on load and after each pan or zoom (debounce it).',
     usedBy: ['resident-app', 'staff-dashboard'],
     access: 'public',
@@ -85,7 +85,7 @@ export class OverviewController {
   @ApiDoc({
     summary: 'Browse public issues',
     description:
-      'Public issues page by page, with search, filters and sorting, for one municipality or all of them. Rejected and duplicate reports are never shown.',
+      'Public issues page by page, with search, filters and sorting, for one municipality or all of them. Rejected and duplicate reports are never shown, nor one that nobody has checked yet.',
     whenToUse:
       'The issue list and cards in the resident app, its "supported" page (`ids`), and the urgent list of the platform admin (`severity=high,critical&status=reported,acknowledged,in_progress`). For the map use `GET /v1/map/issues`.',
     usedBy: ['resident-app', 'admin-dashboard'],
@@ -165,7 +165,7 @@ export class OverviewController {
   @ApiDoc({
     summary: 'One public issue',
     description:
-      'What the map shows for one issue, plus every status it reached and the photos staff took of the fix. Rejected and duplicate issues are not public.',
+      'What the map shows for one issue, plus every status it reached and the photos staff took of the fix. Rejected and duplicate issues are not public, nor is one that nobody has checked yet: its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it. Such an issue becomes public when a staff member changes anything on it, or when a later analysis finds a civic issue.',
     whenToUse:
       'When someone taps an issue on the map, or opens a shared link to it. A resident following their own report uses `GET /v1/reports/mine`.',
     usedBy: ['resident-app', 'staff-dashboard'],
@@ -186,6 +186,7 @@ export class OverviewController {
         upvoteCount: 2,
         reportedAt: '2026-12-10T08:15:00.000Z',
         resolvedAt: '2026-12-12T14:00:00.000Z',
+        areaId: 'are_01jf3k8q2m7x9v4t6r1p0s5n8b',
         timeline: [
           { status: 'reported', at: '2026-12-10T08:15:00.000Z' },
           { status: 'acknowledged', at: '2026-12-11T09:00:00.000Z' },
@@ -202,7 +203,12 @@ export class OverviewController {
         stillThere: { due: false, yes: 2, no: 0, lastAnswerAt: '2026-12-20T08:15:00.000Z' },
       },
     },
-    errors: [{ code: 'NOT_FOUND', when: 'No such issue, or it was rejected or is a duplicate.' }],
+    errors: [
+      {
+        code: 'NOT_FOUND',
+        when: 'No such issue, or it was rejected, is a duplicate, or waits for someone to check it.',
+      },
+    ],
     notes: [
       INDEX_NOTE,
       'Cached by browsers and proxies for 30 seconds.',
@@ -262,7 +268,7 @@ export class OverviewController {
   @ApiDoc({
     summary: 'Platform overview',
     description:
-      'For the platform admin: per municipality, issues by status, open, urgent and needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, and how far behind the index is.',
+      'For the platform admin: per municipality, issues by status, open, urgent and needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, reports the worker gave up on, and how far behind the index is.',
     whenToUse: 'The admin dashboard home.',
     usedBy: ['admin-dashboard'],
     access: ['master_admin'],
@@ -283,10 +289,15 @@ export class OverviewController {
           },
         ],
         unassignedReports: 3,
+        givenUpReports: 0,
         indexLagSeconds: null,
       },
     },
-    notes: [INDEX_NOTE, '`indexLagSeconds` above a minute means the worker is down or stuck.'],
+    notes: [
+      INDEX_NOTE,
+      '`indexLagSeconds` above a minute means the worker is down or stuck.',
+      '`givenUpReports` above 0 means reports were lost to an outage longer than a day, or to a fault: show it as a warning.',
+    ],
   })
   overview(): Promise<PlatformOverview> {
     return this.overviewService.overview();

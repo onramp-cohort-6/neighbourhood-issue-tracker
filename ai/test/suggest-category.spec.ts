@@ -7,10 +7,7 @@ import {
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
-import {
-  suggestCategoryResponseSchema,
-  type SuggestCategoryRequest,
-} from '../src/contract/suggest-category.js';
+import { suggestCategoryResponseSchema, type SuggestCategoryRequest } from '@nit/shared';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { Suggestion } from '../src/prompts/suggest-category.v1.js';
 import { FEATURE_ENDPOINTS, featureRoutes, type Features } from '../src/routes/feature-routes.js';

@@ -22,6 +22,7 @@ import {
   assignBodySchema,
   changeStatusBodySchema,
   classifyBodySchema,
+  editTextsBodySchema,
   mergeBodySchema,
   transferBodySchema,
   transferResultSchema,
@@ -35,6 +36,7 @@ import {
   type AssignBody,
   type ChangeStatusBody,
   type ClassifyBody,
+  type EditTextsBody,
   type MergeBody,
   type TransferBody,
   type TransferResult,
@@ -73,7 +75,9 @@ const SUMMARY_EXAMPLE = {
   priorityScore: 90,
   fieldRoleId: 'rol_01jf3k8q2m7x9v4t6r1p0s5n8c',
   assigneeId: null,
+  areaId: 'are_01jf3k8q2m7x9v4t6r1p0s5n8b',
   needsReview: false,
+  heldBack: false,
   version: 3,
   reportedAt: '2026-12-10T08:15:00.000Z',
   updatedAt: '2026-12-11T09:00:00.000Z',
@@ -82,6 +86,8 @@ const SUMMARY_EXAMPLE = {
 const DETAIL_EXAMPLE = {
   ...SUMMARY_EXAMPLE,
   description: { ar: 'حفرة كبيرة قرب الفرن', en: 'Big pothole near the bakery' },
+  residentCategory: 'pothole',
+  machineTranslated: { title: ['ar', 'en'], description: ['en'] },
   allowedTransitions: ['in_progress', 'rejected', 'duplicate'],
   resolvedAt: null,
   stillThere: { due: false, yes: 2, no: 0, lastAnswerAt: '2026-12-20T08:15:00.000Z' },
@@ -115,7 +121,54 @@ const DETAIL_EXAMPLE = {
       actorType: 'staff',
       actorId: 'acc_01jf3k8q2m7x9v4t6r1p0s5n8e',
       note: null,
+      reason: null,
+      category: null,
+      fieldRoleId: null,
+      matchedBy: null,
+      edited: null,
+      ai: null,
       at: '2026-12-11T09:00:00.000Z',
+    },
+    {
+      id: 11,
+      type: 'assigned',
+      fromStatus: null,
+      toStatus: null,
+      actorType: 'system',
+      actorId: null,
+      note: null,
+      reason: null,
+      category: null,
+      fieldRoleId: 'rol_01jf3k8q2m7x9v4t6r1p0s5n8c',
+      matchedBy: 'ai',
+      ai: {
+        confidence: null,
+        model: 'google/gemini-3.8-flash',
+        promptVersion: 'match-field-role.v1',
+        verdict: null,
+      },
+      at: '2026-12-10T14:05:03.000Z',
+    },
+    {
+      id: 10,
+      type: 'classified',
+      fromStatus: null,
+      toStatus: null,
+      actorType: 'system',
+      actorId: null,
+      note: null,
+      reason: null,
+      category: 'pothole',
+      fieldRoleId: null,
+      matchedBy: null,
+      edited: null,
+      ai: {
+        confidence: 0.86,
+        model: 'google/gemini-3.8-flash',
+        promptVersion: 'analyze-report.v3',
+        verdict: null,
+      },
+      at: '2026-12-10T14:05:02.000Z',
     },
   ],
 };
@@ -158,7 +211,7 @@ export class IssuesController {
   @Get('dashboard/summary')
   @ApiDoc({
     summary: 'Dashboard numbers',
-    description: `Counts by status, category and severity, plus resolution speed. Covers what the caller can see: ${VISIBILITY}`,
+    description: `Counts by status, category and severity, the resolution rate and speed over the last 30 days, and the latest activity. Covers what the caller can see: ${VISIBILITY}`,
     whenToUse: 'The cards and charts at the top of the staff dashboard.',
     usedBy: ['staff-dashboard'],
     access: MUNICIPAL_READERS,
@@ -179,8 +232,28 @@ export class IssuesController {
         needsReview: 1,
         resolvedLast30Days: 9,
         medianHoursToResolve: 31.5,
+        averageHoursToResolve: 44.2,
+        resolutionRate: 0.643,
+        recentActivity: [
+          {
+            id: 4821,
+            type: 'status_changed',
+            issueId: SUMMARY_EXAMPLE.id,
+            refCode: SUMMARY_EXAMPLE.refCode,
+            title: SUMMARY_EXAMPLE.title,
+            category: SUMMARY_EXAMPLE.category,
+            fromStatus: 'reported',
+            toStatus: 'acknowledged',
+            actorType: 'staff',
+            at: '2026-12-30T09:12:44.000Z',
+          },
+        ],
       },
     },
+    notes: [
+      '`resolutionRate` is of the issues reported in the last 30 days, without rejected reports and duplicates. Show it as a percentage.',
+      '`recentActivity` holds codes and the issue it is about, never what a person typed. Write your own line for each `type`.',
+    ],
   })
   summary(@CurrentStaff() staff: StaffPrincipal): Promise<DashboardSummary> {
     return this.issues.summary(staff);
@@ -197,7 +270,10 @@ export class IssuesController {
     params: issueIdParamsSchema,
     response: { description: 'The issue.', schema: issueDetailSchema, example: DETAIL_EXAMPLE },
     errors: [{ code: 'NOT_FOUND', when: 'No such issue, or the caller may not see it.' }],
-    notes: ['Photo links expire after one hour: reload the issue for fresh ones.'],
+    notes: [
+      'Photo links expire after one hour: reload the issue for fresh ones.',
+      'The history says why the system decided: a `classified` entry has the category, an `assigned` entry the team and `matchedBy`, a merged report and a `POSSIBLE_DUPLICATE` note have `matchedBy`. What the AI said (`ai`: confidence, verdict, model, prompt) is filled for managers only.',
+    ],
   })
   get(
     @CurrentStaff() staff: StaffPrincipal,
@@ -403,13 +479,51 @@ export class IssuesController {
     return this.issues.assign(staff, params.issueId, body);
   }
 
+  @Patch('issues/:issueId/texts')
+  @ApiDoc({
+    summary: 'Correct the title or the description',
+    description:
+      "Rewrites some languages of the title, of the description, or of both. Send only the languages to change. A language sent is a person's from then on and no translation ever writes over it. The other languages a person wrote stay as they are; the ones the AI wrote are removed at once and written again from the new text a few seconds later, so they can be missing in the answer. The history gets an `edited` entry by this staff member.",
+    whenToUse:
+      'When the AI wrote a wrong title, or a translation reads badly. `machineTranslated` on the issue says which languages no person has checked.',
+    usedBy: ['staff-dashboard'],
+    access: [...MUNICIPAL_STAFF],
+    params: issueIdParamsSchema,
+    body: editTextsBodySchema,
+    response: {
+      description: 'The issue after the change.',
+      schema: issueDetailSchema,
+      example: {
+        ...DETAIL_EXAMPLE,
+        title: { en: 'Open manhole on the main road' },
+        machineTranslated: { title: [], description: ['en'] },
+        version: 4,
+      },
+    },
+    errors: [
+      { code: 'NOT_FOUND', when: 'No such issue, or one the caller may not see.' },
+      { code: 'VERSION_CONFLICT', when: 'Someone changed the issue since you read it.' },
+    ],
+    notes: [
+      'A language cannot be removed, only rewritten.',
+      "The resident's report keeps the words as they were sent; this changes the issue's text only.",
+    ],
+  })
+  editTexts(
+    @CurrentStaff() staff: StaffPrincipal,
+    @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Body(new ZodValidationPipe(editTextsBodySchema)) body: EditTextsBody,
+  ): Promise<IssueDetail> {
+    return this.issues.editTexts(staff, params.issueId, body);
+  }
+
   @Patch('issues/:issueId/classification')
   @ApiDoc({
-    summary: 'Correct category or severity',
+    summary: 'Correct category, severity or hazards',
     description:
-      'Sets the category, the severity or both, when the AI got them wrong. The issue stops needing review (`needsReview: false`), and the history gets a `classified` entry by this staff member. Routing does not change.',
+      'Sets the category, the severity, the hazards or several of them, when the AI got them wrong. `hazards` is the whole right list and replaces the one the AI gave; left out, the list stays. The issue stops needing review (`needsReview: false`), the priority score is computed again at once, and the history gets a `classified` entry by this staff member. Routing does not change.',
     whenToUse:
-      'On an issue flagged `needsReview`, or whenever staff see the AI chose the wrong category or severity.',
+      'On an issue flagged `needsReview`, or whenever staff see the AI chose the wrong category or severity, or missed or imagined a danger.',
     usedBy: ['staff-dashboard'],
     access: [...MUNICIPAL_STAFF],
     params: issueIdParamsSchema,
@@ -425,6 +539,7 @@ export class IssuesController {
     ],
     notes: [
       'To send the issue to another team after a category change, use the assignment endpoint.',
+      'A hazard that can kill (`traffic_hazard`, `electrical`, `fire_risk`, `structural`) lifts the issue to a priority of at least 90; removing it takes that away.',
     ],
   })
   classify(
