@@ -29,3 +29,27 @@ describe('the confidence below which staff review an analysis', () => {
     ).toBe(0);
   });
 });
+
+describe('how long reports and photos are kept', () => {
+  it('keeps reports and photos for ever unless told otherwise', () => {
+    const unset = { REPORT_RETENTION_DAYS: 0, PHOTO_RETENTION_DAYS: 0 };
+    expect(parseEnv(REQUIRED)).toMatchObject(unset);
+    expect(
+      parseEnv({ ...REQUIRED, REPORT_RETENTION_DAYS: '', PHOTO_RETENTION_DAYS: '' }),
+    ).toMatchObject(unset);
+  });
+
+  it('takes the retention in days', () => {
+    const days = (reports: string, photos: string) =>
+      parseEnv({ ...REQUIRED, REPORT_RETENTION_DAYS: reports, PHOTO_RETENTION_DAYS: photos });
+    expect(days('30', '0')).toMatchObject({ REPORT_RETENTION_DAYS: 30, PHOTO_RETENTION_DAYS: 0 });
+    expect(days('30', '90')).toMatchObject({ PHOTO_RETENTION_DAYS: 90 });
+    // A resolved issue can be reopened for 7 days: what it needs is not deleted before.
+    expect(() => days('6', '0')).toThrow(/REPORT_RETENTION_DAYS/);
+    expect(() => days('-1', '0')).toThrow(/REPORT_RETENTION_DAYS/);
+    expect(() => days('7.5', '0')).toThrow(/REPORT_RETENTION_DAYS/);
+    // A photo stays while its report does, so these would not do what they say.
+    expect(() => days('0', '90')).toThrow(/PHOTO_RETENTION_DAYS/);
+    expect(() => days('90', '30')).toThrow(/PHOTO_RETENTION_DAYS/);
+  });
+});

@@ -41,6 +41,7 @@ export * from './photo-bucket.js';
 export * from './provisioning.js';
 export * from './query-error.js';
 export * from './reports.js';
+export * from './retention.js';
 export * from './search.js';
 export * from './strip-metadata.js';
 export * from './sync/index-sync.js';

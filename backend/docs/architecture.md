@@ -404,7 +404,7 @@ schema in `jobs.ts`, checked when a job is added and again when it runs. All nin
 | `digest`            | Weekly summary per municipality, emailed to its managers                             | Mondays 08:00                               |
 | `verification`      | The AI's opinion on the photos of a fix                                              | Each resolved issue                         |
 | `translation`       | Fill languages nobody entered (issues, teams)                                        | New issue, team change, hourly sweep        |
-| `cleanup`           | Old outbox rows, dead sessions, orphaned photos                                      | Daily                                       |
+| `cleanup`           | Old outbox rows, dead sessions, orphaned photos, data past its retention             | Daily                                       |
 
 Jobs retry 3 times with exponential backoff, then stay in the failed set for review. Three
 kinds wait longer, because what they need is away for minutes and not seconds: an email to a

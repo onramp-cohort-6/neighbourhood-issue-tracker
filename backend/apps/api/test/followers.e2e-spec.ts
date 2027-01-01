@@ -368,7 +368,8 @@ describe('Following an issue by email (e2e)', () => {
     // The photo sweep reads every municipality's database: one that is away fails it.
     const photos = { sweep: () => Promise.reject(new Error('A municipality database is away')) };
     const municipalities = { forEachActive: async () => ({ results: [], failed: [] }) };
-    const cleanup = new CleanupProcessor(mainDb, municipalities as never, photos as never);
+    const keepAll = { REPORT_RETENTION_DAYS: 0, PHOTO_RETENTION_DAYS: 0 };
+    const cleanup = new CleanupProcessor(mainDb, municipalities as never, photos as never, keepAll);
     const job = { id: 'cleanup-test', data: {}, attemptsMade: 0, opts: {} };
     // The job still fails, so it is tried again and seen; the addresses are gone all the same.
     await expect(cleanup.process(job as never)).rejects.toThrow('is away');
