@@ -134,7 +134,13 @@ API object.
   the missing ones and records them in `<field>_mt`.
 - It always translates from text a person wrote, never from an earlier machine translation.
 - When a person edits a language (`applyHumanEdit`), it leaves `<field>_mt`, and the model
-  never overwrites it again. This is how an admin corrects a bad translation.
+  never overwrites it again. This is how staff correct a title or a bad translation:
+  `PATCH /v1/staff/issues/{id}/texts` for an issue, `PATCH /v1/staff/field-roles/{id}` for
+  a team. Only the languages sent change. The other languages a person wrote stay; the
+  ones the model wrote are removed, because they said what the old text said, and the
+  worker writes them again from the new text.
+- Responses say which languages nobody has checked: `machineTranslated` on a staff issue
+  (`title`, `description`) and on a team (`name`, `description`).
 - The model is reached through the `Translator` interface in `packages/shared`. The AI package
   implements it; it must never throw, and a language it cannot translate is simply left out.
 - Translation runs in the worker, after the request has been answered.

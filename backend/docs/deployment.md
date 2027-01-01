@@ -74,6 +74,13 @@ Redis, RustFS, the setup step, the API and the worker. Only the API is published
    The password in `MAIN_DATABASE_URL` must match `POSTGRES_PASSWORD`, and so must
    `TENANT_DB_PASSWORD` here, because every database is on the same server.
 
+   With a model (`AI_PROVIDER=openrouter`), the key goes in a second file that only the AI
+   service is given:
+
+   ```bash
+   cp .env.ai.production.example .env.ai.production && chmod 600 .env.ai.production
+   ```
+
 3. Start everything:
 
    ```bash
@@ -163,14 +170,29 @@ matter most:
   new resident device IDs per network address. With 0 behind a proxy, all residents count as
   one address and new installs get `RATE_LIMITED`; with a number too high, a script can invent
   its address and avoid the limit. Raise `DEVICES_PER_ADDRESS_PER_HOUR` if residents on one
-  mobile network are refused.
+  mobile network are refused. The same address decides how many devices may support one
+  issue in a day (`SUPPORTS_PER_ADDRESS_PER_ISSUE_PER_DAY`, 10).
 - **`PUBLIC_API_URL`**: the public HTTPS address of the API, used in the photo links the
   API hands out.
+- **`FOLLOW_CONFIRM_URL`**: the page of the resident app that confirms a follow, with
+  `{token}`. While it is empty, any device can put any address on the updates of an issue
+  (20 requests a day per device). Set it once the app has the page: an address then gets
+  one confirmation email, and updates only after its link is opened. The API and the worker
+  read it from the same file; a worker without it fails the confirmation jobs.
+- **`REPORT_RETENTION_DAYS`, `PHOTO_RETENTION_DAYS`**: how many days after an issue was closed
+  the daily cleanup deletes the reports behind it, and its photos. 0, the default, keeps them
+  for ever. What goes and what stays is in [database.md](database.md#how-long-data-is-kept).
+  Only the worker reads them. They do not reach into the [backups](#backups): a dump keeps what
+  it holds until it is deleted, and the copy of the photos keeps every photo.
 - **The AI service** (`ai` in `docker-compose.prod.yml`, built from `ai/`): set
   `CIVIC_AI_TOKEN` (same `openssl rand -hex 32`) and `AI_PROVIDER`. With `stub` it answers
-  with fixed rules at no cost; with `openrouter` it also needs `OPENROUTER_API_KEY` and
-  `OPENROUTER_MODEL`, and spends at most `AI_DAILY_BUDGET_USD` a day. The worker reaches it
-  at `http://ai:8000`, and it downloads report photos from the API inside the network
+  with fixed rules at no cost; with `openrouter` it also needs `OPENROUTER_MODEL`, and
+  `OPENROUTER_API_KEY` in `.env.ai.production` (a file of its own, so that the API and the
+  worker never hold the key), and spends at most `AI_DAILY_BUDGET_USD` a day. Set
+  `OPENROUTER_EMBEDDING_MODEL` as well, or no vectors are stored and duplicates are found
+  by distance and category alone. The worker reaches it at `http://ai:8000`, waits at
+  start until it answers, and starts without it when it does not come up. It downloads
+  report photos from the API inside the network
   (`http://api:3000`), so it needs no public address. When it is down or over budget,
   reports are still routed, with a placeholder title, for staff to review. The three
   `FEATURE_...` settings switch off, one by one, the comparison with nearby issues, the
@@ -222,10 +244,13 @@ To collect numbers, set `METRICS_TOKEN` and point a Prometheus-compatible tool a
 
 - `queue_jobs{state="waiting"}` keeps growing: the worker is down or too slow;
 - `queue_jobs{state="failed"}` grows: jobs gave up after their retries;
+- `reports_given_up` above 0: a resident's report never became an issue (see `report.last_error`);
 - answers with status `500` in `http_request_duration_seconds_count`.
 
 ## Still to decide before going live
 
+- **How long to keep reports and photos:** the `..._RETENTION_DAYS` settings above. Until they
+  are set, everything is kept.
 - **Email provider:** any SMTP server works (the `SMTP_*` settings above); which provider, and
   the sender's domain, are still to choose. Until then no email is sent.
 - **Hosting:** where the team will deploy, which decides between option 1 and option 2.

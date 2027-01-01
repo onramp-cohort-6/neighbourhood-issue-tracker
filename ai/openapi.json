@@ -12,7 +12,7 @@
     },
     {
       "name": "Beyond contract v1",
-      "description": "Proposed additions. Each exists only behind its own environment switch, off by default."
+      "description": "Optional endpoints of the contract, added after v1. Each exists only behind its own environment switch, off by default."
     }
   ],
   "security": [
@@ -25,7 +25,7 @@
       "get": {
         "operationId": "health",
         "summary": "Is the service up?",
-        "description": "Open, for container health checks. Says nothing about the model provider.",
+        "description": "Open, for container health checks. A caller that does send an Authorization header has its token checked, so the backend can find out at start that its token is wrong. Says nothing about the model provider.",
         "security": [],
         "responses": {
           "200": {
@@ -45,6 +45,16 @@
                   "required": [
                     "status"
                   ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: The bearer token is missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -114,7 +124,7 @@
             }
           },
           "422": {
-            "description": "PHOTO_UNUSABLE: No photo of the report could be downloaded and read",
+            "description": "PHOTO_UNUSABLE: No photo of the report is a picture the service accepts",
             "content": {
               "application/json": {
                 "schema": {
@@ -154,7 +164,7 @@
             }
           },
           "503": {
-            "description": "PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
+            "description": "PHOTO_UNREACHABLE: No photo could be fetched just now: the same request may work in a moment. PROVIDER_UNAVAILABLE: The model provider cannot be reached. BUSY: More requests at once than the service takes",
             "content": {
               "application/json": {
                 "schema": {
@@ -394,7 +404,7 @@
       "post": {
         "operationId": "summarizeDigest",
         "summary": "Write a municipality's digest for a period",
-        "description": "Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502).\n\nNot in contract v1. The endpoint exists only when FEATURE_SUMMARIZE_DIGEST=true; otherwise it answers 404.",
+        "description": "Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502). A headline has at most 200 characters and a highlight 500, less than the schema allows.\n\nOptional in the contract. The endpoint exists only when FEATURE_SUMMARIZE_DIGEST=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],
@@ -511,7 +521,7 @@
       "post": {
         "operationId": "matchDuplicate",
         "summary": "Say whether a new report is an issue that is already open",
-        "description": "Rules first (distance, category, similarity), then a comparison of photos. \"same\" is only answered after the photos of both were compared. Photos that cannot be used give \"unsure\", not an error.\n\nNot in contract v1. The endpoint exists only when FEATURE_MATCH_DUPLICATE=true; otherwise it answers 404.",
+        "description": "Rules first (distance, category, similarity), then a comparison of photos. \"same\" is only answered after the photos of both were compared. Photos that cannot be used give \"unsure\", not an error.\n\nOptional in the contract. The endpoint exists only when FEATURE_MATCH_DUPLICATE=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],
@@ -628,7 +638,7 @@
       "post": {
         "operationId": "verifyResolution",
         "summary": "Give an opinion on the photos of a fix",
-        "description": "Advisory only: the answer names no issue and changes nothing. Photos that cannot be used give \"cannot_tell\", not an error.\n\nNot in contract v1. The endpoint exists only when FEATURE_VERIFY_RESOLUTION=true; otherwise it answers 404.",
+        "description": "Advisory only: the answer names no issue and changes nothing. Photos that cannot be used give \"cannot_tell\", not an error.\n\nOptional in the contract. The endpoint exists only when FEATURE_VERIFY_RESOLUTION=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],
@@ -745,7 +755,7 @@
       "post": {
         "operationId": "suggestCategory",
         "summary": "Suggest a category from what a resident typed",
-        "description": "From the text alone, for a form to preselect. A suggestion only: the category of an issue still comes from /analyze-report.\n\nNot in contract v1. The endpoint exists only when FEATURE_SUGGEST_CATEGORY=true; otherwise it answers 404.",
+        "description": "From the text alone, for a form to preselect. A suggestion only: the category of an issue still comes from /analyze-report.\n\nOptional in the contract. The endpoint exists only when FEATURE_SUGGEST_CATEGORY=true; otherwise it answers 404, and the backend does without it.",
         "tags": [
           "Beyond contract v1"
         ],
@@ -896,6 +906,7 @@
                   "UNAUTHENTICATED",
                   "NOT_FOUND",
                   "PHOTO_UNUSABLE",
+                  "PHOTO_UNREACHABLE",
                   "INTERNAL",
                   "BAD_MODEL_OUTPUT",
                   "BUDGET_REACHED",
@@ -1142,7 +1153,7 @@
             "type": "boolean"
           },
           "embedding": {
-            "description": "The issue as a vector, for the duplicate search. Not stored yet.",
+            "description": "The issue as a vector, for the duplicate search.",
             "type": "object",
             "properties": {
               "model": {
@@ -1172,18 +1183,32 @@
             "additionalProperties": false
           },
           "meta": {
-            "description": "What produced this analysis. Kept in the issue's history.",
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
             "type": "object",
             "properties": {
               "model": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "promptVersion": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "latencyMs": {
                 "type": "integer",
@@ -1276,14 +1301,28 @@
             "type": "object",
             "properties": {
               "model": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "promptVersion": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "latencyMs": {
                 "type": "integer",
@@ -1550,6 +1589,47 @@
               "string",
               "null"
             ]
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -1591,6 +1671,47 @@
               "type": "string"
             },
             "description": "Language code to text. Leave out a language you could not translate."
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -1622,7 +1743,8 @@
             "required": [
               "from",
               "to"
-            ]
+            ],
+            "description": "Both days included."
           },
           "totals": {
             "type": "object",
@@ -1630,22 +1752,26 @@
               "reported": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1000000
+                "maximum": 1000000,
+                "description": "Issues created in the period."
               },
               "resolved": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1000000
+                "maximum": 1000000,
+                "description": "Issues resolved in the period, whenever they were created."
               },
               "open": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1000000
+                "maximum": 1000000,
+                "description": "Issues not yet closed at the end of the period."
               },
               "overdue": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 1000000
+                "maximum": 1000000,
+                "description": "Open issues older than the municipality's own limit."
               }
             },
             "required": [
@@ -1679,7 +1805,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The same two figures for the period before. Null for a first digest."
           },
           "medianHoursToResolve": {
             "anyOf": [
@@ -1776,19 +1903,39 @@
                     "en": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     },
                     "ar": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     },
                     "fr": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     }
-                  }
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                  "example": {
+                    "en": "Pothole",
+                    "ar": "حفرة"
+                  },
+                  "x-rules": [
+                    {
+                      "rule": "at least one language",
+                      "code": "AT_LEAST_ONE_LANGUAGE"
+                    },
+                    {
+                      "rule": "keys are supported language codes",
+                      "code": "UNSUPPORTED_LANGUAGE"
+                    }
+                  ]
                 },
                 "daysOpen": {
                   "type": "integer",
@@ -1803,7 +1950,8 @@
                 "title",
                 "daysOpen"
               ]
-            }
+            },
+            "description": "The overdue issues worth naming, most urgent first."
           },
           "hotspots": {
             "maxItems": 10,
@@ -1826,7 +1974,8 @@
                 "area",
                 "reported"
               ]
-            }
+            },
+            "description": "Areas with the most reports in the period."
           }
         },
         "required": [
@@ -1849,20 +1998,39 @@
               "en": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               },
               "ar": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               },
               "fr": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               }
             },
-            "additionalProperties": false
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+            "example": {
+              "en": "Pothole",
+              "ar": "حفرة"
+            },
+            "x-rules": [
+              {
+                "rule": "at least one language",
+                "code": "AT_LEAST_ONE_LANGUAGE"
+              },
+              {
+                "rule": "keys are supported language codes",
+                "code": "UNSUPPORTED_LANGUAGE"
+              }
+            ]
           },
           "summary": {
             "type": "object",
@@ -1883,7 +2051,26 @@
                 "maxLength": 2000
               }
             },
-            "additionalProperties": false
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+            "example": {
+              "en": "Pothole",
+              "ar": "حفرة"
+            },
+            "x-rules": [
+              {
+                "rule": "at least one language",
+                "code": "AT_LEAST_ONE_LANGUAGE"
+              },
+              {
+                "rule": "keys are supported language codes",
+                "code": "UNSUPPORTED_LANGUAGE"
+              }
+            ]
           },
           "highlights": {
             "maxItems": 5,
@@ -1897,20 +2084,39 @@
                     "en": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 500
+                      "maxLength": 2000
                     },
                     "ar": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 500
+                      "maxLength": 2000
                     },
                     "fr": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 500
+                      "maxLength": 2000
                     }
                   },
-                  "additionalProperties": false
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                  "example": {
+                    "en": "Pothole",
+                    "ar": "حفرة"
+                  },
+                  "x-rules": [
+                    {
+                      "rule": "at least one language",
+                      "code": "AT_LEAST_ONE_LANGUAGE"
+                    },
+                    {
+                      "rule": "keys are supported language codes",
+                      "code": "UNSUPPORTED_LANGUAGE"
+                    }
+                  ]
                 },
                 "refCodes": {
                   "maxItems": 20,
@@ -1918,7 +2124,8 @@
                   "items": {
                     "type": "string",
                     "pattern": "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$"
-                  }
+                  },
+                  "description": "Only codes that were in the request's `overdueIssues`."
                 }
               },
               "required": [
@@ -1927,6 +2134,47 @@
               ],
               "additionalProperties": false
             }
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -1964,19 +2212,39 @@
                   "en": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200
+                    "maxLength": 2000
                   },
                   "ar": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200
+                    "maxLength": 2000
                   },
                   "fr": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 200
+                    "maxLength": 2000
                   }
-                }
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                "example": {
+                  "en": "Pothole",
+                  "ar": "حفرة"
+                },
+                "x-rules": [
+                  {
+                    "rule": "at least one language",
+                    "code": "AT_LEAST_ONE_LANGUAGE"
+                  },
+                  {
+                    "rule": "keys are supported language codes",
+                    "code": "UNSUPPORTED_LANGUAGE"
+                  }
+                ]
               },
               "sceneDescription": {
                 "type": "string",
@@ -2033,19 +2301,39 @@
                     "en": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     },
                     "ar": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     },
                     "fr": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 2000
                     }
-                  }
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+                  "example": {
+                    "en": "Pothole",
+                    "ar": "حفرة"
+                  },
+                  "x-rules": [
+                    {
+                      "rule": "at least one language",
+                      "code": "AT_LEAST_ONE_LANGUAGE"
+                    },
+                    {
+                      "rule": "keys are supported language codes",
+                      "code": "UNSUPPORTED_LANGUAGE"
+                    }
+                  ]
                 },
                 "photoUrls": {
                   "minItems": 1,
@@ -2077,7 +2365,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Cosine similarity of the two embeddings. Null: the backend has none."
                 }
               },
               "required": [
@@ -2118,12 +2407,54 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "One of the candidates sent."
           },
           "confidence": {
             "type": "number",
             "minimum": 0,
             "maximum": 1
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2158,19 +2489,39 @@
               "en": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               },
               "ar": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               },
               "fr": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 200
+                "maxLength": 2000
               }
-            }
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "description": "Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.",
+            "example": {
+              "en": "Pothole",
+              "ar": "حفرة"
+            },
+            "x-rules": [
+              {
+                "rule": "at least one language",
+                "code": "AT_LEAST_ONE_LANGUAGE"
+              },
+              {
+                "rule": "keys are supported language codes",
+                "code": "UNSUPPORTED_LANGUAGE"
+              }
+            ]
           },
           "beforePhotoUrls": {
             "minItems": 1,
@@ -2180,7 +2531,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2000
-            }
+            },
+            "description": "From the residents' reports: the problem as it was."
           },
           "afterPhotoUrls": {
             "minItems": 1,
@@ -2190,7 +2542,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2000
-            }
+            },
+            "description": "Taken by the team as proof of the work."
           }
         },
         "required": [
@@ -2217,6 +2570,47 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1
+          },
+          "meta": {
+            "description": "What produced this answer: model and prompt version, both null when a rule decided without a model.",
+            "type": "object",
+            "properties": {
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "promptVersion": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "latencyMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "model",
+              "promptVersion",
+              "latencyMs"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -2230,7 +2624,8 @@
           "description": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 2000
+            "maxLength": 2000,
+            "description": "What the resident typed so far."
           },
           "locale": {
             "type": "string",
@@ -2238,7 +2633,8 @@
               "en",
               "ar",
               "fr"
-            ]
+            ],
+            "description": "The app's language. The text may be in another."
           }
         },
         "required": [
@@ -2271,7 +2667,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Null: the text does not say enough to suggest one."
           },
           "confidence": {
             "type": "number",

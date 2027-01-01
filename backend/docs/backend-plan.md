@@ -1,6 +1,6 @@
 # Backend plan
 
-Owner: Mariam. Sources: the December 2 backend review decks, the November 25 kickoff and the
+Owner: Maroun, since 30 December 2026 (Mariam until then). Sources: the December 2 backend review decks, the November 25 kickoff and the
 December 8 session notes.
 
 ## Where the plan changed on December 8
@@ -19,7 +19,7 @@ December 8 decisions win, and the code follows them:
 | Scope      | About 90 features in 4 phases            | The core flow first                                                  |
 
 Kept from the decks because nothing replaced them: database per municipality with a main DB,
-the eight queues, the one error format, the issue status machine, the `CivicAI` contract.
+the queues (nine now), the one error format, the issue status machine, the `CivicAI` contract.
 
 ## Done — `backend/architecture-foundation`
 
@@ -144,20 +144,16 @@ Merged as small pull requests, each one feature:
 
 ## Done — phase 3: the AI service connected
 
-| Branch                          | Delivers                                                                      | State                         |
-| ------------------------------- | ----------------------------------------------------------------------------- | ----------------------------- |
-| `backend/viewer-role`           | A read-only staff role, `viewer`                                              | Merged                        |
-| `backend/issue-priority`        | Priority score 0 to 100 per issue, `sort=priority`, the reasons on the detail | Merged                        |
-| `backend/transfer-issue`        | A manager hands an issue to another municipality                              | Merged                        |
-| `backend/ai-contract-additions` | The contract gains the four optional endpoints and the extra analysis fields  | Open: needs Maroun's review   |
-| `backend/analysis-extras`       | Hazards, the detected language and prompt-injection flags reach the issue     | Open: stacked on the contract |
-| `backend/suggest-category`      | `POST /v1/reports/category-suggestion` while the resident types               | Open: stacked on the contract |
-| `backend/duplicate-by-meaning`  | The AI decides whether a report is an issue already open nearby               | Open: stacked on the contract |
-| `backend/verify-resolution`     | The AI's opinion on the photos of a fix, for the manager                      | Open: stacked on the contract |
-
-The open ones merge in this order once the contract pull request is approved: contract,
-analysis extras, duplicates, resolution check; the category suggestion any time after the
-contract. Each is retargeted to `main` before it merges.
+| Branch                          | Delivers                                                                      | State  |
+| ------------------------------- | ----------------------------------------------------------------------------- | ------ |
+| `backend/viewer-role`           | A read-only staff role, `viewer`                                              | Merged |
+| `backend/issue-priority`        | Priority score 0 to 100 per issue, `sort=priority`, the reasons on the detail | Merged |
+| `backend/transfer-issue`        | A manager hands an issue to another municipality                              | Merged |
+| `backend/ai-contract-additions` | The contract gains the four optional endpoints and the extra analysis fields  | Merged |
+| `backend/analysis-extras`       | Hazards, the detected language and prompt-injection flags reach the issue     | Merged |
+| `backend/suggest-category`      | `POST /v1/reports/category-suggestion` while the resident types               | Merged |
+| `backend/duplicate-by-meaning`  | The AI decides whether a report is an issue already open nearby               | Merged |
+| `backend/verify-resolution`     | The AI's opinion on the photos of a fix, for the manager                      | Merged |
 
 Every AI feature is optional by design: with no AI service, or with a feature switched off
 there, the backend answers from its fixed rules and nothing fails.
@@ -200,9 +196,10 @@ there, the backend answers from its fixed rules and nothing fails.
   they can see is a row in the municipality's outbox, then a job on the `notifications` queue,
   then one email per follower in their language. Addresses stay in the main database, are never
   logged or returned, and go when the issue is closed: [database.md](database.md#followers).
-- Left out: `followEmail` with `POST /v1/reports` (the app follows once "My reports" shows the
-  `issueId`), a confirmation email before the first update, and moving the followers of a
-  merged duplicate to the issue it was merged into.
+- Added since: `followEmail` with `POST /v1/reports`, and the followers of a merged duplicate
+  move to the issue it was merged into (`backend/fix-merge-followers`: the last email links to it).
+- Added in `backend/follow-confirm`: a confirmation email before the first update, behind
+  `FOLLOW_CONFIRM_URL` (empty until the resident app has the page).
 
 ## Done — `backend/weekly-digest`
 
@@ -212,9 +209,9 @@ there, the backend answers from its fixed rules and nothing fails.
   words the summary when it is configured and answers; otherwise the worker does.
   `GET /v1/staff/digests` returns the latest ones. On demand:
   [getting-started.md](getting-started.md#85-make-a-weekly-digest-now).
-- Left out: the AI's `headline` and `highlights` are not stored, `hotspots` is always empty
-  (no area names yet), the template summary does not name categories, and a digest email
-  that fails is counted in the job result, not sent again.
+- Left out then, done since: the AI's `headline` and `highlights` are stored, a digest email
+  that fails is tried again, and `hotspots` come from the municipality's areas. Still left
+  out: the template summary does not name categories.
 
 ## Done — `backend/still-there`
 
@@ -225,6 +222,34 @@ there, the backend answers from its fixed rules and nothing fails.
   Mondays, at most once in 14 days per issue: [database.md](database.md#is-it-still-there).
 - Left out: the lists and the map do not say which issues are due, and an email of the
   weekly round that fails is not sent again.
+
+## Done — `backend/areas`, `backend/areas-issues`, `backend/areas-hotspots`
+
+- Managers name the parts of their municipality and draw them (`/v1/staff/areas`). Anyone
+  reads them (`GET /v1/municipalities/{municipalityId}/areas`), the public list takes
+  `areaId` for a feed per neighbourhood, staff filter by it, and issues carry `areaId`. The
+  weekly digest names the areas with the most new reports: [database.md](database.md#areas).
+- Left out: no count of issues per area (the public statistics take no `areaId`), the map
+  endpoint takes no `areaId` (it goes by the visible box), an area is not checked against
+  the municipality's boundary, and area names are not machine-translated.
+
+## Done — `backend/unassigned-reports`
+
+- A report from a place no municipality covers no longer waits forever. Every two minutes the
+  worker hands the unassigned reports to the active municipality whose outline now covers
+  their place, and they are processed like new ones.
+- The platform admin lists the waiting reports (`GET /v1/admin/reports/unassigned`): place,
+  time and the nearest outline with its distance. Until now there was only their number.
+- Left out: rule 3 of the routing (the nearest municipality within 2 km) is still not built,
+  and a report is not handed over to a municipality that is not active.
+
+## Done — `backend/boundary-import`
+
+- `pnpm db:boundary <id or slug> <file.geojson>` checks the outline in a GeoJSON file for a
+  municipality (area, validity, the unassigned reports inside it) and stores it with
+  `--write`: [architecture.md](architecture.md#an-outline-from-a-file--built).
+- Left out: the real files. Which source the outlines come from is still an open decision,
+  and the command does not warn when an outline overlaps another municipality's.
 
 ## Next, in order
 
@@ -239,16 +264,16 @@ fit the first screens; the open differences are in [frontend-guide.md](frontend-
 
 ## Open decisions
 
-| #   | Question                                                                                                                            | Blocks       | Who                |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------ |
-| 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep.    | Nothing yet  | All                |
-| 2   | Which dataset has real municipality polygons?                                                                                       | Real routing | Mariam, Maroun     |
-| 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?       | Nothing yet  | Mariam, Abdelhafiz |
-| 4   | Is the limit on new device IDs (60 an hour per address) enough, or is a bot check needed too?                                       | Nothing yet  | All                |
-| 5   | Are reports public before AI validation, or only after?                                                                             | Public map   | All                |
-| 6   | Closed: the embedding size is 1024, from the AI service's default (`EMBEDDING_DIMENSIONS`). A vector of another size is not stored. | Nothing      | Maroun             |
-| 7   | LLM provider and budget per report                                                                                                  | Next step 2  | Maroun             |
-| 8   | Hosting provider and region                                                                                                         | Deployment   | All                |
+| #   | Question                                                                                                                                                                                                                                                                                                                                         | Blocks       | Who                |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ | ------------------ |
+| 1   | Is database per municipality still wanted for the pilot? It is built and working, but it is the most expensive decision to keep.                                                                                                                                                                                                                 | Nothing yet  | All                |
+| 2   | Which dataset has real municipality polygons?                                                                                                                                                                                                                                                                                                    | Real routing | Mariam, Maroun     |
+| 3   | Built with the token in the Authorization header and a 30-day refresh. Keep that, or move to httpOnly cookies? 2FA for staff?                                                                                                                                                                                                                    | Nothing yet  | Mariam, Abdelhafiz |
+| 4   | Is the limit on new device IDs (60 an hour per address) enough, or is a bot check needed too?                                                                                                                                                                                                                                                    | Nothing yet  | All                |
+| 5   | Closed: public once something vouches for it. An issue whose analysis failed, whose report gave the AI orders, or in which the AI saw no civic issue is held back until a staff member acts on it or a later analysis clears it. One the AI was only unsure about is public and flagged. See "What residents see" in [database.md](database.md). | Nothing      | Maroun             |
+| 6   | Closed: the embedding size is 1024, from the AI service's default (`EMBEDDING_DIMENSIONS`). A vector of another size is not stored.                                                                                                                                                                                                              | Nothing      | Maroun             |
+| 7   | Closed: the AI service asks OpenRouter directly, with a model and an embedding model named in its own settings. It limits its own spending by the day (`AI_DAILY_BUDGET_USD`), not by the report, and answers 429 once that is spent; the worker then tries again later.                                                                         | Nothing      | Maroun             |
+| 8   | Hosting provider and region                                                                                                                                                                                                                                                                                                                      | Deployment   | All                |
 
 ## Notes for whoever works in this code
 

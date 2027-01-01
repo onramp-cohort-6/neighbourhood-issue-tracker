@@ -1,5 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { TenantDbProvider, localizedFrom, pendingSyncLagSeconds, stillThereRow } from '@nit/db';
+import {
+  TenantDbProvider,
+  areaIdOfPoint,
+  areaOutline,
+  localizedFrom,
+  pendingSyncLagSeconds,
+  stillThereRow,
+} from '@nit/db';
 import {
   DAY_MS,
   MAP_MAX_ITEMS,
@@ -68,16 +75,18 @@ export class OverviewService {
     const row = await this.repo.findPublic(issueId);
     if (!row) throw new AppError('NOT_FOUND', 'Issue not found');
     const db = await this.tenants.forMunicipality(row.municipalityId);
-    const [timeline, photos, answers] = await Promise.all([
+    const [timeline, photos, answers, areaId] = await Promise.all([
       this.repo.statusTimeline(db, issueId),
       this.repo.resolutionPhotos(db, issueId),
       stillThereRow(db, issueId),
+      areaIdOfPoint(db, row),
     ]);
     // In the index but not yet gone from it: the municipality no longer has the issue.
     if (!answers) throw new AppError('NOT_FOUND', 'Issue not found');
     return {
       ...toMapIssue(row),
       resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+      areaId,
       timeline: timeline.map((entry) => ({
         status: entry.status as IssueStatus,
         at: entry.at.toISOString(),
@@ -105,11 +114,23 @@ export class OverviewService {
       query.cursor,
       sort === 'newest' ? ['string'] : ['number', 'string'],
     );
-    const rows = await this.repo.list({ ...query, cursor });
+    const rows = await this.repo.list({ ...query, cursor, outline: await this.outlineOf(query) });
     return toPage(rows, query.limit, toMapIssue, (row) => {
       if (sort === 'newest') return [row.id];
       return [sort === 'severity' ? row.severityRank : row.upvoteCount, row.id];
     });
+  }
+
+  /**
+   * The outline of the area asked for. The areas are in the municipality's database and
+   * the list reads the index in the main one, so the outline is fetched and handed over.
+   */
+  private async outlineOf(query: PublicIssueListQuery): Promise<string | undefined> {
+    if (!query.areaId || !query.municipalityId) return undefined;
+    const db = await this.tenants.forMunicipality(query.municipalityId);
+    const outline = await areaOutline(db, query.areaId);
+    if (!outline) throw new AppError('NOT_FOUND', 'No such area in this municipality');
+    return outline;
   }
 
   async stats(municipalityId?: string): Promise<IssueStats> {
@@ -144,9 +165,10 @@ export class OverviewService {
   }
 
   async overview(): Promise<PlatformOverview> {
-    const [rows, unassignedReports, indexLagSeconds] = await Promise.all([
+    const [rows, unassignedReports, givenUpReports, indexLagSeconds] = await Promise.all([
       this.repo.perMunicipality(),
       this.reports.countUnassigned(),
+      this.reports.countGivenUp(),
       this.indexLag(),
     ]);
     return {
@@ -156,6 +178,7 @@ export class OverviewService {
         oldestOpenAt: row.oldestOpenAt ? new Date(row.oldestOpenAt).toISOString() : null,
       })),
       unassignedReports,
+      givenUpReports,
       indexLagSeconds,
     };
   }

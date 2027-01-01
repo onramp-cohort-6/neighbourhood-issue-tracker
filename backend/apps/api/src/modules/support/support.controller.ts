@@ -1,6 +1,7 @@
-import { Controller, Delete, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import { Controller, Delete, HttpCode, Inject, Ip, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  DAILY_SUPPORT_LIMIT,
   issueIdParamsSchema,
   supportRemovedSchema,
   supportResponseSchema,
@@ -39,17 +40,23 @@ export class SupportController {
         code: 'INVALID_TRANSITION',
         when: "The issue is closed (resolved or can't fix): `reason: ISSUE_CLOSED`.",
       },
+      {
+        code: 'RATE_LIMITED',
+        when: `The device has supported ${DAILY_SUPPORT_LIMIT} issues today, or too many devices at its network address have supported this issue today. \`details.resetsAt\` and \`Retry-After\` say when to try again.`,
+      },
     ],
     notes: [
       'Does not count towards the 10 reports a day.',
+      'Only a support that was added counts towards the daily limit; taking one back is never limited.',
       'The map and the public issue page show the new count within seconds.',
     ],
   })
   support(
     @CurrentDevice() deviceId: string,
     @Param(new ZodValidationPipe(issueIdParamsSchema)) params: { issueId: string },
+    @Ip() address: string,
   ): Promise<SupportResponse> {
-    return this.supportService.support(deviceId, params.issueId);
+    return this.supportService.support(deviceId, params.issueId, address);
   }
 
   @Delete(':issueId/support')

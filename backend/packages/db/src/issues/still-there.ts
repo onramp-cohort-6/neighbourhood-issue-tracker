@@ -36,8 +36,9 @@ export async function stillThereRow(db: MunicipalityExecutor, issueId: string) {
 
 /**
  * Counts one resident's answer on an open issue. A "yes" also confirms the issue, so it
- * is not due for a check again for a while. The "no" that brings the count to
- * STILL_THERE_NO_TO_FLAG marks the issue for review, with an entry in its history.
+ * is not due for a check again for a while. Every STILL_THERE_NO_TO_FLAG-th "no" since
+ * staff last moved the issue (the third, the sixth ...) marks it for review, with an entry
+ * in its history: staff who looked and cleared the mark are asked again if residents go on.
  */
 export async function answerStillThere(
   tx: MunicipalityTx,
@@ -52,7 +53,7 @@ export async function answerStillThere(
   if (!isOpen(current.status)) return 'closed';
 
   const yes = input.answer === 'yes';
-  const flag = !yes && current.no + 1 === STILL_THERE_NO_TO_FLAG;
+  const flag = !yes && (current.no + 1) % STILL_THERE_NO_TO_FLAG === 0;
   await tx
     .update(issue)
     .set({
@@ -79,7 +80,9 @@ export async function answerStillThere(
 /**
  * Of the given issues, those due for a check whose followers were not asked in the last
  * STILL_THERE_ASK_EVERY_DAYS days. They are marked as asked in the same statement, so two
- * runs never ask about one issue twice.
+ * runs never ask about one issue twice. The sweep is weekly and never starts at the same
+ * instant: half a day is taken off, or an issue asked at 09:00:05 would be skipped at
+ * 09:00:03 two weeks later and wait a third week.
  */
 export async function claimIssuesToAsk(
   db: MunicipalityDb,
@@ -93,11 +96,13 @@ export async function claimIssuesToAsk(
     .where(
       and(
         inArray(issue.id, issueIds),
+        // Held back: residents have no page to answer on.
+        eq(issue.heldBack, false),
         inArray(issue.status, [...OPEN]),
         lt(sql`greatest(${issue.reportedAt}, ${issue.confirmedAt})`, daysFromNow(-afterDays)),
         or(
           isNull(issue.stillThereAskedAt),
-          lt(issue.stillThereAskedAt, daysFromNow(-STILL_THERE_ASK_EVERY_DAYS)),
+          lt(issue.stillThereAskedAt, daysFromNow(-(STILL_THERE_ASK_EVERY_DAYS - 0.5))),
         ),
       ),
     )

@@ -17,7 +17,7 @@ import {
   isOpen,
   type NotifiedStatus,
 } from '@nit/shared';
-import { and, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { recordAudit } from '../audit/audit-writes.js';
 import type { MunicipalityDb } from '../client.js';
 import { newId } from '../ids.js';
@@ -48,6 +48,8 @@ export const STATUS_NOTICE_TOPIC = 'issue.status_notice';
 export interface StatusNotice {
   issueId: string;
   status: NotifiedStatus;
+  /** For `duplicate`: the issue that is kept, which the followers move to. */
+  mergedInto?: string;
 }
 
 /** The issue as the index stores it. Carried in the outbox payload. */
@@ -62,6 +64,8 @@ export interface IssueSnapshot {
   lng: number;
   upvoteCount: number;
   needsReview: boolean;
+  /** Absent in a change written before the flag existed: not held. */
+  heldBack?: boolean;
   reportedAt: string;
   resolvedAt: string | null;
   updatedAt: string;
@@ -98,6 +102,7 @@ export async function loadIssueSnapshot(
       ...latLngOf(issue.location),
       upvoteCount: issue.upvoteCount,
       needsReview: issue.needsReview,
+      heldBack: issue.heldBack,
       reportedAt: issue.reportedAt,
       resolvedAt: issue.resolvedAt,
       updatedAt: issue.updatedAt,
@@ -121,6 +126,7 @@ const AUDIT_ACTION_OF: Partial<Record<IssueEventType, AuditAction>> = {
   status_changed: 'issue.status_changed',
   assigned: 'issue.assigned',
   classified: 'issue.classified',
+  edited: 'issue.edited',
   // Staff add supporters to an issue in one way only: by merging a duplicate into it.
   upvoted: 'issue.merged',
 };
@@ -169,9 +175,19 @@ export async function recordIssueChange(
       })),
     );
   }
-  // Staff moved the issue: what residents answered before says nothing about it now.
-  if (events.some((event) => event.type === 'status_changed' && event.actorType === 'staff')) {
-    await tx.update(issue).set({ stillThereYes: 0, stillThereNo: 0 }).where(eq(issue.id, issueId));
+  const byStaff = events.filter((event) => event.actorType === 'staff');
+  if (byStaff.length > 0) {
+    await tx
+      .update(issue)
+      .set({
+        // A person has seen it: it no longer waits for one before residents may.
+        heldBack: false,
+        // Staff moved the issue: what residents answered before says nothing about it now.
+        ...(byStaff.some((event) => event.type === 'status_changed')
+          ? { stillThereYes: 0, stillThereNo: 0 }
+          : {}),
+      })
+      .where(eq(issue.id, issueId));
   }
   // Whatever changed (an upvote, a severity) may have moved the issue in the queue.
   await refreshIssuePriority(tx, issueId);
@@ -184,9 +200,14 @@ export async function recordIssueChange(
   });
   // One more outbox row per status change residents can see: the worker turns each into
   // emails to the followers. In the outbox, so a crash cannot lose it.
-  for (const { type, toStatus } of events) {
+  for (const { type, toStatus, data } of events) {
     if (type !== 'status_changed' || !isNotifiedStatus(toStatus)) continue;
-    const payload = { issueId, status: toStatus } satisfies StatusNotice;
+    const keptId = toStatus === 'duplicate' ? data?.duplicateOf : undefined;
+    const payload = {
+      issueId,
+      status: toStatus,
+      ...(typeof keptId === 'string' ? { mergedInto: keptId } : {}),
+    } satisfies StatusNotice;
     await tx.insert(outbox).values({ topic: STATUS_NOTICE_TOPIC, aggregateId: issueId, payload });
   }
   await recordAudit(tx, auditEntriesOf(snapshot, events));
@@ -206,6 +227,10 @@ export interface NewIssueFromReport {
   location: { lat: number; lng: number };
   fieldRoleId: string | null;
   needsReview: boolean;
+  /** True: residents do not see it until a person has, or a later analysis clears it. */
+  heldBack?: boolean;
+  /** What the resident chose on the report form. */
+  residentCategory?: IssueCategory | null;
   reportedAt: Date;
   photos: readonly { path: string; contentType: PhotoContentType; bytes: number }[];
   /** Hazard codes the AI saw. They raise the priority. */
@@ -247,7 +272,7 @@ export async function createIssueFromReport(
   const issueId = newId('issue', input.reportedAt.getTime());
   const title = toLocalizedColumns(input.title);
   const description = input.description ? toLocalizedColumns(input.description) : null;
-  const embedding = storable(input.embedding);
+  const embedding = storableEmbedding(input.embedding);
 
   await tx.insert(issue).values({
     id: issueId,
@@ -268,6 +293,8 @@ export async function createIssueFromReport(
     location: geoPoint(input.location),
     fieldRoleId: input.fieldRoleId,
     needsReview: input.needsReview,
+    heldBack: input.heldBack ?? false,
+    residentCategory: input.residentCategory ?? null,
     hazards: [...(input.hazards ?? [])],
     embedding: embedding ? [...embedding.vector] : null,
     embeddingModel: embedding?.model ?? null,
@@ -299,7 +326,9 @@ export async function createIssueFromReport(
 }
 
 /** The vector if the column can hold it and cosine distance can be taken from it. */
-function storable(embedding: IssueEmbedding | null | undefined): IssueEmbedding | null {
+export function storableEmbedding(
+  embedding: IssueEmbedding | null | undefined,
+): IssueEmbedding | null {
   if (!embedding || embedding.vector.length !== EMBEDDING_DIMENSIONS) return null;
   // A vector of zeros has no direction: its similarity to anything is undefined.
   return embedding.vector.some((value) => value !== 0) && embedding.vector.every(Number.isFinite)
@@ -457,10 +486,18 @@ async function changeUpvotes(tx: MunicipalityTx, issueId: string, by: 1 | -1): P
 /**
  * The nearest open issue of the same category within the duplicate radius, reported
  * in the duplicate window. Uses the partial GIST index on open issues.
+ *
+ * Never one that is held back: a good report added to it would be hidden with it.
  */
 export async function findDuplicateCandidate(
   db: MunicipalityExecutor,
-  input: { category: IssueCategory; location: { lat: number; lng: number }; now?: Date },
+  input: {
+    category: IssueCategory;
+    location: { lat: number; lng: number };
+    now?: Date;
+    /** An issue that is not a candidate: the one being compared. */
+    except?: string;
+  },
 ): Promise<string | null> {
   const point = geoPoint(input.location);
   const since = new Date((input.now ?? new Date()).getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS);
@@ -472,7 +509,9 @@ export async function findDuplicateCandidate(
         inArray(issue.status, ['reported', 'acknowledged', 'in_progress']),
         eq(issue.category, input.category),
         gte(issue.reportedAt, since),
+        eq(issue.heldBack, false),
         sql`ST_DWithin(${issue.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
+        input.except ? ne(issue.id, input.except) : undefined,
       ),
     )
     .orderBy(sql`${issue.location} <-> ${point}`)
@@ -485,6 +524,7 @@ export async function findDuplicateCandidate(
  * compare a new report with each, within the duplicate radius and window. Those of the
  * report's category come first, then the nearest: on a busy street, closer issues about
  * something else must not crowd out the one the report is most likely about.
+ * Issues that are held back are left out, as in `findDuplicateCandidate`.
  *
  * `similarity` is the cosine similarity of the report's vector and the issue's, computed
  * by the database. Null when either has no vector or another model made the issue's.
@@ -498,6 +538,8 @@ export async function findNearbyOpenIssues(
     /** The report's vector, from its analysis. */
     embedding?: IssueEmbedding | null;
     now?: Date;
+    /** An issue that is not a candidate: the one being compared. */
+    except?: string;
   },
 ): Promise<
   {
@@ -513,7 +555,7 @@ export async function findNearbyOpenIssues(
   const point = geoPoint(input.location);
   const now = input.now ?? new Date();
   const since = new Date(now.getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS);
-  const embedding = storable(input.embedding);
+  const embedding = storableEmbedding(input.embedding);
   const rows = await db
     .select({
       id: issue.id,
@@ -536,7 +578,9 @@ export async function findNearbyOpenIssues(
       and(
         inArray(issue.status, ['reported', 'acknowledged', 'in_progress']),
         gte(issue.reportedAt, since),
+        eq(issue.heldBack, false),
         sql`ST_DWithin(${issue.location}, ${point}, ${DUPLICATE_RADIUS_METERS})`,
+        input.except ? ne(issue.id, input.except) : undefined,
       ),
     )
     .orderBy(sql`(${issue.category} = ${input.category}) desc`, sql`${issue.location} <-> ${point}`)

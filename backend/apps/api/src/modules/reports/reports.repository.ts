@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   and,
+  countReportsGivenUp,
   desc,
   eq,
   geoPoint,
+  listUnassignedReports,
   lt,
   mainSchema,
   newRefCode,
@@ -11,7 +13,7 @@ import {
   type MainDb,
   type StoredPhoto,
 } from '@nit/db';
-import type { ReportStatus } from '@nit/shared';
+import type { IssueCategory, ReportStatus, UnassignedReport } from '@nit/shared';
 import { MAIN_DB } from '../../infra/database/database.module.js';
 
 const { report, issueIndex } = mainSchema;
@@ -25,6 +27,7 @@ export interface NewReport {
   municipalityId: string | null;
   location: { lat: number; lng: number };
   description: string | null;
+  category: IssueCategory | null;
   locale: string;
   photos: StoredPhoto[];
   separate: boolean;
@@ -49,6 +52,7 @@ export class ReportsRepository {
           municipalityId: input.municipalityId,
           location: geoPoint(input.location),
           description: input.description,
+          category: input.category,
           locale: input.locale,
           photos: input.photos,
           separate: input.separate,
@@ -74,6 +78,7 @@ export class ReportsRepository {
         status: report.status,
         municipalityId: report.municipalityId,
         issueStatus: issueIndex.status,
+        heldBack: issueIndex.heldBack,
         issueId: issueIndex.issueId,
         titleEn: issueIndex.titleEn,
         titleAr: issueIndex.titleAr,
@@ -104,5 +109,13 @@ export class ReportsRepository {
       .from(report)
       .where(eq(report.status, 'unassigned'));
     return row?.count ?? 0;
+  }
+
+  countGivenUp(): Promise<number> {
+    return countReportsGivenUp(this.db);
+  }
+
+  listUnassigned(limit: number, afterId?: string): Promise<UnassignedReport[]> {
+    return listUnassignedReports(this.db, limit + 1, afterId);
   }
 }

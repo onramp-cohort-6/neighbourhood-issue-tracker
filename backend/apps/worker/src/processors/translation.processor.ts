@@ -1,7 +1,7 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
 import { TenantDbProvider } from '@nit/db';
-import { QUEUES, indexSyncDeduplication, translationJobId, type JobPayload } from '@nit/shared';
+import { QUEUES, indexSyncJobOptions, translationJobId, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { MunicipalitiesRepository } from '../municipalities/municipalities.repository.js';
@@ -52,7 +52,7 @@ export class TranslationProcessor extends JobProcessor<typeof QUEUES.translation
       await this.indexSync.add(
         'sync',
         { municipalityId: payload.municipalityId },
-        { deduplication: indexSyncDeduplication(payload.municipalityId) },
+        indexSyncJobOptions(payload.municipalityId),
       );
     }
     return { translated };

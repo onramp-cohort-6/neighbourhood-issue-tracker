@@ -6,6 +6,12 @@ export const DEVICE_ID_HEADER = 'X-Device-Id';
 /** Reports one device may submit per report day. */
 export const DAILY_REPORT_LIMIT = 10;
 
+/** Issues one device may support (+1) per report day. Far above what a resident does. */
+export const DAILY_SUPPORT_LIMIT = 30;
+
+/** "Is it still there?" answers one device may give per report day. */
+export const DAILY_STILL_THERE_LIMIT = 30;
+
 /** A report day runs from midnight to midnight, Lebanon time. */
 export const REPORT_DAY_TIME_ZONE = 'Asia/Beirut';
 

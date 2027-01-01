@@ -1,3 +1,9 @@
+import {
+  type MatchDuplicateRequest,
+  matchDuplicateRequestSchema,
+  matchDuplicateResponseSchema,
+} from '@nit/shared';
+import type { DuplicateCandidate } from '../src/ports/duplicate-matcher.js';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import { ModelDuplicateMatcher } from '../src/adapters/model-duplicate-matcher.js';
@@ -5,15 +11,11 @@ import type { PhotoLoader } from '../src/adapters/photo-loader.js';
 import { RuleDuplicateMatcher } from '../src/adapters/rule-duplicate-matcher.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
-import {
-  matchDuplicateResponseSchema,
-  type DuplicateCandidate,
-  type MatchDuplicateRequest,
-} from '../src/contract/match-duplicate.js';
 import { PhotoError } from '../src/media/photo-error.js';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { Comparison } from '../src/prompts/match-duplicate.v1.js';
 import { FEATURE_ENDPOINTS, featureRoutes, type Features } from '../src/routes/feature-routes.js';
+import { answerOf } from './support/answer-of.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 /**
@@ -101,7 +103,7 @@ function modelApp(
 
 async function verdictOf(response: { statusCode: number; json(): unknown }) {
   expect(response.statusCode).toBe(200);
-  return matchDuplicateResponseSchema.parse(response.json());
+  return answerOf(matchDuplicateResponseSchema.parse(response.json()));
 }
 
 describe('the duplicate endpoint while its switch is off', () => {
@@ -470,5 +472,37 @@ describe('the duplicate endpoint without a model', () => {
       issueId: 'identical-by-every-rule',
       confidence: 0,
     });
+  });
+});
+
+describe('the duplicate endpoint and the largest request the backend may send', () => {
+  // As long as the backend's own schema allows: a title of 2 000 characters a language.
+  const long = 'Deep pothole by the bakery. '.repeat(80).slice(0, 2000);
+  const title = { en: long, ar: long, fr: long };
+  const largest: MatchDuplicateRequest = {
+    report: { ...report, title, sceneDescription: 'A deep pothole. '.repeat(40).slice(0, 600) },
+    candidates: Array.from({ length: 20 }, (_, index) => candidate(`issue-${index}`, { title })),
+  };
+
+  it('is a request the backend would send', () => {
+    expect(matchDuplicateRequestSchema.safeParse(largest).success).toBe(true);
+  });
+
+  it('is answered without a model, with a verdict the backend accepts', async () => {
+    const { ask } = appWith({ duplicates: new RuleDuplicateMatcher({ similarityFloor: 0.5 }) });
+    const answer = await ask(largest);
+
+    expect(answer.statusCode).toBe(200);
+    expect(matchDuplicateResponseSchema.parse(answer.json()).verdict).toBe('unsure');
+  });
+
+  it('is put to the model with each title cut short', async () => {
+    const llm = new FakeLlm([says('different'), says('different')]);
+    const { ask } = modelApp(llm);
+
+    expect((await ask(largest)).statusCode).toBe(200);
+    expect(llm.requests.length).toBeGreaterThan(0);
+    // Two titles of 2 000 characters would be 4 000 alone.
+    for (const { userText } of llm.requests) expect(userText.length).toBeLessThan(1500);
   });
 });

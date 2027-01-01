@@ -1,9 +1,11 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  AI_OPINION_JOB_OPTIONS,
+  FOLLOWER_EMAIL_JOB_OPTIONS,
   JOB_PAYLOADS,
   QUEUES,
-  indexSyncDeduplication,
+  indexSyncJobOptions,
   photoDeduplication,
   translationJobId,
   type JobPayload,
@@ -17,7 +19,8 @@ type EnqueuedQueue =
   | typeof QUEUES.indexSync
   | typeof QUEUES.translation
   | typeof QUEUES.verification
-  | typeof QUEUES.media;
+  | typeof QUEUES.media
+  | typeof QUEUES.notifications;
 
 /**
  * Typed, checked enqueueing. A payload that does not match its queue's schema is a
@@ -34,6 +37,7 @@ export class JobQueue {
     @InjectQueue(QUEUES.translation) translation: Queue,
     @InjectQueue(QUEUES.verification) verification: Queue,
     @InjectQueue(QUEUES.media) media: Queue,
+    @InjectQueue(QUEUES.notifications) notifications: Queue,
   ) {
     this.queues = {
       [QUEUES.reportProcessing]: reportProcessing,
@@ -41,6 +45,7 @@ export class JobQueue {
       [QUEUES.translation]: translation,
       [QUEUES.verification]: verification,
       [QUEUES.media]: media,
+      [QUEUES.notifications]: notifications,
     };
   }
 
@@ -73,7 +78,11 @@ export class JobQueue {
    * opinion is a nice-to-have, and the issue is resolved whether or not it arrives.
    */
   async requestResolutionCheck(municipalityId: string, issueId: string): Promise<void> {
-    await this.addBestEffort(QUEUES.verification, { municipalityId, issueId });
+    await this.addBestEffort(
+      QUEUES.verification,
+      { municipalityId, issueId },
+      AI_OPINION_JOB_OPTIONS,
+    );
   }
 
   /** Asks the worker to resize saved photos and make their thumbnails. Never throws. */
@@ -85,13 +94,25 @@ export class JobQueue {
     );
   }
 
+  /**
+   * Asks the worker to email a follower the link that confirms the follow. Throws when the
+   * job cannot be queued: no sweep sends this email later, so the caller must hear of it.
+   */
+  async requestFollowConfirmation(followerId: string): Promise<void> {
+    await this.add(
+      QUEUES.notifications,
+      { confirmFollower: followerId },
+      FOLLOWER_EMAIL_JOB_OPTIONS,
+    );
+  }
+
   /** Asks the worker to copy a municipality's issue changes to the index. */
   /** Never throws: the change is already saved, and the 30 s sweep covers a lost request. */
   async requestIndexSync(municipalityId: string): Promise<void> {
     await this.addBestEffort(
       QUEUES.indexSync,
       { municipalityId },
-      { deduplication: indexSyncDeduplication(municipalityId) },
+      indexSyncJobOptions(municipalityId),
     );
   }
 

@@ -1,3 +1,9 @@
+import {
+  RESOLUTION_VERDICTS,
+  type VerifyResolutionRequest,
+  verifyResolutionRequestSchema,
+  verifyResolutionResponseSchema,
+} from '@nit/shared';
 import { describe, expect, it } from 'vitest';
 import { ConcurrencyLimit } from '../src/adapters/concurrency-limit.js';
 import {
@@ -7,15 +13,11 @@ import {
 import type { PhotoLoader } from '../src/adapters/photo-loader.js';
 import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
-import {
-  RESOLUTION_VERDICTS,
-  verifyResolutionResponseSchema,
-  type VerifyResolutionRequest,
-} from '../src/contract/verify-resolution.js';
 import { PhotoError } from '../src/media/photo-error.js';
 import { ProviderError, type LlmProvider } from '../src/ports/llm-provider.js';
 import type { ResolutionCheck } from '../src/prompts/verify-resolution.v1.js';
 import { FEATURE_ENDPOINTS, featureRoutes, type Features } from '../src/routes/feature-routes.js';
+import { answerOf } from './support/answer-of.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 /**
@@ -79,7 +81,7 @@ function modelApp(llm: LlmProvider, photos = fakePhotos()) {
 
 async function verdictOf(response: { statusCode: number; json(): unknown }) {
   expect(response.statusCode).toBe(200);
-  return verifyResolutionResponseSchema.parse(response.json());
+  return answerOf(verifyResolutionResponseSchema.parse(response.json()));
 }
 
 describe('the resolution check while its switch is off', () => {
@@ -137,7 +139,7 @@ describe('the resolution check', () => {
     const { ask } = modelApp(new FakeLlm([says('resolved')]));
     const answer = await ask({ ...fixed, issueId: 'iss_1', status: 'resolved' });
     expect(answer.statusCode).toBe(200);
-    expect(Object.keys(answer.json()).sort()).toEqual(['confidence', 'verdict']);
+    expect(Object.keys(answer.json()).sort()).toEqual(['confidence', 'meta', 'verdict']);
   });
 
   it('shows the model the photos from before, then those from after, two of each at most', async () => {
@@ -278,5 +280,34 @@ describe('the resolution check without a model', () => {
     const ask = appWith({ resolutions: new NoModelResolutionVerifier() });
     expect(await verdictOf(await ask(fixed))).toEqual({ verdict: 'cannot_tell', confidence: 0 });
     expect((await ask({ ...fixed, afterPhotoUrls: [] })).statusCode).toBe(400);
+  });
+});
+
+describe('the resolution check and the largest request the backend may send', () => {
+  // As long as the backend's own schema allows: a title of 2 000 characters a language.
+  const long = 'Deep pothole by the bakery. '.repeat(80).slice(0, 2000);
+  const largest: VerifyResolutionRequest = {
+    ...fixed,
+    title: { en: long, ar: long, fr: long },
+    afterPhotoUrls: [media('after-1'), media('after-2'), media('after-3')],
+  };
+
+  it('is a request the backend would send', () => {
+    expect(verifyResolutionRequestSchema.safeParse(largest).success).toBe(true);
+  });
+
+  it('is answered without a model, with a verdict the backend accepts', async () => {
+    const answer = await appWith({ resolutions: new NoModelResolutionVerifier() })(largest);
+
+    expect(answer.statusCode).toBe(200);
+    expect(verifyResolutionResponseSchema.parse(answer.json()).verdict).toBe('cannot_tell');
+  });
+
+  it('is put to the model with the title cut short', async () => {
+    const llm = new FakeLlm([says('resolved')]);
+    const { ask } = modelApp(llm);
+
+    expect((await ask(largest)).statusCode).toBe(200);
+    expect(llm.requests[0]!.userText.length).toBeLessThan(500);
   });
 });

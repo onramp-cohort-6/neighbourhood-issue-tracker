@@ -5,6 +5,8 @@ import { z } from 'zod';
 import {
   AI_ENDPOINTS,
   AI_OPTIONAL_ENDPOINTS,
+  analysisExtrasSchema,
+  answerMetaSchema,
   analyzeReportRequestSchema,
   analyzeReportResponseSchema,
   matchDuplicateRequestSchema,
@@ -23,8 +25,9 @@ import {
 
 /**
  * The AI service publishes what it accepts and answers in `ai/openapi.json`, generated
- * from its own schemas. These tests hold the backend's contract against that file, so
- * the two sides cannot drift apart without a test saying so.
+ * from the schemas of this package, which it imports. These tests hold the contract
+ * against that file, so a schema cannot change here without the published description
+ * being written again.
  */
 const OPENAPI_PATH = fileURLToPath(new URL('../../../../ai/openapi.json', import.meta.url));
 
@@ -211,6 +214,22 @@ describe('optional analysis fields', () => {
     expect(parsed.instructionsInInput).toBe(true);
   });
 
+  it('refuses, on the side that sends, the malformed field the reader only drops', () => {
+    const embedding = { model: 'm', dimensions: 3, vector: [0.1, 0.2] };
+    expect(analysisExtrasSchema.safeParse({ embedding }).success).toBe(false);
+    expect(analysisExtrasSchema.safeParse({ hazards: ['not_a_hazard'] }).success).toBe(false);
+    expect(analyzeReportResponseSchema.parse({ ...answer, embedding }).embedding).toBeUndefined();
+  });
+
+  it('lets the sender leave any of them out, and names the fields the reader reads', () => {
+    expect(analysisExtrasSchema.parse({})).toEqual({});
+    const required = Object.keys(answer);
+    const read = Object.keys(analyzeReportResponseSchema.shape).filter(
+      (field) => !required.includes(field),
+    );
+    expect(Object.keys(analysisExtrasSchema.shape).sort()).toEqual(read.sort());
+  });
+
   it('names a candidate exactly when a duplicate verdict is not "different"', () => {
     const base = { confidence: 0.8 };
     expect(
@@ -220,5 +239,54 @@ describe('optional analysis fields', () => {
       matchDuplicateResponseSchema.safeParse({ ...base, verdict: 'different', issueId: null })
         .success,
     ).toBe(true);
+  });
+});
+
+describe('what produced an answer', () => {
+  const made = { model: 'vendor/model', promptVersion: 'task.v1', latencyMs: 1200 };
+  const byRule = { model: null, promptVersion: null, latencyMs: 0 };
+  const ANSWERS: [string, z.ZodType, object][] = [
+    [
+      AI_ENDPOINTS.analyzeReport,
+      analyzeReportResponseSchema,
+      {
+        valid: true,
+        category: 'pothole',
+        severity: 'high',
+        title: { en: 'Pothole' },
+        description: null,
+        confidence: 0.9,
+      },
+    ],
+    [AI_ENDPOINTS.matchFieldRole, matchFieldRoleResponseSchema, { fieldRoleId: 'rol_roads' }],
+    [AI_ENDPOINTS.translate, translateResponseSchema, { translations: { en: 'Pothole' } }],
+    [
+      AI_OPTIONAL_ENDPOINTS.matchDuplicate,
+      matchDuplicateResponseSchema,
+      { verdict: 'different', issueId: null, confidence: 0.9 },
+    ],
+    [
+      AI_OPTIONAL_ENDPOINTS.verifyResolution,
+      verifyResolutionResponseSchema,
+      { verdict: 'resolved', confidence: 0.9 },
+    ],
+    [
+      AI_OPTIONAL_ENDPOINTS.summarizeDigest,
+      summarizeDigestResponseSchema,
+      { headline: { en: 'A quiet week' }, summary: { en: 'Nothing new.' }, highlights: [] },
+    ],
+  ];
+
+  it.each(ANSWERS)('%s may name the model and the prompt version', (_, schema, answer) => {
+    expect(schema.parse({ ...answer, meta: made })).toEqual({ ...answer, meta: made });
+  });
+
+  it.each(ANSWERS)('%s may say that a rule decided and no model was asked', (_, schema, answer) => {
+    expect(schema.parse({ ...answer, meta: byRule })).toEqual({ ...answer, meta: byRule });
+  });
+
+  it.each(ANSWERS)('%s keeps its answer when that note is malformed', (_, schema, answer) => {
+    expect(schema.parse({ ...answer, meta: { model: 7 } })).toEqual(answer);
+    expect(answerMetaSchema.safeParse({ model: 7 }).success).toBe(false);
   });
 });

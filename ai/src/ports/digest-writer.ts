@@ -1,7 +1,4 @@
-import type {
-  SummarizeDigestRequest,
-  SummarizeDigestResponse,
-} from '../contract/summarize-digest.js';
+import type { SummarizeDigestRequest, SummarizeDigestResponse } from '@nit/shared';
 
 /**
  * WHO WRITES THE WEEKLY DIGEST

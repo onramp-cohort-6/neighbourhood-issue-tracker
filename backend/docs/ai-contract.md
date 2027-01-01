@@ -22,15 +22,29 @@ those schemas, so this page and that file always agree.
 
 The backend never waits on the AI to accept a report, and never loses one:
 
-| Failure                                                            | What the backend does                                                                                        |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `/analyze-report` fails, times out or answers outside the contract | The issue is still created, with category `other` and `needsReview: true`, so staff see it.                  |
-| `/match-field-role` fails                                          | The issue is created unassigned; the manager assigns it.                                                     |
-| `/translate` fails, or leaves a language out                       | That language stays missing and is retried by the hourly sweep. Readers see the fallback language meanwhile. |
+| Failure                                                                                                       | What the backend does                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/analyze-report` is busy, down or too slow: a timeout, no connection, or status `429`, `502`, `503` or `504` | The report's job is run again after a backoff, three attempts in all. On the last one the row below applies.                                                                                                                                                                                                              |
+| `/analyze-report` refuses the request or answers outside the contract (`400`, `401`, `422`, any other status) | The issue is still created, with category `other` and `needsReview: true`, so staff see it. Its history keeps the reason (`cause`: `status 422`, `TimeoutError`). A `401` is logged as an error: it is a wrong token, not a bad moment.                                                                                   |
+| A report was made into an issue without an analysis (the row above)                                           | Every hour the worker sends the report to `/analyze-report` again, for seven days, as long as staff have not acted on the issue. An answer fills the issue in; it never merges or rejects it. Three failures of the report's own end it (a photo that cannot be fetched is one); an outage of the AI service counts none. |
+| `/match-field-role` fails                                                                                     | The issue is created unassigned; the manager assigns it.                                                                                                                                                                                                                                                                  |
+| `/translate` fails, or leaves a language out                                                                  | That language stays missing and is retried by the hourly sweep. Readers see the fallback language meanwhile.                                                                                                                                                                                                              |
+
+At start the worker asks `GET /health` with its token (six tries, five seconds apart) and
+logs an error when the service cannot be reached or refuses the token (`401`). Without
+`CIVIC_AI_URL` it says, in production, that the stand-in analyses the reports. Nothing waits
+on this check. The first time an optional endpoint answers `404`, the worker's log names it
+and the switch that turns it on (`FEATURE_MATCH_DUPLICATE` and the like).
+
+The reason of a failed call is logged and, for `/analyze-report`, kept in the issue's history:
+the status with the service's error code (`status 429 BUDGET_REACHED`, `status 503 BUSY`), or
+what kept the worker from an answer (`TimeoutError`, `TypeError ECONNREFUSED`). Only the code
+of an error body is read.
 
 ## `POST /analyze-report`
 
-What is in this report? Called once per new report.
+What is in this report? Called once per new report, and again when the call failed for a
+reason that may pass (see above).
 
 Request:
 
@@ -64,14 +78,17 @@ Response:
 ```
 
 - `valid: false` for anything that is not a civic issue (spam, a selfie, a blank photo).
-  The report is then rejected and never shown publicly.
+  The report is then rejected and never shown publicly, when the answer is sure: with a
+  `confidence` below the worker's `AI_REVIEW_BELOW_CONFIDENCE`, or with
+  `instructionsInInput`, the issue is created `reported` with `needsReview` and a person
+  decides.
 - `category` is one of: `pothole`, `road_damage`, `streetlight`, `garbage`, `water_leak`,
   `sewage`, `sidewalk`, `traffic_sign`, `fallen_tree`, `graffiti`, `stray_animals`, `other`.
 - `severity` is one of: `low`, `medium`, `high`, `critical`.
 - `title` and `description` are objects of language code to text. Give every language
   you can; the backend fills the rest through `/translate`.
 - `confidence` is 0 to 1. It is kept in the issue history, for staff and for tuning the model.
-  Below the worker's `AI_REVIEW_BELOW_CONFIDENCE` (0.5 unless set) the issue is marked
+  Below the worker's `AI_REVIEW_BELOW_CONFIDENCE` (0.9 unless set) the issue is marked
   `needsReview`, so staff check what the AI chose.
 
 Optional fields. Send any of them, or none. One that is malformed is dropped on its own;
@@ -85,7 +102,7 @@ know are dropped.
 | `sceneDescription`    | What the photos show, in one or two sentences (600 characters at most). The backend sends it back in `/match-duplicate`.                                              |
 | `instructionsInInput` | `true` when the report tries to give the model orders. Staff then review the issue.                                                                                   |
 | `embedding`           | `{ "model", "dimensions", "vector" }`: the issue as a vector. Stored with the issue when it has 1024 values.                                                          |
-| `meta`                | `{ "model", "promptVersion", "latencyMs" }`: what produced the analysis. Kept in the issue's history.                                                                 |
+| `meta`                | `{ "model", "promptVersion", "latencyMs" }`: what produced the analysis (see "What produced an answer"). Kept in the issue's history.                                 |
 
 What the backend does with them:
 
@@ -97,6 +114,29 @@ What the backend does with them:
 - `detectedLocale` tells which language of the description the resident wrote, so the
   others are marked as machine translations.
 - `meta` and `hazards` are kept in the issue's `classified` history entry.
+
+## What produced an answer
+
+Every answer a model may have made can carry an optional `meta`: on `/analyze-report`,
+`/match-field-role`, `/translate`, `/match-duplicate`, `/verify-resolution` and
+`/summarize-digest`.
+
+```json
+{ "model": "google/gemini-3.8-flash", "promptVersion": "match-field-role.v1", "latencyMs": 2140 }
+```
+
+- `model` and `promptVersion` say what decided. Both are `null` when no model was asked:
+  a rule decided (one team alone lists the category, no open issue was near enough, the
+  photos could not be used, a week in which nothing happened) or the service runs without
+  a model.
+- `latencyMs` is how long the service took, from the request to the answer.
+- It is a note, never a condition: a `meta` that is missing or malformed is dropped and
+  the answer is used as it is.
+
+The backend keeps the `meta` of an analysis, of the choice of a team, of a comparison of
+two reports and of a check of a fix, each in the history entry of that step (`data.ai`). A
+manager reads it back as `history[].ai` of `GET /v1/staff/issues/{id}`. The `meta` of a
+digest is not kept; its `headline`, `summary` and `highlights` are.
 
 ## `POST /match-field-role`
 
@@ -211,7 +251,7 @@ Response: `{ "verdict": "same", "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b", "co
 ### `POST /verify-resolution`
 
 Do the photos taken after the work show the reported problem fixed? An opinion for a
-manager to read: it never changes an issue.
+manager to read: the issue stays resolved whatever it says.
 
 Request: `{ "category": "pothole", "title": { "en": "..." }, "beforePhotoUrls": ["..."], "afterPhotoUrls": ["..."] }`
 
@@ -225,7 +265,12 @@ three photos of the report and the photos of that fix, not those of an earlier o
 `cannot_tell` with a confidence of 0 means nobody looked, and leaves no entry. Any other
 answer goes to the issue's history and shows on the staff issue detail as
 `resolutionCheck`. The issue stays resolved whatever the verdict; a manager who disagrees
-with the fix reopens it.
+with the fix reopens it. A `not_resolved` with a confidence of 0.9 or more also marks the
+issue `needsReview`, so that it shows where managers look.
+
+When the service cannot be asked for a reason that may pass (no connection, a timeout, 429,
+502, 503, 504), the job fails and is run again: eight tries over about two hours. Any other
+failure is final: that fix gets no opinion.
 
 ### `POST /suggest-category`
 
@@ -257,11 +302,15 @@ Response: `headline`, `summary` and up to five `highlights`, each a text and the
 
 ## Keeping the two sides in step
 
-`packages/shared/src/ai-contract.spec.ts` holds these schemas against `ai/openapi.json`,
-the file the AI service generates from its own schemas. The test fails when an endpoint
-is missing on either side, when the backend sends a field the service does not know,
-when the service stops answering a field the backend requires, or when the two sides list
-different codes (categories, hazards, verdicts).
+There is one copy of every schema: the AI service in this repository imports them from
+`packages/shared` and checks each request and answer with them, as the worker does. Its
+description, `ai/openapi.json`, is generated from them (`pnpm openapi` in `ai/`).
+
+`packages/shared/src/ai-contract.spec.ts` holds the schemas against that file. The test
+fails when the file is older than the schemas: an endpoint missing on either side, a field
+the backend sends that the file does not know, a field the backend requires that the file
+no longer answers, or different codes (categories, hazards, verdicts). A service written
+in another language is held to the same file.
 
 ## Testing your service against the backend
 

@@ -4,7 +4,7 @@ import {
   AI_OPTIONAL_ENDPOINTS,
   categoryFromKeywords,
   suggestCategoryResponseSchema,
-  type CategorySuggestion,
+  type CategorySuggestion as SuggestionAnswer,
   type CoreLocale,
   type SuggestCategoryRequest,
 } from '@nit/shared';
@@ -15,6 +15,9 @@ import { ENV, type Env } from '../../config/env.js';
  * median and 3.2 s at the 95th percentile (ai/eval/results): a shorter wait would throw away
  * answers that were already paid for.
  */
+/** The category part of a suggestion: the team is found by the caller, from the place. */
+export type SuggestedCategory = Pick<SuggestionAnswer, 'category' | 'confidence'>;
+
 export const SUGGESTION_TIMEOUT_MS = 4_000;
 /** How sure a keyword match is. Enough to preselect a field the resident can change. */
 export const KEYWORD_CONFIDENCE = 0.6;
@@ -32,16 +35,16 @@ export class CategorySuggester {
 
   constructor(@Inject(ENV) private readonly env: Env) {}
 
-  async suggest(description: string, locale: CoreLocale): Promise<CategorySuggestion> {
+  async suggest(description: string, locale: CoreLocale): Promise<SuggestedCategory> {
     return (await this.fromService({ description, locale })) ?? this.fromKeywords(description);
   }
 
-  fromKeywords(description: string): CategorySuggestion {
+  fromKeywords(description: string): SuggestedCategory {
     const category = categoryFromKeywords(description);
     return { category, confidence: category ? KEYWORD_CONFIDENCE : 0 };
   }
 
-  private async fromService(body: SuggestCategoryRequest): Promise<CategorySuggestion | null> {
+  private async fromService(body: SuggestCategoryRequest): Promise<SuggestedCategory | null> {
     if (!this.env.CIVIC_AI_URL || !this.env.CIVIC_AI_TOKEN) return null;
     const base = this.env.CIVIC_AI_URL.endsWith('/')
       ? this.env.CIVIC_AI_URL

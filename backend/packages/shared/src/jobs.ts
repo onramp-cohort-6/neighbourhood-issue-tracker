@@ -22,6 +22,8 @@ export const JOB_PAYLOADS = {
     z.object({ reportId: idSchema('report') }),
     /** Re-enqueues reports stuck in `received` (e.g. the enqueue after intake failed). */
     z.object({ sweep: z.literal(true) }),
+    /** Asks the AI again about issues it could not analyse at intake, in every municipality. */
+    z.object({ reanalyse: z.literal(true) }),
   ]),
   [QUEUES.indexSync]: z.union([
     /** Copies one municipality's pending changes into the issue index. */
@@ -42,13 +44,25 @@ export const JOB_PAYLOADS = {
       issueId: idSchema('issue'),
       status: z.enum(NOTIFIED_STATUSES),
       changeId: z.number().int().positive(),
+      /** For `duplicate`: the issue that is kept. Its followers gain those of the merged one. */
+      mergedInto: idSchema('issue').optional(),
     }),
     /** Asks the followers of old open issues, in every municipality, whether they are still there. */
     z.object({ sweep: z.literal(true) }),
+    /** Emails one follower the link that confirms the follow (FOLLOW_CONFIRM_URL is set). */
+    z.object({ confirmFollower: idSchema('follower') }),
   ]),
   [QUEUES.sla]: z.object({}),
   /** The weekly digest of one municipality, or of every active one. */
-  [QUEUES.digest]: z.object({ municipalityId: z.string().min(1).optional() }),
+  /**
+   * The weekly digest of one municipality, or of every active one. `dueAt` is the moment
+   * the digest was due: a job queued again for a week carries it, so that it writes the
+   * same week whenever it runs.
+   */
+  [QUEUES.digest]: z.object({
+    municipalityId: z.string().min(1).optional(),
+    dueAt: z.iso.datetime().optional(),
+  }),
   /** Asks the AI whether the photos of a fix show the problem fixed. */
   [QUEUES.verification]: z.object({
     municipalityId: z.string().min(1),
@@ -92,19 +106,64 @@ export const DEFAULT_JOB_OPTIONS = {
   removeOnFail: { age: 14 * 24 * 3600, count: 5_000 },
 } as const;
 
-/** A report is given up on (left for a person to look at) after this many attempts. */
-export const REPORT_MAX_ATTEMPTS = 5;
+/**
+ * The job a weekly run queues for a municipality it could not finish (an email not sent,
+ * a database away). It starts after five minutes and waits twice as long before each
+ * further try (5, 10, 20, 40, 80 minutes), so about two and a half hours of trouble are
+ * covered. After that it stays with the failed jobs.
+ */
+export const DIGEST_RETRY_JOB_OPTIONS = {
+  ...DEFAULT_JOB_OPTIONS,
+  attempts: 6,
+  delay: 5 * 60_000,
+  backoff: { type: 'exponential', delay: 5 * 60_000 },
+} as const;
 
 /**
- * Deduplication for "sync this municipality". Throttle mode: requests within one second
- * of each other become one job, and the key expires on its own, so a change committed
- * while a sync is running still gets its own run (in simple mode BullMQ would hold the
- * key until the running job ends and drop that request).
+ * A job that emails followers (a status change, a confirmation). The default three tries
+ * end within 15 seconds, and a mail server is down for minutes: this one waits a minute,
+ * then twice as long before each further try (1, 2, 4 ... 64 minutes), so about two hours
+ * of trouble are covered. After that it stays with the failed jobs.
  */
-export const INDEX_SYNC_THROTTLE_MS = 1000;
+export const FOLLOWER_EMAIL_JOB_OPTIONS = {
+  ...DEFAULT_JOB_OPTIONS,
+  attempts: 8,
+  backoff: { type: 'exponential', delay: 60_000 },
+} as const;
+
+/**
+ * The job that asks the AI for its opinion on a fix. An AI that is busy stays busy for
+ * minutes: the same waits as an email to a follower, about two hours in all.
+ */
+export const AI_OPINION_JOB_OPTIONS = FOLLOWER_EMAIL_JOB_OPTIONS;
+
+/**
+ * A report is given up on (left `received`, for a person to look at) after this many
+ * jobs. The sweep starts each job after twice as long as the one before (2, 4, 8 ...
+ * minutes after the report was sent), so the last one starts about 34 hours after it:
+ * an outage of a day does not end a report.
+ */
+export const REPORT_MAX_ATTEMPTS = 12;
+
+/**
+ * "Sync this municipality": requests within half a second of each other become one job
+ * (BullMQ's throttle mode: the key that drops the later ones expires on its own).
+ *
+ * The job starts only after that key has expired. A key that outlived the start of its job
+ * dropped the request of a change saved after the job had read the outbox, and that change
+ * waited for the 30 s sweep. So: while the key lives the job has not started and will see
+ * the change; once the job may start, the next request gets a job of its own.
+ */
+export const INDEX_SYNC_THROTTLE_MS = 500;
+export const INDEX_SYNC_DELAY_MS = INDEX_SYNC_THROTTLE_MS + 250;
 
 export function indexSyncDeduplication(municipalityId: string): { id: string; ttl: number } {
   return { id: `index-sync:${municipalityId}`, ttl: INDEX_SYNC_THROTTLE_MS };
+}
+
+/** The options of every "sync this municipality" job, wherever it is added. */
+export function indexSyncJobOptions(municipalityId: string) {
+  return { deduplication: indexSyncDeduplication(municipalityId), delay: INDEX_SYNC_DELAY_MS };
 }
 
 /** At most one job per photo an hour, however often a sweep finds it. */
@@ -116,6 +175,11 @@ export function photoDeduplication(path: string): { id: string; ttl: number } {
 export const JOB_SCHEDULES = {
   indexSyncSweep: { queue: QUEUES.indexSync, everyMs: 30_000, data: { sweep: true } },
   reportSweep: { queue: QUEUES.reportProcessing, everyMs: 120_000, data: { sweep: true } },
+  reanalysisSweep: {
+    queue: QUEUES.reportProcessing,
+    everyMs: 3600_000,
+    data: { reanalyse: true },
+  },
   cleanup: { queue: QUEUES.cleanup, everyMs: 24 * 3600_000, data: {} },
   translationSweep: { queue: QUEUES.translation, everyMs: 3600_000, data: { sweep: true } },
   mediaSweep: { queue: QUEUES.media, everyMs: 24 * 3600_000, data: { sweep: true } },
@@ -131,8 +195,29 @@ export const JOB_SCHEDULES = {
   },
 } as const;
 
-/** A report still `received` this long after intake is re-enqueued by the sweep. */
+/**
+ * A report still `received` this long after intake is re-enqueued by the sweep, and
+ * again each time it is twice as old as the time before.
+ */
 export const REPORT_STUCK_AFTER_SECONDS = 120;
 
-/** Published outbox rows, expired sessions and followers of closed issues go after this long. */
-export const RETENTION_DAYS = { outbox: 7, sessions: 7, followers: 30 } as const;
+/**
+ * The hourly sweep that asks the AI again about issues it could not analyse at intake:
+ * how far back it goes (from when the issue was made, which for a report that waited in the
+ * unassigned pool is long after it was sent), how many it takes per municipality in one run, and how many
+ * failures of its own an issue gets before it is left to staff for good.
+ */
+export const REANALYSIS_MAX_AGE_DAYS = 7;
+export const REANALYSIS_BATCH = 10;
+export const REANALYSIS_MAX_TRIES = 3;
+
+/**
+ * Published outbox rows, expired sessions, followers of closed issues and addresses that
+ * never confirmed a follow go after this long.
+ */
+export const RETENTION_DAYS = {
+  outbox: 7,
+  sessions: 7,
+  followers: 30,
+  unconfirmedFollowers: 7,
+} as const;

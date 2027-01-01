@@ -224,6 +224,8 @@ export const report = pgTable(
     municipalityId: text('municipality_id').references(() => municipality.id),
     location: geographyPoint('location').notNull(),
     description: text('description'),
+    /** The category the resident chose on the form, if any. The AI's is on the issue. */
+    category: text('category').$type<IssueCategory>(),
     locale: text('locale').notNull(),
     photos: jsonb('photos').$type<StoredPhoto[]>().notNull(),
     /** The resident saw the open issues nearby and said this is a different one. */
@@ -236,6 +238,8 @@ export const report = pgTable(
     attempts: integer('attempts').notNull().default(0),
     lastError: text('last_error'),
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
+    /** When a municipality got it from the unassigned pool: its jobs are spaced from here. */
+    adoptedAt: timestampColumn('adopted_at'),
     routedAt: timestampColumn('routed_at'),
   },
   (t) => [
@@ -252,6 +256,7 @@ export const report = pgTable(
     index('report_issue_idx').on(t.municipalityId, t.issueId),
     check('report_photo_count', sql`jsonb_array_length(${t.photos}) between 1 and 3`),
     oneOf('report_status_valid', t.status, REPORT_STATUSES),
+    oneOf('report_category_valid', t.category, ISSUE_CATEGORIES),
   ],
 );
 
@@ -274,6 +279,11 @@ export const issueFollower = pgTable(
     tokenHash: text('token_hash').notNull(),
     /** The outbox row of the last change emailed, so a job run twice sends nothing twice. */
     notifiedChange: bigint('notified_change', { mode: 'number' }).notNull().default(0),
+    /**
+     * When the address confirmed the follow, or when it was added if no confirmation was
+     * asked for. Null: nothing but the confirmation email is sent to it.
+     */
+    confirmedAt: timestampColumn('confirmed_at'),
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -306,6 +316,8 @@ export const issueIndex = pgTable(
     location: geographyPoint('location').notNull(),
     upvoteCount: integer('upvote_count').notNull().default(0),
     needsReview: flag('needs_review', false),
+    /** Not shown to residents yet, whatever its status. See `issue.held_back`. */
+    heldBack: flag('held_back', false),
     reportedAt: timestampColumn('reported_at').notNull(),
     resolvedAt: timestampColumn('resolved_at'),
     updatedAt: timestampColumn('updated_at').notNull(),

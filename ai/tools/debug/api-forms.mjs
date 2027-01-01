@@ -24,6 +24,18 @@ export function hideSecrets(value) {
   );
 }
 
+/**
+ * True when the API refused what the console kept for this caller, a device ID or a sign-in,
+ * so that asking again with a new one can help. The API answers 401 in other cases too: a
+ * resident on a staff route, a staff member on a resident's route, a wrong password. A new
+ * device or sign-in changes nothing there, and would replace one that was still good.
+ */
+export function keptCredentialRefused(as, answer) {
+  if (as === 'nobody' || answer.status !== 401) return false;
+  const code = answer.body?.error?.code;
+  return as === 'resident' ? code === 'INVALID_DEVICE_ID' : code === 'UNAUTHENTICATED';
+}
+
 const TEXTS = {
   'date-time': '2026-12-29T08:00:00.000Z',
   date: '2026-12-29',

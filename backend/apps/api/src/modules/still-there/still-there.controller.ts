@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Inject, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  DAILY_STILL_THERE_LIMIT,
   issueIdParamsSchema,
   stillThereBodySchema,
   stillThereResponseSchema,
@@ -43,6 +44,10 @@ export class StillThereController {
       {
         code: 'INVALID_TRANSITION',
         when: "The issue is closed (resolved or can't fix): `reason: ISSUE_CLOSED`.",
+      },
+      {
+        code: 'RATE_LIMITED',
+        when: `The device has given ${DAILY_STILL_THERE_LIMIT} answers today. \`details.resetsAt\` and \`Retry-After\` say when to try again.`,
       },
     ],
     notes: [

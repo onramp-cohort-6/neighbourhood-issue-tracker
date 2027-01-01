@@ -20,6 +20,7 @@ import { ResolutionCheckService } from './resolution/resolution-check.service.js
 import { ReportProcessingProcessor } from './processors/report-processing.processor.js';
 import { MunicipalitiesRepository } from './municipalities/municipalities.repository.js';
 import { TranslationProcessor } from './processors/translation.processor.js';
+import { ReanalysisService } from './reports/reanalysis.service.js';
 import { ReportPipeline } from './reports/report-pipeline.js';
 import { TranslationService } from './translation/translation.service.js';
 
@@ -53,6 +54,7 @@ import { TranslationService } from './translation/translation.service.js';
   ],
   providers: [
     ReportPipeline,
+    ReanalysisService,
     TranslationService,
     TranslationProcessor,
     ReportProcessingProcessor,

@@ -70,7 +70,7 @@ jobs:
             AI_PROVIDER=stub AI_STUB_CHECK_PHOTOS=true \
               PHOTO_ALLOWED_ORIGINS=http://localhost:3000 \
               FEATURE_MATCH_DUPLICATE=true FEATURE_VERIFY_RESOLUTION=true \
-              FEATURE_SUGGEST_CATEGORY=true \
+              FEATURE_SUGGEST_CATEGORY=true FEATURE_SUMMARIZE_DIGEST=true \
               nohup node dist/main.js > "$LOGS/ai.log" 2>&1 &
           )
           cd backend

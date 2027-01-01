@@ -1,6 +1,6 @@
 import { InjectQueue, Processor } from '@nestjs/bullmq';
 import { Inject } from '@nestjs/common';
-import { QUEUES, indexSyncDeduplication, type JobPayload } from '@nit/shared';
+import { QUEUES, indexSyncJobOptions, type JobPayload } from '@nit/shared';
 import type { Queue } from 'bullmq';
 import { JobProcessor } from '../jobs/job-processor.js';
 import { ResolutionCheckService } from '../resolution/resolution-check.service.js';
@@ -23,7 +23,7 @@ export class ResolutionCheckProcessor extends JobProcessor<typeof QUEUES.verific
       await this.indexSync.add(
         'sync',
         { municipalityId: payload.municipalityId },
-        { deduplication: indexSyncDeduplication(payload.municipalityId) },
+        indexSyncJobOptions(payload.municipalityId),
       );
     }
     return { verdict };

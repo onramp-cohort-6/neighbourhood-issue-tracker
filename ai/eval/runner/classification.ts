@@ -1,7 +1,11 @@
 import {
+  HAZARDS,
   ISSUE_CATEGORIES,
   ISSUE_SEVERITIES,
+  LIFE_SAFETY_FLOOR,
   analyzeReportResponseSchema,
+  priorityScore,
+  type Hazard,
   type IssueCategory,
   type IssueSeverity,
 } from '@nit/shared';
@@ -26,6 +30,12 @@ export interface Verdict {
   valid: boolean;
   category: IssueCategory;
   severity: IssueSeverity;
+  /**
+   * In a label: every hazard of the case, or left out when nobody labelled them. In an
+   * answer: the hazards the engine gave, an empty list when it gave none. Results
+   * recorded before 2026-12-30 do not have it.
+   */
+  hazards?: Hazard[];
 }
 
 export interface CaseResult {
@@ -73,8 +83,8 @@ export async function runClassification(
         }),
       );
       if (answer.success) {
-        const { valid, category, severity } = answer.data;
-        predicted = { valid, category, severity };
+        const { valid, category, severity, hazards = [] } = answer.data;
+        predicted = { valid, category, severity, hazards };
         confidence = answer.data.confidence;
       } else {
         failure = 'schema';
@@ -126,6 +136,8 @@ export interface ClassificationScores {
     criticalExpected: number;
     criticalCaught: number;
   };
+  /** Over answered real issues whose label lists hazards. */
+  hazards: HazardScores;
   /** Does the stated confidence say anything about being right? Over answered cases. */
   calibration: {
     points: number;
@@ -133,6 +145,75 @@ export interface ClassificationScores {
     thresholds: ReviewThreshold[];
   };
   latencyMs: { p50: number | null; p95: number | null };
+}
+
+export interface HazardScore {
+  hazard: Hazard;
+  /** Cases whose label lists it. */
+  labelled: number;
+  /** Of those, the cases where the engine gave it too. */
+  found: number;
+  /** Cases where the engine gave it and the label does not list it. */
+  wrong: number;
+}
+
+export interface HazardScores {
+  compared: number;
+  perHazard: HazardScore[];
+  /**
+   * An issue that is critical or carries a hazard that can kill never scores below the
+   * life-safety floor, so it arrives at the top of the staff list. `labelled`: the cases
+   * that should, by their label. `reached`: the cases that would, by the answer.
+   * `rightly` and `wrongly` split `reached` by the label.
+   */
+  floor: { labelled: number; reached: number; rightly: number; wrongly: number };
+}
+
+/** Would an issue with this verdict arrive at the floor? Asked of the backend's own function. */
+function reachesFloor(verdict: Verdict): boolean {
+  if (!verdict.valid) return false;
+  const { score } = priorityScore({
+    severity: verdict.severity,
+    hazards: verdict.hazards ?? [],
+    upvotes: 0,
+    hoursOpen: 0,
+  });
+  return score >= LIFE_SAFETY_FLOOR;
+}
+
+export function scoreHazards(results: readonly CaseResult[]): HazardScores {
+  const compared = results.flatMap((result) =>
+    result.predicted && result.expected.valid && result.expected.hazards
+      ? [{ expected: result.expected, predicted: result.predicted }]
+      : [],
+  );
+  const lists = (verdict: Verdict, hazard: Hazard) => (verdict.hazards ?? []).includes(hazard);
+  const count = (keep: (pair: (typeof compared)[number]) => boolean) =>
+    compared.filter(keep).length;
+
+  return {
+    compared: compared.length,
+    perHazard: HAZARDS.map((hazard) => ({
+      hazard,
+      labelled: count(({ expected }) => lists(expected, hazard)),
+      found: count(
+        ({ expected, predicted }) => lists(expected, hazard) && lists(predicted, hazard),
+      ),
+      wrong: count(
+        ({ expected, predicted }) => !lists(expected, hazard) && lists(predicted, hazard),
+      ),
+    })),
+    floor: {
+      labelled: count(({ expected }) => reachesFloor(expected)),
+      reached: count(({ predicted }) => reachesFloor(predicted)),
+      rightly: count(
+        ({ expected, predicted }) => reachesFloor(expected) && reachesFloor(predicted),
+      ),
+      wrongly: count(
+        ({ expected, predicted }) => !reachesFloor(expected) && reachesFloor(predicted),
+      ),
+    },
+  };
 }
 
 /** The "review below this confidence" rules that are compared. */
@@ -206,6 +287,7 @@ export function scoreClassification(results: readonly CaseResult[]): Classificat
       criticalExpected: critical.length,
       criticalCaught: critical.filter((result) => result.predicted?.severity === 'critical').length,
     },
+    hazards: scoreHazards(results),
     calibration: {
       points: points.length,
       bands: reliabilityBands(points),

@@ -1,4 +1,4 @@
-import { isCoreLocale, presentLocales, type LocalizedText } from '@nit/shared';
+import { isCoreLocale, presentLocales, type LocalizedText, type TranslatedText } from '@nit/shared';
 
 /**
  * HOW A MULTILINGUAL FIELD IS STORED
@@ -83,4 +83,13 @@ export function localizedSet<P extends string>(
     [`${prefix}I18n`]: columns.i18n,
     [`${prefix}Mt`]: machineTranslated,
   } as LocalizedRow<P> & { [K in `${P}Mt`]: string[] };
+}
+
+/** A row's multilingual field `prefix`, with the languages the model filled. */
+export function translatedFrom<P extends string>(
+  row: LocalizedRow<P> & { [K in `${P}Mt`]: string[] },
+  prefix: P,
+): TranslatedText {
+  const machineTranslated = (row as unknown as Record<string, string[]>)[`${prefix}Mt`] ?? [];
+  return { text: localizedFrom(row, prefix), machineTranslated };
 }

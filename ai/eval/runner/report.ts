@@ -1,4 +1,4 @@
-import type { CaseResult, ClassificationScores } from './classification.js';
+import type { CaseResult, ClassificationScores, HazardScores } from './classification.js';
 import type { Split } from './dataset.js';
 
 export interface Usage {
@@ -55,6 +55,10 @@ export function toMarkdown(result: EvalResult): string {
     '',
     ...confidenceSection(scores.calibration),
     '',
+    '## Hazards',
+    '',
+    ...hazardSection(scores.hazards),
+    '',
     '## Per category',
     '',
     '| Category | Labelled | Predicted | Precision | Recall | F1 |',
@@ -103,6 +107,33 @@ export function confidenceSection(calibration: ClassificationScores['calibration
       (row) =>
         `| ${row.threshold.toFixed(1)} | ${ofTotal(row.sentToReview, calibration.points)} | ${row.wrongCaught} | ${row.wrongMissed} | ${row.rightSentToReview} |`,
     ),
+  ];
+}
+
+/**
+ * Per hazard, what the engine found, missed and gave wrongly, then how many issues its
+ * answers would lift to the top of the staff list. Hazards that never occur are left out.
+ */
+export function hazardSection(hazards: HazardScores): string[] {
+  if (hazards.compared === 0) return ['No answered real issue carries hazard labels.'];
+  const { floor } = hazards;
+  return [
+    `Over ${hazards.compared} answered real issues whose label lists hazards.`,
+    '',
+    '| Hazard | Labelled | Found | Missed | Given wrongly |',
+    '| ------ | -------- | ----- | ------ | ------------- |',
+    ...hazards.perHazard
+      .filter((score) => score.labelled > 0 || score.wrong > 0)
+      .map(
+        (score) =>
+          `| ${score.hazard} | ${score.labelled} | ${score.found} | ${score.labelled - score.found} | ${score.wrong} |`,
+      ),
+    '',
+    'An issue that is critical or carries a hazard that can kill arrives at the top of the staff list (the life-safety floor).',
+    '',
+    `- Lifted by the answers: ${ofTotal(floor.reached, hazards.compared)}`,
+    `- Should be lifted, by the labels: ${ofTotal(floor.labelled, hazards.compared)}`,
+    `- Lifted rightly: ${floor.rightly}; lifted wrongly: ${floor.wrongly}; not lifted when it should be: ${floor.labelled - floor.rightly}`,
   ];
 }
 

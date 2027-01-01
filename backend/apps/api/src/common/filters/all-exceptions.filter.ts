@@ -1,4 +1,5 @@
 import { Catch, Logger, type ArgumentsHost, type ExceptionFilter } from '@nestjs/common';
+import { QueryFailedError, withoutQueryParameters } from '@nit/db';
 import type { ErrorBody } from '@nit/shared';
 import type { Response } from 'express';
 import { normalizeError } from '../errors/normalize-error.js';
@@ -17,22 +18,33 @@ export function redactUrl(url: string): string {
 
 /**
  * A failed query's message lists its parameter values (emails, password and token
- * hashes, device keys): they are cut before logging. The SQL itself stays.
+ * hashes, device keys, what a resident wrote). `describeError` rebuilds such an error
+ * without them; this cuts what a message quoted by another error may still hold. It
+ * cannot be the only guard: a value with a line break continues on the next line.
  */
 export function redactQueryParams(text: string): string {
   return text.replace(/params: [^\n]*/g, 'params: [REDACTED]');
 }
 
-/** Stack plus the chain of causes: a failed query wraps the real database error in `cause`. */
-function describeError(error: unknown): string {
+/**
+ * Stack plus the chain of causes. A failed query, wherever it is in the chain, is given
+ * as what the database said and its SQL, without the values.
+ */
+export function describeError(error: unknown): string {
   const parts: string[] = [];
-  for (let current = error, depth = 0; current && depth < 5; depth++) {
+  for (let thrown = error, depth = 0; thrown && depth < 5; depth++) {
+    const current = withoutQueryParameters(thrown);
     if (!(current instanceof Error)) {
       parts.push(String(current));
       break;
     }
+    if (current instanceof QueryFailedError) {
+      // The stack of the query's own error is left out: it starts with the values.
+      parts.push(`${depth === 0 ? '' : 'Caused by: '}${current.message}\nquery: ${current.query}`);
+      break;
+    }
     parts.push(depth === 0 ? (current.stack ?? current.message) : `Caused by: ${current.message}`);
-    current = current.cause;
+    thrown = current.cause;
   }
   return redactQueryParams(parts.join('\n'));
 }

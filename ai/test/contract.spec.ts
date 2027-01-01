@@ -11,6 +11,7 @@ import { buildApp } from '../src/app.js';
 import { parseEnv } from '../src/config/env.js';
 import type { CivicEngine } from '../src/ports/civic-engine.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
+import { answerOf } from './support/answer-of.js';
 
 const TOKEN = 'test-token-0123456789abcdef';
 const OK_HEADERS = { authorization: `Bearer ${TOKEN}`, 'x-contract-version': '1' };
@@ -84,6 +85,21 @@ describe(`POST ${AI_ENDPOINTS.analyzeReport}`, () => {
     expect(answer.confidence).toBeLessThan(0.5);
   });
 
+  // The worker sends what the service states under 0.9 to a person (its
+  // AI_REVIEW_BELOW_CONFIDENCE). A fixed rule that matched is not in doubt.
+  it.each([
+    ['a keyword it knows', report.description],
+    ['an obvious non-report', 'spam'],
+  ])(
+    'states %s at 0.9 or more, so the stand-in does not flag every issue',
+    async (_case, description) => {
+      const response = await post(AI_ENDPOINTS.analyzeReport, { ...report, description });
+      expect(analyzeReportResponseSchema.parse(response.json()).confidence).toBeGreaterThanOrEqual(
+        0.9,
+      );
+    },
+  );
+
   it('marks an obvious non-report as not valid', async () => {
     const response = await post(AI_ENDPOINTS.analyzeReport, { ...report, description: 'spam' });
     expect(analyzeReportResponseSchema.parse(response.json()).valid).toBe(false);
@@ -132,7 +148,7 @@ describe(`POST ${AI_ENDPOINTS.matchFieldRole}`, () => {
   it('picks the team that handles the category', async () => {
     const response = await post(AI_ENDPOINTS.matchFieldRole, { issue, roles: [lighting, roads] });
     expect(response.statusCode).toBe(200);
-    expect(matchFieldRoleResponseSchema.parse(response.json())).toEqual({
+    expect(answerOf(matchFieldRoleResponseSchema.parse(response.json()))).toEqual({
       fieldRoleId: 'rol_roads',
     });
   });
@@ -143,7 +159,7 @@ describe(`POST ${AI_ENDPOINTS.matchFieldRole}`, () => {
   ])('answers null when %s', async (_case, roles) => {
     const response = await post(AI_ENDPOINTS.matchFieldRole, { issue, roles });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ fieldRoleId: null });
+    expect(answerOf(response.json())).toEqual({ fieldRoleId: null });
   });
 
   it('refuses a category that is not one of the codes', async () => {
@@ -168,7 +184,7 @@ describe(`POST ${AI_ENDPOINTS.translate}`, () => {
     expect(response.statusCode).toBe(200);
     const answer = translateResponseSchema.parse(response.json());
     expect(Object.values(answer.translations)).not.toContain('Large pothole');
-    expect(answer).toEqual({ translations: {} });
+    expect(answerOf(answer)).toEqual({ translations: {} });
   });
 
   it('refuses a request that asks for no language', async () => {

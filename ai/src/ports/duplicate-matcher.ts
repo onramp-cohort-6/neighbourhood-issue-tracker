@@ -1,4 +1,4 @@
-import type { MatchDuplicateRequest, MatchDuplicateResponse } from '../contract/match-duplicate.js';
+import type { MatchDuplicateRequest, MatchDuplicateResponse } from '@nit/shared';
 
 /**
  * WHO DECIDES WHETHER A REPORT IS A DUPLICATE
@@ -10,3 +10,6 @@ import type { MatchDuplicateRequest, MatchDuplicateResponse } from '../contract/
 export interface DuplicateMatcher {
   matchDuplicate(request: MatchDuplicateRequest): Promise<MatchDuplicateResponse>;
 }
+
+/** One open issue near the report, as the request carries it. */
+export type DuplicateCandidate = MatchDuplicateRequest['candidates'][number];

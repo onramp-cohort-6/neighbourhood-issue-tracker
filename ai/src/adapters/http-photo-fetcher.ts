@@ -9,6 +9,8 @@ export interface PhotoFetchOptions {
 }
 
 const MAX_REDIRECTS = 3;
+/** Statuses under 500 that speak of the moment and not of the photo: slow, or too many requests. */
+const BUSY_STATUSES = new Set([408, 429]);
 
 /**
  * Downloads one report photo.
@@ -33,14 +35,19 @@ export async function fetchPhoto(rawUrl: string, options: PhotoFetchOptions): Pr
       }
       if (!response.ok) {
         await response.body?.cancel();
-        throw new PhotoError('unreachable', `status ${response.status}`);
+        throw new PhotoError('unreachable', `status ${response.status}`, {
+          mayPass: BUSY_STATUSES.has(response.status) || response.status >= 500,
+        });
       }
       return await readUpTo(response, options.maxBytes);
     }
     throw new PhotoError('unreachable', 'too many redirects');
   } catch (error) {
     if (error instanceof PhotoError) throw error;
-    throw new PhotoError(signal.aborted ? 'timed_out' : 'unreachable');
+    // The connection failed or ran out of time: nothing says the photo itself is bad.
+    throw new PhotoError(signal.aborted ? 'timed_out' : 'unreachable', undefined, {
+      mayPass: true,
+    });
   }
 }
 

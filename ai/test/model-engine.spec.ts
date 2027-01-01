@@ -21,6 +21,7 @@ import {
 } from '../src/prompts/analyze-report.v3.js';
 import { TRANSLATE_SYSTEM, TRANSLATE_VERSION } from '../src/prompts/translate.v1.js';
 import { contractRoutes } from '../src/routes/contract-routes.js';
+import { answerOf } from './support/answer-of.js';
 import { FakeLlm } from './support/fake-llm.js';
 
 const analysis: Analysis = {
@@ -52,8 +53,13 @@ beforeAll(async () => {
     .withMetadata({ orientation: 6 })
     .jpeg()
     .toBuffer();
+  let flakyAsked = 0;
   media = createServer((req, res) => {
     if (req.url?.startsWith('/photo')) return void res.end(photo);
+    // The API on a bad moment: busy the first time, fine the second.
+    if (req.url === '/flaky')
+      return void ((flakyAsked += 1) > 1 ? res.end(photo) : res.writeHead(503).end());
+    if (req.url === '/down') return void res.writeHead(503).end();
     res.writeHead(404).end();
   });
   await new Promise<void>((resolve) => media.listen(0, '127.0.0.1', resolve));
@@ -217,6 +223,12 @@ describe('photos that cannot be used', () => {
     await expect(work).rejects.toBeInstanceOf(PhotoError);
     expect(llm.requests).toHaveLength(0);
   });
+
+  it('asks again for a photo the API could not serve at first, and analyses it', async () => {
+    const llm = new FakeLlm([analysis]);
+    await engineWith(llm).analyzeReport(report({ photoUrls: [`${origin}/flaky`] }));
+    expect(llm.requests[0]?.images).toHaveLength(1);
+  });
 });
 
 describe('over HTTP', () => {
@@ -286,6 +298,15 @@ describe('over HTTP', () => {
     },
   );
 
+  it('answers 503 when no photo could be fetched but asking again may work', async () => {
+    const response = await post(new FakeLlm([analysis]), report({ photoUrls: [`${origin}/down`] }));
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toMatchObject({
+      code: 'PHOTO_UNREACHABLE',
+      details: { reason: 'unreachable' },
+    });
+  });
+
   it('answers 422 when no photo can be used', async () => {
     const response = await post(new FakeLlm([analysis]), report({ photoUrls: [`${origin}/gone`] }));
     expect(response.statusCode).toBe(422);
@@ -298,8 +319,15 @@ describe('over HTTP', () => {
 
 describe('translation', () => {
   const translated = { detectedLanguage: 'en', en: '', ar: 'حفرة كبيرة', fr: 'Grand nid-de-poule' };
-  const ask = (llm: LlmProvider, change: Record<string, unknown> = {}) =>
-    engineWith(llm).translate({ text: 'Large pothole', from: 'en', to: ['ar', 'fr'], ...change });
+  const ask = async (llm: LlmProvider, change: Record<string, unknown> = {}) =>
+    answerOf(
+      await engineWith(llm).translate({
+        text: 'Large pothole',
+        from: 'en',
+        to: ['ar', 'fr'],
+        ...change,
+      }),
+    );
 
   it('asks for the listed languages and keeps the text out of the instructions', async () => {
     const llm = new FakeLlm([translated]);

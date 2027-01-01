@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { SummarizeDigestRequest } from '../contract/summarize-digest.js';
+import type { SummarizeDigestRequest } from '@nit/shared';
 import { digestFigures } from '../domain/digest-figures.js';
 
 /**

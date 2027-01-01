@@ -22,6 +22,18 @@ export const AI_URL = `http://localhost:${aiEnv.AI_PORT || 8000}`;
 export const AI_TOKEN = aiEnv.CIVIC_AI_TOKEN || 'dev-only-ai-token-change-me';
 export const INGEST_KEY = randomBytes(24).toString('hex');
 
+/**
+ * Where the services send their email: `SMTP_HOST`, which the backend uses only together
+ * with `MAIL_FROM`. Undefined: each email is only written to the log. The console's own
+ * environment comes first, as it does for the services it starts.
+ */
+const setting = (name) => process.env[name] ?? backendEnv[name];
+export const SMTP_HOST = (setting('MAIL_FROM') && setting('SMTP_HOST')) || undefined;
+/** Mailpit's page, when that is a Mailpit on this machine (the backend's compose file has one). */
+export const MAIL_URL = ['localhost', '127.0.0.1'].includes(SMTP_HOST)
+  ? 'http://localhost:8025'
+  : null;
+
 export const FEATURES = [
   'FEATURE_MATCH_DUPLICATE',
   'FEATURE_VERIFY_RESOLUTION',

@@ -1,6 +1,7 @@
-import type { MatchDuplicateRequest, MatchDuplicateResponse } from '../contract/match-duplicate.js';
+import type { MatchDuplicateRequest, MatchDuplicateResponse } from '@nit/shared';
 import { rankCandidates, type RankingOptions } from '../domain/duplicate-score.js';
 import type { DuplicateMatcher } from '../ports/duplicate-matcher.js';
+import { NO_MODEL } from './model-work.js';
 
 /** How sure "different" is when every candidate was ruled out by a rule, not by looking. */
 const RULED_OUT_CONFIDENCE = 0.9;
@@ -31,7 +32,7 @@ export class RuleDuplicateMatcher implements DuplicateMatcher {
   async matchDuplicate(request: MatchDuplicateRequest): Promise<MatchDuplicateResponse> {
     const { ranked } = rankCandidates(request.report.category, request.candidates, this.options);
     const best = ranked[0]?.candidate;
-    if (!best) return noCandidateLeft(request);
-    return { verdict: 'unsure', issueId: best.issueId, confidence: 0 };
+    if (!best) return { ...noCandidateLeft(request), meta: NO_MODEL };
+    return { verdict: 'unsure', issueId: best.issueId, confidence: 0, meta: NO_MODEL };
   }
 }

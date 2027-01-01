@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { inspect } from 'node:util';
+import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import {
   ISSUE_CHANGED_TOPIC,
@@ -13,6 +15,7 @@ import {
   municipalitySchema,
   newId,
   newRefCode,
+  sql,
   syncIssueIndex,
   type MainDb,
   type MunicipalityDb,
@@ -21,12 +24,13 @@ import {
 import {
   DUPLICATE_AUTO_CONFIDENCE,
   EMBEDDING_DIMENSIONS,
+  REPORT_MAX_ATTEMPTS,
   type CivicAI,
   type IssueCategory,
 } from '@nit/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CIVIC_AI, FakeCivicAI } from '../src/ai/fake-civic-ai.js';
-import { parseEnv } from '../src/config/env.js';
+import { ENV, parseEnv, type Env } from '../src/config/env.js';
 import { InfraModule, MAIN_DB } from '../src/infra/infra.module.js';
 import { ReportPipeline } from '../src/reports/report-pipeline.js';
 
@@ -96,6 +100,7 @@ describe('Report pipeline and index sync (e2e)', () => {
     municipalityId?: string | null;
     separate?: boolean;
     followEmail?: string;
+    category?: IssueCategory;
   }): Promise<string> {
     const id = newId('report');
     await mainDb.insert(report).values({
@@ -105,6 +110,7 @@ describe('Report pipeline and index sync (e2e)', () => {
       municipalityId: input.municipalityId === undefined ? MUNICIPALITY : input.municipalityId,
       location: geoPoint(input.point),
       description: input.description ?? null,
+      category: input.category ?? null,
       locale: 'en',
       photos: [{ path: `test/${id}.jpg`, contentType: 'image/jpeg', bytes: 1 }],
       separate: input.separate ?? false,
@@ -131,11 +137,64 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect(outcome).toMatchObject({ result: 'created', municipalityId: MUNICIPALITY });
     const issueId = (outcome as { issueId: string }).issueId;
     const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
-    expect(row).toMatchObject({ status: 'reported', category: 'pothole', needsReview: false });
+    expect(row).toMatchObject({
+      status: 'reported',
+      category: 'pothole',
+      needsReview: false,
+      heldBack: false,
+    });
     expect(row?.fieldRoleId).not.toBeNull();
 
     const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
     expect(stored).toMatchObject({ status: 'routed', issueId, attempts: 1, lastError: null });
+  });
+
+  const issueOf = async (outcome: unknown) =>
+    (
+      await tenantDb
+        .select()
+        .from(issue)
+        .where(eq(issue.id, (outcome as { issueId: string }).issueId))
+    )[0];
+
+  it("keeps the category the resident chose next to the AI's, which decides", async () => {
+    const chosen = await run(
+      await submit({
+        point: await freePoint('pothole'),
+        description: 'Huge pothole here',
+        category: 'streetlight',
+      }),
+    );
+    const none = await run(
+      await submit({ point: await freePoint('pothole'), description: 'Huge pothole here' }),
+    );
+
+    expect(await issueOf(chosen)).toMatchObject({
+      category: 'pothole',
+      residentCategory: 'streetlight',
+    });
+    expect(await issueOf(none)).toMatchObject({ category: 'pothole', residentCategory: null });
+  });
+
+  it("files it under the resident's category when the AI could not be asked", async () => {
+    const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+    const spy = vi
+      .spyOn(ai, 'analyzeReport')
+      .mockResolvedValue({ ok: false, reason: 'status 422 PHOTO_UNUSABLE' });
+    const chosen = await run(
+      await submit({ point: await freePoint('garbage'), category: 'garbage' }),
+    );
+    const none = await run(await submit({ point: await freePoint('other') }));
+    spy.mockRestore();
+
+    // Still for a person to check, and still not shown to residents.
+    expect(await issueOf(chosen)).toMatchObject({
+      category: 'garbage',
+      residentCategory: 'garbage',
+      needsReview: true,
+      heldBack: true,
+    });
+    expect(await issueOf(none)).toMatchObject({ category: 'other', residentCategory: null });
   });
 
   it('keeps the hazards the AI saw, scores them, and flags a report that gives orders', async () => {
@@ -175,7 +234,8 @@ describe('Report pipeline and index sync (e2e)', () => {
 
     const orderedId = (ordered as { issueId: string }).issueId;
     const [flagged] = await tenantDb.select().from(issue).where(eq(issue.id, orderedId));
-    expect(flagged).toMatchObject({ needsReview: true, status: 'reported' });
+    // Flagged, and not shown to residents until a person has looked.
+    expect(flagged).toMatchObject({ needsReview: true, heldBack: true, status: 'reported' });
     const [, classified] = await tenantDb
       .select()
       .from(issueEvent)
@@ -210,6 +270,19 @@ describe('Report pipeline and index sync (e2e)', () => {
 
     expect(below).toMatchObject({ status: 'reported', category: 'graffiti', needsReview: true });
     expect(at).toMatchObject({ status: 'reported', category: 'graffiti', needsReview: false });
+    // Not sure of the category is a reason to check it, not to hide a real issue.
+    expect([below?.heldBack, at?.heldBack]).toEqual([false, false]);
+  });
+
+  it('keeps no index on the vectors: they are compared only with the few issues nearby', async () => {
+    // The candidates of a report come from the place (the spatial index); the distance is
+    // computed for those rows. No query asks for "the nearest vectors of the table", the
+    // only question an HNSW index answers, and that index is paid for on every write.
+    const indexes = await tenantDb.execute<{ indexdef: string }>(
+      sql`select indexdef from pg_indexes where schemaname = current_schema() and tablename = 'issue'`,
+    );
+    const onVectors = indexes.rows.filter((row) => /hnsw|embedding/i.test(row.indexdef));
+    expect(onVectors).toEqual([]);
   });
 
   it('stores the vector of the analysis and sends its similarity to nearby issues', async () => {
@@ -542,6 +615,24 @@ describe('Report pipeline and index sync (e2e)', () => {
     expect(original).toEqual({ upvoteCount: 0 });
   });
 
+  it('does not hide a good report inside one that is held back', async () => {
+    const point = await freePoint('pothole');
+    const held = await run(await submit({ point, description: 'Huge pothole here' }));
+    const heldId = (held as { issueId: string }).issueId;
+    await tenantDb.update(issue).set({ heldBack: true }).where(eq(issue.id, heldId));
+
+    const good = await run(await submit({ point: north(point, 20), description: 'Pothole' }));
+
+    expect(good).toMatchObject({ result: 'created' });
+    const goodId = (good as { issueId: string }).issueId;
+    const [row] = await tenantDb.select().from(issue).where(eq(issue.id, goodId));
+    expect(row).toMatchObject({ category: 'pothole', heldBack: false });
+    // The next report joins the one residents can see.
+    expect(
+      await run(await submit({ point: north(point, 10), description: 'Pothole again' })),
+    ).toMatchObject({ result: 'upvoted', issueId: goodId });
+  });
+
   it('is safe to run twice for the same report', async () => {
     const point = await freePoint('streetlight');
     const reportId = await submit({ point, description: 'Street light is off' });
@@ -609,6 +700,29 @@ describe('Report pipeline and index sync (e2e)', () => {
     await mainDb.delete(issueFollower).where(eq(issueFollower.issueId, created.issueId));
   });
 
+  it('adds the follow unconfirmed, and names who to ask, where follows are confirmed', async () => {
+    const env = moduleRef.get<Env>(ENV);
+    const email = `form-${Date.now().toString(36)}@pipeline.test`;
+    env.FOLLOW_CONFIRM_URL = 'https://app.test/confirm-follow?token={token}';
+    try {
+      const reportId = await submit({
+        point: await freePoint('pothole'),
+        description: 'Deep pothole',
+        followEmail: email,
+      });
+      const outcome = await run(reportId);
+      const [follower] = await mainDb
+        .select()
+        .from(issueFollower)
+        .where(eq(issueFollower.email, email));
+      expect(follower).toMatchObject({ confirmedAt: null });
+      expect(outcome).toMatchObject({ result: 'created', confirmFollower: follower!.id });
+    } finally {
+      env.FOLLOW_CONFIRM_URL = undefined;
+      await mainDb.delete(issueFollower).where(eq(issueFollower.email, email));
+    }
+  });
+
   it('records a report the AI rejects as a rejected issue with its reason', async () => {
     const outcome = await run(
       await submit({ point: randomPointInDemo(), description: 'spam spam' }),
@@ -668,5 +782,318 @@ describe('Report pipeline and index sync (e2e)', () => {
     await syncIssueIndex({ mainDb, tenantDb, municipalityId: MUNICIPALITY });
     const [after] = await mainDb.select().from(issueIndex).where(eq(issueIndex.issueId, issueId));
     expect(after).toMatchObject({ upvoteCount: 1, sourceVersion: 2 });
+  });
+
+  it("keeps the resident's words out of the error when the issue cannot be saved", async () => {
+    const words = `WORDS-OF-THE-RESIDENT-${newId('report')}`;
+    const reportId = await submit({ point: randomPointInDemo(), description: words });
+    // A category the database refuses: the insert of the issue fails.
+    const spy = vi.spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'analyzeReport').mockResolvedValueOnce({
+      ok: true,
+      valid: true,
+      category: 'volcano' as IssueCategory,
+      severity: 'low',
+      title: { en: 'A title' },
+      description: { en: words },
+      confidence: 0.99,
+    });
+
+    const error = await pipeline.process(reportId).then(
+      () => null,
+      (thrown: unknown) => thrown as Error,
+    );
+    spy.mockRestore();
+
+    // What a queue or a logger may keep of it: message, stack and the chain of causes.
+    expect(error?.message).toContain('issue_category_valid');
+    expect([error?.message, error?.stack, inspect(error, { depth: 5 })].join('\n')).not.toContain(
+      words,
+    );
+    const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
+    expect(stored?.status).toBe('received');
+    expect(stored?.lastError).toContain('issue_category_valid');
+    expect(stored?.lastError).not.toContain(words);
+  });
+
+  describe('why the system decided', () => {
+    const { fieldRole } = municipalitySchema;
+    const meta = { model: 'test-model', promptVersion: 'match-field-role.v1', latencyMs: 7 };
+    const eventsOf = (issueId: string) =>
+      tenantDb
+        .select()
+        .from(issueEvent)
+        .where(eq(issueEvent.issueId, issueId))
+        .orderBy(asc(issueEvent.id));
+
+    it('writes which team the AI chose and what made the choice', async () => {
+      const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+      const [lighting] = await tenantDb
+        .select({ id: fieldRole.id })
+        .from(fieldRole)
+        .where(eq(fieldRole.nameEn, 'Street lighting'));
+      // Not the team that lists potholes: only the AI's answer can explain it.
+      const spy = vi
+        .spyOn(ai, 'matchFieldRole')
+        .mockResolvedValueOnce({ fieldRoleId: lighting!.id, meta });
+
+      const outcome = await run(
+        await submit({ point: await freePoint('pothole'), description: 'Huge pothole here' }),
+      );
+      spy.mockRestore();
+
+      const issueId = (outcome as { issueId: string }).issueId;
+      const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
+      expect(row?.fieldRoleId).toBe(lighting!.id);
+      const events = await eventsOf(issueId);
+      expect(events.map((event) => event.type)).toEqual(['created', 'classified', 'assigned']);
+      expect(events[2]).toMatchObject({ actorType: 'system', actorId: null });
+      expect(events[2]?.data).toEqual({ fieldRoleId: lighting!.id, matchedBy: 'ai', ai: meta });
+    });
+
+    it("says a rule chose the team when no model did: the municipality's own list", async () => {
+      // The stand-in takes the first team that lists the category.
+      const outcome = await run(
+        await submit({ point: await freePoint('pothole'), description: 'Huge pothole here' }),
+      );
+
+      const issueId = (outcome as { issueId: string }).issueId;
+      const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
+      const routing = (await eventsOf(issueId)).find((event) => event.type === 'assigned');
+      expect(routing?.data).toMatchObject({ fieldRoleId: row?.fieldRoleId, matchedBy: 'rule' });
+    });
+
+    it('writes no routing entry when no team was chosen', async () => {
+      const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+      const spy = vi.spyOn(ai, 'matchFieldRole').mockResolvedValueOnce({ fieldRoleId: null, meta });
+
+      const outcome = await run(
+        await submit({ point: await freePoint('pothole'), description: 'Huge pothole here' }),
+      );
+      spy.mockRestore();
+
+      const events = await eventsOf((outcome as { issueId: string }).issueId);
+      expect(events.map((event) => event.type)).toEqual(['created', 'classified']);
+    });
+
+    it('says what decided each merge: the AI with its verdict, or the fixed rule', async () => {
+      const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+      const compared = { model: 'test-model', promptVersion: 'match-duplicate.v1', latencyMs: 9 };
+      const point = await freePoint('garbage', [30, 60]);
+      const first = await run(await submit({ point, description: 'Garbage everywhere' }));
+      const firstId = (first as { issueId: string }).issueId;
+
+      const spy = vi.spyOn(ai, 'matchDuplicate').mockResolvedValueOnce({
+        verdict: 'same',
+        issueId: firstId,
+        confidence: 0.96,
+        meta: compared,
+      });
+      await run(await submit({ point: north(point, 30), description: 'Trash pile' }));
+      spy.mockRestore();
+      // The stand-in has no opinion: distance and category decide.
+      await run(await submit({ point: north(point, 60), description: 'Garbage again' }));
+
+      const upvotes = (await eventsOf(firstId)).filter((event) => event.type === 'upvoted');
+      expect(upvotes).toHaveLength(2);
+      expect(upvotes[0]?.data).toMatchObject({
+        matchedBy: 'ai',
+        verdict: 'same',
+        confidence: 0.96,
+        ai: compared,
+      });
+      expect(upvotes[1]?.data).toMatchObject({ matchedBy: 'rule' });
+      expect(upvotes[1]?.data).not.toHaveProperty('ai');
+    });
+
+    it('keeps the verdict and what made it on a suggested duplicate', async () => {
+      const ai = moduleRef.get<CivicAI>(CIVIC_AI);
+      const compared = { model: 'test-model', promptVersion: 'match-duplicate.v1', latencyMs: 9 };
+      const point = await freePoint('sewage', [30]);
+      const first = await run(await submit({ point, description: 'Sewage smell' }));
+      const firstId = (first as { issueId: string }).issueId;
+      const spy = vi.spyOn(ai, 'matchDuplicate').mockResolvedValueOnce({
+        verdict: 'unsure',
+        issueId: firstId,
+        confidence: 0.5,
+        meta: compared,
+      });
+
+      const second = await run(await submit({ point: north(point, 30), description: 'Sewage' }));
+      spy.mockRestore();
+
+      const events = await eventsOf((second as { issueId: string }).issueId);
+      expect(events.at(-1)?.data).toEqual({
+        reason: 'POSSIBLE_DUPLICATE',
+        possibleDuplicateOf: firstId,
+        matchedBy: 'ai',
+        verdict: 'unsure',
+        confidence: 0.5,
+        ai: compared,
+      });
+    });
+  });
+
+  describe('a report the AI calls not a civic issue', () => {
+    const meta = { model: 'test-model', promptVersion: 'v9', latencyMs: 12 };
+
+    async function analysed(answer: { confidence: number; instructionsInInput?: boolean }) {
+      const spy = vi
+        .spyOn(moduleRef.get<CivicAI>(CIVIC_AI), 'analyzeReport')
+        .mockResolvedValueOnce({
+          ok: true,
+          valid: false,
+          category: 'other',
+          severity: 'low',
+          title: { en: 'A photo of a person' },
+          description: null,
+          meta,
+          ...answer,
+        });
+      const outcome = await run(await submit({ point: randomPointInDemo() }));
+      spy.mockRestore();
+      const issueId = (outcome as { issueId: string }).issueId;
+      const [row] = await tenantDb.select().from(issue).where(eq(issue.id, issueId));
+      const events = await tenantDb
+        .select()
+        .from(issueEvent)
+        .where(eq(issueEvent.issueId, issueId))
+        .orderBy(asc(issueEvent.id));
+      return { outcome, issue: row, events };
+    }
+
+    it('is rejected when the AI was sure, and the entry keeps what the analysis said', async () => {
+      const { outcome, issue: row, events } = await analysed({ confidence: 0.97 });
+
+      expect(outcome).toMatchObject({ result: 'rejected' });
+      expect(row).toMatchObject({ status: 'rejected', needsReview: false });
+      expect(events[1]).toMatchObject({ type: 'status_changed', toStatus: 'rejected' });
+      expect(events[1]?.data).toEqual({
+        reason: 'NOT_CIVIC',
+        confidence: 0.97,
+        category: 'other',
+        ai: meta,
+      });
+    });
+
+    it('goes to a person, not to the rejected ones, when the AI was not sure', async () => {
+      const confidence = parseEnv().AI_REVIEW_BELOW_CONFIDENCE - 0.01;
+      const { outcome, issue: row, events } = await analysed({ confidence });
+
+      expect(outcome).toMatchObject({ result: 'created' });
+      expect(row).toMatchObject({
+        status: 'reported',
+        needsReview: true,
+        heldBack: true,
+        fieldRoleId: null,
+      });
+      expect(events.some((event) => event.toStatus === 'rejected')).toBe(false);
+      expect(events[1]).toMatchObject({ type: 'classified' });
+      expect(events[1]?.data).toMatchObject({
+        reason: 'NOT_CIVIC',
+        valid: false,
+        confidence,
+        ai: meta,
+      });
+    });
+
+    it('goes to a person when the report gives the AI orders, however sure the answer', async () => {
+      const {
+        outcome,
+        issue: row,
+        events,
+      } = await analysed({
+        confidence: 0.99,
+        instructionsInInput: true,
+      });
+
+      expect(outcome).toMatchObject({ result: 'created' });
+      expect(row).toMatchObject({ status: 'reported', needsReview: true, heldBack: true });
+      expect(events[1]).toMatchObject({ type: 'classified' });
+      expect(events[1]?.data).toMatchObject({ reason: 'INSTRUCTIONS_IN_INPUT', valid: false });
+    });
+  });
+
+  describe('a report whose municipality database cannot be reached', () => {
+    const isSwept = async (reportId: string) =>
+      (await pipeline.findStuck()).some((row) => row.id === reportId);
+
+    /** Moves the report into the past: it was sent this long ago. */
+    const sentAgo = (reportId: string, minutes: number) =>
+      mainDb
+        .update(report)
+        .set({ createdAt: sql`now() - make_interval(mins => ${minutes})` })
+        .where(eq(report.id, reportId));
+
+    /** One job as BullMQ runs it: three attempts, each failing. */
+    async function failingJob(reportId: string) {
+      for (const attempt of [1, 2, 3]) {
+        await expect(pipeline.process(reportId, { attempt, of: 3 })).rejects.toThrow(
+          'ECONNREFUSED',
+        );
+      }
+    }
+
+    const outage = () =>
+      vi
+        .spyOn(moduleRef.get(TenantDbProvider), 'forMunicipality')
+        .mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:5432'));
+
+    it('is run again at growing intervals, so ten minutes of outage do not end it', async () => {
+      const reportId = await submit({
+        point: await freePoint('pothole'),
+        description: 'Huge pothole here',
+      });
+      const down = outage();
+      try {
+        await failingJob(reportId); // the job of the intake
+        await sentAgo(reportId, 1);
+        expect(await isSwept(reportId)).toBe(false);
+
+        await sentAgo(reportId, 3);
+        expect(await isSwept(reportId)).toBe(true);
+        await failingJob(reportId); // the sweep's first
+        expect(await isSwept(reportId)).toBe(false);
+
+        await sentAgo(reportId, 5);
+        expect(await isSwept(reportId)).toBe(true);
+        await failingJob(reportId); // its second
+        await sentAgo(reportId, 7);
+        expect(await isSwept(reportId)).toBe(false);
+      } finally {
+        down.mockRestore();
+      }
+
+      // The database is back, ten minutes after the report was sent.
+      await sentAgo(reportId, 10);
+      expect(await isSwept(reportId)).toBe(true);
+      expect(await run(reportId)).toMatchObject({ result: 'created' });
+      const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
+      // One per job, not one per attempt of a job.
+      expect(stored).toMatchObject({ status: 'routed', attempts: 4, lastError: null });
+    });
+
+    it('is given up on after the last round: said once as an error, and swept no more', async () => {
+      const reportId = await submit({ point: await freePoint('pothole') });
+      await mainDb
+        .update(report)
+        .set({ attempts: REPORT_MAX_ATTEMPTS - 1, createdAt: sql`now() - interval '3 days'` })
+        .where(eq(report.id, reportId));
+      expect(await isSwept(reportId)).toBe(true);
+
+      const down = outage();
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      try {
+        await failingJob(reportId);
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(String(error.mock.calls[0]?.[0])).toContain(reportId);
+      } finally {
+        down.mockRestore();
+        error.mockRestore();
+      }
+
+      expect(await isSwept(reportId)).toBe(false);
+      const [stored] = await mainDb.select().from(report).where(eq(report.id, reportId));
+      expect(stored).toMatchObject({ status: 'received', attempts: REPORT_MAX_ATTEMPTS });
+    });
   });
 });

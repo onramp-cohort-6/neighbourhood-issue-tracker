@@ -5,7 +5,13 @@
 local_hook="$(git rev-parse --git-common-dir)/hooks-local/pre-commit"
 if [ -f "$local_hook" ]; then sh "$local_hook" "$@" || exit 1; fi
 
-cd "$(git rev-parse --show-toplevel)/backend" || exit 0
+# In a linked worktree git runs hooks with GIT_DIR set and no work tree. After the `cd`
+# below, git would then take backend/ for the root of the tree and list the staged files
+# of the whole repository, with paths that lead nowhere from here.
+root="$(git rev-parse --show-toplevel)"
+GIT_WORK_TREE="$root"
+export GIT_WORK_TREE
+cd "$root/backend" || exit 0
 
 if [ -z "$(git diff --cached --name-only --relative --diff-filter=ACMR -- '*.ts' '*.json' '*.md' '*.yml' '*.yaml')" ]; then
   exit 0

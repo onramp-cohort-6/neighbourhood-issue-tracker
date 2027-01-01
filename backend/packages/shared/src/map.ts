@@ -16,7 +16,10 @@ import { stillThereSchema } from './still-there.js';
  */
 export const MAP_MAX_ITEMS = 500;
 
-/** Statuses shown on the public map. Rejected and merged reports are never public. */
+/**
+ * Statuses shown on the public map. Rejected and merged reports are never public, and an
+ * issue in one of these is not either while it is held back (`IS_PUBLIC_ISSUE` in @nit/db).
+ */
 export const PUBLIC_STATUSES = ['reported', 'acknowledged', 'in_progress', 'resolved'] as const;
 
 export const mapQuerySchema = z
@@ -78,6 +81,11 @@ export const PUBLIC_ISSUE_IDS_MAX = 100;
 export const publicIssueListQuerySchema = z
   .object({
     municipalityId: z.string().min(1).optional().describe('Only this municipality.'),
+    areaId: idSchema('area')
+      .optional()
+      .describe(
+        'Only issues inside this area of the municipality, from `GET /v1/municipalities/{municipalityId}/areas`. Needs `municipalityId`.',
+      ),
     status: csvOf(z.enum(PUBLIC_STATUSES)).meta({
       description: 'Comma-separated. Default: every public status.',
       example: 'reported,acknowledged',
@@ -93,7 +101,12 @@ export const publicIssueListQuerySchema = z
     }),
     ...pageQueryShape,
   })
-  .strict();
+  .strict()
+  .refine((query) => query.areaId === undefined || query.municipalityId !== undefined, {
+    path: ['areaId'],
+    message: 'An area is asked for together with its municipalityId',
+    params: { code: 'REQUIRED' },
+  });
 export type PublicIssueListQuery = z.output<typeof publicIssueListQuerySchema>;
 export const publicIssuePageSchema = pageSchema(mapIssueSchema);
 
@@ -135,6 +148,11 @@ export type IssueStats = z.infer<typeof issueStatsSchema>;
 /** One public issue: what the map shows, plus how it moved and the photos of the fix. */
 export const publicIssueSchema = mapIssueSchema.extend({
   resolvedAt: z.iso.datetime().nullable(),
+  areaId: idSchema('area')
+    .nullable()
+    .describe(
+      'The area of the municipality the issue is in: the smallest one whose outline covers it. Null when none does. Names are in `GET /v1/municipalities/{municipalityId}/areas`.',
+    ),
   timeline: z
     .array(z.object({ status: z.enum(ISSUE_STATUSES), at: z.iso.datetime() }))
     .describe('Every status the issue reached, oldest first. No names, notes or staff.'),
@@ -205,6 +223,12 @@ export type MunicipalityOverview = z.infer<typeof municipalityOverviewSchema>;
 export const platformOverviewSchema = z.object({
   municipalities: z.array(municipalityOverviewSchema),
   unassignedReports: z.number().int().describe('Reports no municipality covers.'),
+  givenUpReports: z
+    .number()
+    .int()
+    .describe(
+      'Reports that never became an issue: the worker failed on them until it gave up. Above 0, someone must look at them.',
+    ),
   indexLagSeconds: z
     .number()
     .nullable()

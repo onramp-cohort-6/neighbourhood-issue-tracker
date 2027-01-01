@@ -45,6 +45,17 @@ const envSchema = z
       .default(8 * 1024 * 1024),
     /** For one photo's whole download. Well inside the worker's 20 s. */
     PHOTO_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(5000),
+    /**
+     * For how long a re-encoded photo is kept in memory, so that the questions asked
+     * about one report within seconds download and re-encode it once. 0: never kept.
+     */
+    PHOTO_REUSE_SECONDS: z.coerce.number().int().min(0).max(3600).default(300),
+    /** The most memory the kept photos may take; the one used longest ago goes first. */
+    PHOTO_REUSE_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .default(32 * 1024 * 1024),
     /** Models are reached through OpenRouter. Not needed while AI_PROVIDER is the stub. */
     OPENROUTER_API_KEY: z.string().min(20).optional(),
     /** In OpenRouter's `vendor/model` form. Chosen by benchmark, so it has no default. */
@@ -84,12 +95,13 @@ const envSchema = z
     AI_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(3600),
     /**
      * How many requests may do model work at once; the rest wait their turn. One
-     * backend worker sends at most four analyses and two translations at a time.
+     * backend worker sends at most four analyses and two translations at a time, so
+     * 8 or more for each worker that runs.
      */
     AI_MAX_CONCURRENT_REQUESTS: z.coerce.number().int().min(1).max(64).default(8),
     /**
-     * Endpoints that are not in contract v1 yet. Each is off until the backend is
-     * ready to call it; while off, its route does not exist.
+     * The optional endpoints of the contract. Each is off unless set to `true`; while
+     * off, its route does not exist and the backend does without it.
      */
     FEATURE_SUMMARIZE_DIGEST: flag,
     FEATURE_MATCH_DUPLICATE: flag,

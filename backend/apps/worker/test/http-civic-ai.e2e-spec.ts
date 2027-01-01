@@ -4,11 +4,21 @@ import type { AddressInfo } from 'node:net';
 import { verifyMediaSignature } from '@nit/db';
 import { runWithLogContext } from '@nit/logging';
 import { AI_CONTRACT_VERSION } from '@nit/shared';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/config/env.js';
 import { HttpCivicAI } from '../src/ai/http-civic-ai.js';
 
 const SECRET = 'test-media-secret-that-is-long-enough-123';
+
+/** A port nothing listens on. Not a fixed low port: `fetch` refuses some of those itself. */
+async function closedPort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const { port } = probe.address() as AddressInfo;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return port;
+}
 
 /** A stand-in AI service: answers whatever the current test sets. */
 describe('HttpCivicAI against a stand-in AI service', () => {
@@ -208,7 +218,11 @@ describe('HttpCivicAI against a stand-in AI service', () => {
 
   it('treats an error status or an answer outside the contract as a failure, never throws', async () => {
     answer = { status: 503, body: { error: 'busy' } };
-    expect(await ai.analyzeReport(report)).toEqual({ ok: false, reason: 'status 503' });
+    expect(await ai.analyzeReport(report)).toEqual({
+      ok: false,
+      reason: 'status 503',
+      mayPass: true,
+    });
 
     answer = { status: 200, body: { valid: true, category: 'volcano', severity: 'high' } };
     expect(await ai.analyzeReport(report)).toMatchObject({ ok: false });
@@ -223,13 +237,73 @@ describe('HttpCivicAI against a stand-in AI service', () => {
           categories: ['pothole'],
         },
       ]),
-    ).toBeNull();
+    ).toEqual({ fieldRoleId: null });
+  });
+
+  it('passes on what produced an answer: for a team, a duplicate and the opinion on a fix', async () => {
+    const meta = { model: 'vendor/model', promptVersion: 'task.v1', latencyMs: 40 };
+    const role = {
+      id: 'rol_1',
+      name: { en: 'Roads' },
+      description: { en: 'Roads' },
+      categories: ['pothole' as const],
+    };
+    const issue = { category: 'pothole' as const, title: { en: 'x' }, description: null };
+
+    answer = { status: 200, body: { fieldRoleId: 'rol_1', meta } };
+    expect(await ai.matchFieldRole(issue, [role])).toEqual({ fieldRoleId: 'rol_1', meta });
+    // A service that does not say: the answer alone. A malformed note is dropped.
+    answer = { status: 200, body: { fieldRoleId: 'rol_1', meta: { model: 7 } } };
+    expect(await ai.matchFieldRole(issue, [role])).toEqual({ fieldRoleId: 'rol_1' });
+
+    answer = { status: 200, body: { verdict: 'same', issueId: 'iss_1', confidence: 0.9, meta } };
+    expect(
+      await ai.matchDuplicate(
+        { category: 'pothole', title: { en: 'Hole' }, photoPaths: ['reports/new.jpg'] },
+        [
+          {
+            issueId: 'iss_1',
+            category: 'pothole',
+            title: { en: 'Pothole' },
+            photoPaths: ['reports/a.jpg'],
+            distanceMeters: 12,
+            ageHours: 5,
+            similarity: null,
+          },
+        ],
+      ),
+    ).toEqual({ verdict: 'same', issueId: 'iss_1', confidence: 0.9, meta });
+
+    answer = { status: 200, body: { verdict: 'resolved', confidence: 0.8, meta } };
+    expect(
+      await ai.verifyResolution({
+        category: 'pothole',
+        title: { en: 'Pothole' },
+        beforePhotoPaths: ['reports/a.jpg'],
+        afterPhotoPaths: ['resolutions/a.jpg'],
+      }),
+    ).toEqual({ verdict: 'resolved', confidence: 0.8, meta });
+  });
+
+  it('tells a fix the AI was too busy to look at from one it will never look at', async () => {
+    const fix = {
+      category: 'pothole',
+      title: { en: 'Pothole' },
+      beforePhotoPaths: ['reports/a.jpg'],
+      afterPhotoPaths: ['resolutions/a.jpg'],
+    } as const;
+    // Busy: asking again later may work.
+    answer = { status: 503, body: { error: 'busy' } };
+    expect(await ai.verifyResolution(fix)).toEqual({ busy: 'status 503' });
+    // Refused: the same question gets the same refusal.
+    answer = { status: 422, body: { error: 'no' } };
+    expect(await ai.verifyResolution(fix)).toBeNull();
   });
 
   it('does not call the service when there is no team to choose from', async () => {
     expect(
       await ai.matchFieldRole({ category: 'pothole', title: { en: 'x' }, description: null }, []),
-    ).toBeNull();
+    ).toEqual({ fieldRoleId: null });
     expect(last).toBeUndefined();
   });
 
@@ -246,7 +320,7 @@ describe('HttpCivicAI against a stand-in AI service', () => {
         },
       ],
     );
-    expect(roleId).toBe('rol_1');
+    expect(roleId).toEqual({ fieldRoleId: 'rol_1' });
     expect(last?.path).toBe('/v1/match-field-role');
   });
 
@@ -289,5 +363,115 @@ describe('HttpCivicAI against a stand-in AI service', () => {
       PUBLIC_API_URL: 'https://api.example.test',
     } as Env);
     expect(await offline.analyzeReport(report)).toMatchObject({ ok: false });
+  });
+
+  describe('whether a failure may pass, so the report is worth another try', () => {
+    it.each([429, 502, 503, 504])('a %i may pass', async (status) => {
+      answer = { status, body: { error: { code: 'BUSY' } } };
+      expect(await ai.analyzeReport(report)).toEqual({
+        ok: false,
+        reason: `status ${status} BUSY`,
+        mayPass: true,
+      });
+    });
+
+    it.each([400, 401, 422, 500])('a %i will not', async (status) => {
+      answer = { status, body: { error: { code: 'NO' } } };
+      expect(await ai.analyzeReport(report)).toEqual({
+        ok: false,
+        reason: status === 401 ? 'status 401' : `status ${status} NO`,
+        mayPass: false,
+      });
+    });
+
+    it('an answer outside the contract will not: the same answer would come back', async () => {
+      answer = { status: 200, body: { valid: true, category: 'volcano', severity: 'high' } };
+      expect(await ai.analyzeReport(report)).toMatchObject({ ok: false, mayPass: false });
+    });
+
+    it('a service that cannot be reached may', async () => {
+      const offline = new HttpCivicAI({
+        CIVIC_AI_URL: 'http://127.0.0.1:9/',
+        CIVIC_AI_TOKEN: 't',
+        MEDIA_URL_SECRET: SECRET,
+        PUBLIC_API_URL: 'https://api.example.test',
+      } as Env);
+      expect(await offline.analyzeReport(report)).toMatchObject({ ok: false, mayPass: true });
+    });
+
+    it("says why: the service's own error code, or what kept the worker from reaching it", async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        answer = { status: 429, body: { error: { code: 'BUDGET_REACHED', message: 'x' } } };
+        expect(await ai.analyzeReport(report)).toMatchObject({
+          reason: 'status 429 BUDGET_REACHED',
+        });
+        expect(String(warn.mock.calls.at(-1)?.[0])).toContain('status 429 BUDGET_REACHED');
+
+        // Only a code: a body's other text is never repeated.
+        answer = { status: 503, body: { error: { code: 'not a code, some text' } } };
+        expect(await ai.analyzeReport(report)).toMatchObject({ reason: 'status 503' });
+
+        const offline = new HttpCivicAI({
+          CIVIC_AI_URL: `http://127.0.0.1:${await closedPort()}/`,
+          CIVIC_AI_TOKEN: 't',
+          MEDIA_URL_SECRET: SECRET,
+          PUBLIC_API_URL: 'https://api.example.test',
+        } as Env);
+        expect(await offline.analyzeReport(report)).toMatchObject({
+          reason: 'TypeError ECONNREFUSED',
+        });
+        expect(String(warn.mock.calls.at(-1)?.[0])).toContain('ECONNREFUSED');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('names once an optional endpoint the service does not offer, with its switch', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const fresh = new HttpCivicAI({
+        CIVIC_AI_URL: (ai as unknown as { env: Env }).env.CIVIC_AI_URL,
+        CIVIC_AI_TOKEN: 'ai-test-token',
+        MEDIA_URL_SECRET: SECRET,
+        PUBLIC_API_URL: 'https://api.example.test',
+      } as Env);
+      const input = {
+        category: 'pothole' as const,
+        title: { en: 'Pothole' },
+        beforePhotoPaths: ['a.jpg'],
+        afterPhotoPaths: ['b.jpg'],
+      };
+      try {
+        answer = { status: 404, body: {} };
+        expect(await fresh.verifyResolution(input)).toBeNull();
+        expect(await fresh.verifyResolution(input)).toBeNull();
+        expect(warn).toHaveBeenCalledTimes(1);
+        const line = String(warn.mock.calls[0]?.[0]);
+        expect(line).toContain('/verify-resolution');
+        expect(line).toContain('FEATURE_VERIFY_RESOLUTION');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('logs a refused token as an error, and a busy service as a warning', async () => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        answer = { status: 503, body: {} };
+        await ai.analyzeReport(report);
+        expect(error).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledTimes(1);
+
+        answer = { status: 401, body: {} };
+        await ai.analyzeReport(report);
+        expect(error).toHaveBeenCalledTimes(1);
+        expect(String(error.mock.calls[0]?.[0])).toContain('401');
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        error.mockRestore();
+        warn.mockRestore();
+      }
+    });
   });
 });

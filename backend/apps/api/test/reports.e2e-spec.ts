@@ -11,6 +11,7 @@ import {
 } from '@nit/db';
 import {
   CATEGORY_SUGGESTIONS_PER_MINUTE,
+  FOLLOW_CONFIRMATIONS_PER_ADDRESS_PER_DAY,
   QUEUES,
   REF_CODE_PATTERN,
   REPORT_PHOTO_MAX_BYTES,
@@ -215,6 +216,28 @@ describe('Report intake (e2e)', () => {
     expect(row).toEqual({ followEmail: 'lina@example.org' });
     // The receipt never repeats the address.
     expect(JSON.stringify(good.body)).not.toContain('lina@');
+  });
+
+  it('drops an address that had its confirmation emails for the day, never the report', async () => {
+    const env = app.get<Env>(ENV);
+    const email = `busy-${Date.now().toString(36)}@example.org`;
+    env.FOLLOW_CONFIRM_URL = 'https://app.test/confirm-follow?token={token}';
+    const kept: (string | null)[] = [];
+    try {
+      for (let n = 0; n <= FOLLOW_CONFIRMATIONS_PER_ADDRESS_PER_DAY; n += 1) {
+        const sent = await send(await newDevice(), { ...INSIDE, followEmail: email }, [JPEG]);
+        expect(sent.status).toBe(202);
+        const [row] = await mainDb
+          .select({ followEmail: report.followEmail })
+          .from(report)
+          .where(eq(report.id, sent.body.reportId as string));
+        kept.push(row!.followEmail);
+      }
+    } finally {
+      env.FOLLOW_CONFIRM_URL = undefined;
+    }
+    const allowed = Array.from({ length: FOLLOW_CONFIRMATIONS_PER_ADDRESS_PER_DAY }, () => email);
+    expect(kept).toEqual([...allowed, null]);
   });
 
   it('suggests a category from what the resident typed, a limited number of times a minute', async () => {

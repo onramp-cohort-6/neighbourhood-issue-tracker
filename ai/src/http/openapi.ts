@@ -1,31 +1,23 @@
 import {
   AI_CONTRACT_VERSION,
   AI_ENDPOINTS,
+  analysisExtrasSchema,
   analyzeReportRequestSchema,
   analyzeReportResponseSchema,
-  matchFieldRoleRequestSchema,
-  matchFieldRoleResponseSchema,
-  translateRequestSchema,
-  translateResponseSchema,
-} from '@nit/shared';
-import { z } from 'zod';
-import { analysisExtrasSchema } from '../contract/analysis-extras.js';
-import {
   matchDuplicateRequestSchema,
   matchDuplicateResponseSchema,
-} from '../contract/match-duplicate.js';
-import {
+  matchFieldRoleRequestSchema,
+  matchFieldRoleResponseSchema,
   suggestCategoryRequestSchema,
   suggestCategoryResponseSchema,
-} from '../contract/suggest-category.js';
-import {
   summarizeDigestRequestSchema,
   summarizeDigestResponseSchema,
-} from '../contract/summarize-digest.js';
-import {
+  translateRequestSchema,
+  translateResponseSchema,
   verifyResolutionRequestSchema,
   verifyResolutionResponseSchema,
-} from '../contract/verify-resolution.js';
+} from '@nit/shared';
+import { z } from 'zod';
 import { FEATURE_ENDPOINTS } from '../routes/feature-routes.js';
 import { ERROR_STATUS, type ErrorCode } from './errors.js';
 
@@ -82,7 +74,7 @@ const OPERATIONS: readonly Operation[] = [
     request: analyzeReportRequestSchema,
     response: analyzeReportResponseSchema,
     extras: analysisExtrasSchema,
-    errors: [...ALWAYS, 'PHOTO_UNUSABLE', ...MODEL],
+    errors: [...ALWAYS, 'PHOTO_UNUSABLE', 'PHOTO_UNREACHABLE', ...MODEL],
   },
   {
     path: AI_ENDPOINTS.matchFieldRole,
@@ -109,7 +101,7 @@ const OPERATIONS: readonly Operation[] = [
     name: 'SummarizeDigest',
     summary: "Write a municipality's digest for a period",
     description:
-      'Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502).',
+      'Words around figures the caller computed. Every number in the text is one that was sent; a digest with any other number is refused (502). A headline has at most 200 characters and a highlight 500, less than the schema allows.',
     request: summarizeDigestRequestSchema,
     response: summarizeDigestResponseSchema,
     flag: 'FEATURE_SUMMARIZE_DIGEST',
@@ -155,7 +147,8 @@ const ERROR_MEANING: Record<ErrorCode, string> = {
   UNSUPPORTED_CONTRACT_VERSION: 'X-Contract-Version is missing or not supported',
   UNAUTHENTICATED: 'The bearer token is missing or wrong',
   NOT_FOUND: 'No such route: also the answer of an endpoint whose switch is off',
-  PHOTO_UNUSABLE: 'No photo of the report could be downloaded and read',
+  PHOTO_UNUSABLE: 'No photo of the report is a picture the service accepts',
+  PHOTO_UNREACHABLE: 'No photo could be fetched just now: the same request may work in a moment',
   INTERNAL: 'An unexpected failure',
   BAD_MODEL_OUTPUT: "The model's answer is outside the contract and was not sent",
   BUDGET_REACHED: "Today's spending limit on models is reached",
@@ -225,9 +218,11 @@ export function buildOpenApi(version: string) {
       get: {
         operationId: 'health',
         summary: 'Is the service up?',
-        description: 'Open, for container health checks. Says nothing about the model provider.',
+        description:
+          'Open, for container health checks. A caller that does send an Authorization header has its token checked, so the backend can find out at start that its token is wrong. Says nothing about the model provider.',
         security: [],
         responses: {
+          ...errorResponses(['UNAUTHENTICATED']),
           '200': {
             description: 'The service is up',
             content: {
@@ -261,7 +256,7 @@ export function buildOpenApi(version: string) {
         operationId: operation.name.charAt(0).toLowerCase() + operation.name.slice(1),
         summary: operation.summary,
         description: operation.flag
-          ? `${operation.description}\n\nNot in contract v1. The endpoint exists only when ${operation.flag}=true; otherwise it answers 404.`
+          ? `${operation.description}\n\nOptional in the contract. The endpoint exists only when ${operation.flag}=true; otherwise it answers 404, and the backend does without it.`
           : operation.description,
         tags: [operation.flag ? 'Beyond contract v1' : 'Contract v1'],
         parameters: [{ $ref: '#/components/parameters/ContractVersion' }],
@@ -295,7 +290,7 @@ export function buildOpenApi(version: string) {
       {
         name: 'Beyond contract v1',
         description:
-          'Proposed additions. Each exists only behind its own environment switch, off by default.',
+          'Optional endpoints of the contract, added after v1. Each exists only behind its own environment switch, off by default.',
       },
     ],
     security: [{ workerToken: [] }],

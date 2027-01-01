@@ -1,4 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { availableParallelism, totalmem } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +9,7 @@ import { AI_ENDPOINTS } from '@nit/shared';
 import sharp from 'sharp';
 import { ConcurrencyLimit } from '../../src/adapters/concurrency-limit.js';
 import { ModelEngine } from '../../src/adapters/model-engine.js';
+import { httpPhotoLoader } from '../../src/adapters/photo-loader.js';
 import { buildApp } from '../../src/app.js';
 import { parseEnv } from '../../src/config/env.js';
 import { normalisePhoto } from '../../src/media/normalise-photo.js';
@@ -25,12 +28,17 @@ import { percentile } from './metrics.js';
  *
  *   pnpm load                        20 reports at once, the default limit
  *   pnpm load --reports 40 --at-once 4
+ *   pnpm load --no-photo-reuse       as if PHOTO_REUSE_SECONDS were 0, to compare
  *
- * Costs nothing and uses no network. The model is simulated: it answers after the
- * times measured on the photo set (P50 3.1 s, P95 4.6 s), and like the real adapter
- * it gives up at the request's deadline. Everything else is real: the HTTP app, the
- * checks, and the resizing of a 6-megapixel photo for every report. It shows how long
- * the last report of a burst waits, and how many are refused or time out.
+ * Costs nothing and leaves this machine for nothing. The model is simulated: it answers
+ * after the times measured on the photo set (P50 3.1 s, P95 4.6 s), and like the real
+ * adapter it gives up at the request's deadline. Everything else is real: the HTTP app,
+ * the checks, and the download and resizing of a 6-megapixel photo for every report,
+ * each its own, from a server inside this check. It shows how long the last report of a
+ * burst waits, and how many are refused or time out.
+ *
+ * After the burst it asks for five photos twice, alone: what a second question about a
+ * report (the comparison with nearby issues, a report sent again) spends on its photos.
  *
  * The result depends on the machine: resizing photos is processor work, so the
  * processor count and the time to resize one photo alone are recorded with it.
@@ -45,6 +53,7 @@ const { values } = parseArgs({
   options: {
     reports: { type: 'string', default: '20' },
     'at-once': { type: 'string' },
+    'no-photo-reuse': { type: 'boolean', default: false },
   },
 });
 const env = parseEnv({ CIVIC_AI_TOKEN: TOKEN, LOG_LEVEL: 'silent' });
@@ -104,11 +113,28 @@ const upload = await sharp({
   .jpeg({ quality: 90 })
   .toBuffer();
 
+// The API's part: any path under /v1/media is the photo.
+const media = createServer((_req, res) => res.end(upload));
+await new Promise<void>((resolve) => media.listen(0, '127.0.0.1', resolve));
+const mediaOrigin = `http://127.0.0.1:${(media.address() as AddressInfo).port}`;
+const photoLink = (name: string, signature: string) =>
+  `${mediaOrigin}/v1/media/${name}.jpg?sig=${signature}`;
+
+const reuseSeconds = values['no-photo-reuse'] ? 0 : env.PHOTO_REUSE_SECONDS;
+const loadPhotos = httpPhotoLoader({
+  allowedOrigins: [mediaOrigin],
+  maxBytes: env.PHOTO_MAX_BYTES,
+  timeoutMs: env.PHOTO_FETCH_TIMEOUT_MS,
+  ...(reuseSeconds > 0 && {
+    reuse: { ttlMs: reuseSeconds * 1000, maxBytes: env.PHOTO_REUSE_MAX_BYTES },
+  }),
+});
+
 const app = buildApp(env, {
   contractRoutes: contractRoutes(
     new ModelEngine({
       llm: simulatedModel,
-      loadPhotos: async () => [(await normalisePhoto(upload)).jpeg],
+      loadPhotos,
       deadlineMs: env.AI_REQUEST_DEADLINE_MS,
       maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
       limit: new ConcurrencyLimit(atOnce),
@@ -139,15 +165,32 @@ const outcomes = await Promise.all(
         municipalityId: 'mun_load',
         description: `report ${index}`,
         locale: 'en',
-        photoUrls: ['http://localhost:3000/v1/media/photo.jpg'],
+        photoUrls: [photoLink(`report-${index}`, 'first')],
         location: { lat: 33.98, lng: 35.63 },
       },
     });
     return { status: response.statusCode, ms: Math.round(performance.now() - sent) };
   }),
 );
+const totalMs = Math.round(performance.now() - started);
+
+// Five photos, each asked for twice with a new signature, with nothing else running.
+const askedTwice = { firstMs: 0, againMs: 0 };
+const PHOTOS_ASKED_TWICE = 5;
+for (let index = 0; index < PHOTOS_ASKED_TWICE; index += 1) {
+  for (const [signature, sum] of [
+    ['first', 'firstMs'],
+    ['second', 'againMs'],
+  ] as const) {
+    const asked = performance.now();
+    await loadPhotos([photoLink(`again-${index}`, signature)]);
+    askedTwice[sum] += (performance.now() - asked) / PHOTOS_ASKED_TWICE;
+  }
+}
 clearInterval(sampler);
 await app.close();
+media.closeAllConnections();
+await new Promise((resolve) => media.close(resolve));
 
 const statuses: Record<string, number> = {};
 for (const { status } of outcomes) statuses[status] = (statuses[status] ?? 0) + 1;
@@ -167,8 +210,11 @@ const result = {
     p95: percentile(latencies, 95),
     max: Math.max(...latencies),
   },
-  totalMs: Math.round(performance.now() - started),
+  totalMs,
   peakMemoryMb: Math.round(peakMemoryMb),
+  photoReuseSeconds: reuseSeconds,
+  /** Downloading and resizing one photo alone: the first time, and when asked again. */
+  photoMs: { first: Math.round(askedTwice.firstMs), again: Math.round(askedTwice.againMs) },
   machine: {
     processors: availableParallelism(),
     memoryMb: Math.round(totalmem() / 1024 / 1024),
@@ -181,14 +227,17 @@ const base = join(
   AI_ROOT,
   'eval',
   'results',
-  `${result.date}-load-simulated-${reports}-reports-${atOnce}-at-once`,
+  `${result.date}-load-simulated-${reports}-reports-${atOnce}-at-once${reuseSeconds > 0 ? '' : '-no-photo-reuse'}`,
 );
 const markdown = [
   `# Load check: ${reports} reports at the same moment, ${atOnce} at once, ${result.date}`,
   '',
   'The model is simulated: it answers after the times measured on the photo set and gives up',
-  'at the deadline, as the real adapter does. The HTTP app, the checks and the resizing of a',
-  '6-megapixel photo per report are real. No network.',
+  'at the deadline, as the real adapter does. The HTTP app, the checks and the download and',
+  'resizing of a 6-megapixel photo per report, each its own, are real. Nothing leaves this machine.',
+  reuseSeconds > 0
+    ? `A resized photo is kept for ${reuseSeconds} s (PHOTO_REUSE_SECONDS).`
+    : 'Resized photos are not kept (--no-photo-reuse).',
   '',
   `Machine: ${result.machine.processors} processor(s), ${result.machine.memoryMb} MB of memory. Resizing one photo`,
   `alone took ${photoAloneMs} ms here. Photo work is processor work, so these times depend on the machine.`,
@@ -207,6 +256,8 @@ const markdown = [
   `| Time to answer, P95 | ${result.latencyMs.p95} ms |`,
   `| Time to answer, slowest | ${result.latencyMs.max} ms (deadline ${result.deadlineMs} ms) |`,
   `| Peak memory of the process | ${result.peakMemoryMb} MB |`,
+  `| One photo alone, first time | ${result.photoMs.first} ms |`,
+  `| The same photo asked for again | ${result.photoMs.again} ms |`,
   '',
 ].join('\n');
 
@@ -222,6 +273,7 @@ console.log(
     `slowest ${result.latencyMs.max} ms`,
     `peak memory ${result.peakMemoryMb} MB`,
     `one photo alone ${photoAloneMs} ms`,
+    `a photo first ${result.photoMs.first} ms, again ${result.photoMs.again} ms`,
   ].join(' | '),
 );
 console.log(`written: ${relative(AI_ROOT, base)}.json and .md`);

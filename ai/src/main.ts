@@ -89,6 +89,9 @@ const loadPhotos = httpPhotoLoader({
   allowedOrigins: env.PHOTO_ALLOWED_ORIGINS,
   maxBytes: env.PHOTO_MAX_BYTES,
   timeoutMs: env.PHOTO_FETCH_TIMEOUT_MS,
+  ...(env.PHOTO_REUSE_SECONDS > 0 && {
+    reuse: { ttlMs: env.PHOTO_REUSE_SECONDS * 1000, maxBytes: env.PHOTO_REUSE_MAX_BYTES },
+  }),
 });
 
 const engine: CivicEngine = model

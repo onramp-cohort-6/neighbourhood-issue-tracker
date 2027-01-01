@@ -1,7 +1,4 @@
-import type {
-  VerifyResolutionRequest,
-  VerifyResolutionResponse,
-} from '../contract/verify-resolution.js';
+import type { VerifyResolutionRequest, VerifyResolutionResponse } from '@nit/shared';
 
 /**
  * WHO LOOKS AT THE PROOF OF A FIX

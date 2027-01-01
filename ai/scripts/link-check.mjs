@@ -5,24 +5,45 @@
  *   API_URL=http://localhost:3000 STAFF_PASSWORD=... \
  *   AI_LOG=ai.log WORKER_LOG=worker.log API_LOG=api.log node scripts/link-check.mjs
  *
+ * Optional: LINK_LAT and LINK_LNG (another place), and for a run with a model
+ * EXPECT_MERGED_BY=ai and EXPECT_REPAIR_OPINION=1.
+ *
  * Follows one problem from a resident's phone to a finished repair, through the running
  * API, worker and AI service, and exits 0 when the AI service answered every question the
  * backend asked on the way. For CI (.github/workflows/link.yml): the AI service runs without
- * a model, so it costs nothing. Needs a seeded database and nothing installed.
+ * a model, so it costs nothing. Needs a seeded database, the built worker (its command that
+ * queues a digest) and nothing installed.
  *
  * Without the AI service the backend carries on with its own rules, and its answers look
  * much the same. So the answers alone prove nothing: the logs of the three programs do.
  */
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 const api = (process.env.API_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
 const email = process.env.STAFF_EMAIL ?? 'manager@demo.test';
 const password = process.env.STAFF_PASSWORD;
 const { AI_LOG, WORKER_LOG, API_LOG } = process.env;
 const WAIT_MS = 60_000;
+/**
+ * What only a model can do. Without one (CI) the AI service compares no photos: a second
+ * report is merged by the backend's own rule, and a repair gets no opinion. For a run
+ * with a model, set EXPECT_MERGED_BY=ai and EXPECT_REPAIR_OPINION=1.
+ */
+const MERGED_BY = process.env.EXPECT_MERGED_BY ?? 'rule';
+const REPAIR_OPINION = process.env.EXPECT_REPAIR_OPINION === '1';
+/** The backend's own way to start the weekly digest by hand. It reads backend/.env itself. */
+const BACKEND = fileURLToPath(new URL('../../backend/', import.meta.url));
+const QUEUE_DIGEST = 'apps/worker/dist/cli/enqueue-digest.js';
 
-/** Inside the demo municipality, far from every seeded issue. */
-const PLACE = { lat: '33.9645', lng: '35.6550' };
+/**
+ * Inside the demo municipality, far from every seeded issue. A database that other tests
+ * have used may hold an open issue nearby, and the first report would then join it: give
+ * another place with LINK_LAT and LINK_LNG.
+ */
+const PLACE = { lat: process.env.LINK_LAT ?? '33.9645', lng: process.env.LINK_LNG ?? '35.6550' };
 /** A plain grey picture: the AI service has to be able to open it, not to see anything. */
 const PHOTO = Buffer.from(
   '/9j/2wBDABsbGxscGx4hIR4qLSgtKj04MzM4PV1CR0JHQl2NWGdYWGdYjX2Xe3N7l33gsJycsOD/2c7Z////////////////2wBDARsbGxscGx4hIR4qLSgtKj04MzM4PV1CR0JHQl2NWGdYWGdYjX2Xe3N7l33gsJycsOD/2c7Z////////////////wgARCADwAPADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAL/xAAVAQEBAAAAAAAAAAAAAAAAAAAAAf/aAAwDAQACEAMQAAAAsQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//xAAUEAEAAAAAAAAAAAAAAAAAAACQ/9oACAEBAAE/AGE//8QAFBEBAAAAAAAAAAAAAAAAAAAAcP/aAAgBAgEBPwBh/8QAFBEBAAAAAAAAAAAAAAAAAAAAcP/aAAgBAwEBPwBh/9k=',
@@ -93,6 +114,7 @@ const answered = (endpoint) =>
 
 let device;
 let staff;
+let municipalityId;
 let issueId;
 
 /** Sends a report and waits for the worker: the ID of the issue it became part of. */
@@ -111,8 +133,9 @@ const steps = {
   'the API is ready': async () => {
     await until('the API', () => call('GET', '/health/ready').catch(() => null));
     device = { 'X-Device-Id': (await call('POST', '/devices')).deviceId };
-    const { accessToken } = await call('POST', '/auth/sign-in', { json: { email, password } });
-    staff = { Authorization: `Bearer ${accessToken}` };
+    const signedIn = await call('POST', '/auth/sign-in', { json: { email, password } });
+    staff = { Authorization: `Bearer ${signedIn.accessToken}` };
+    municipalityId = signedIn.staff.municipalityId;
   },
 
   'a category is suggested while the resident types': async () => {
@@ -133,11 +156,19 @@ const steps = {
     if (!fieldRoleId) throw new Error('no team was chosen');
     await answered('/analyze-report');
     await answered('/match-field-role');
+    // The worker translates what the resident wrote once the issue exists.
+    await answered('/translate');
   },
 
   'a second report of it is compared and joins the issue': async () => {
     expectEqual('issue', await report('Another pothole, same place'), issueId);
     await answered('/match-duplicate');
+    // Two things can merge a report: the verdict of the AI service, or the backend's own
+    // rule (distance and category) for what the AI could not compare. Only the history
+    // says which.
+    const merged = (await issue()).history.find((entry) => entry.type === 'upvoted');
+    expectEqual('what merged the report', merged?.matchedBy, MERGED_BY);
+    if (MERGED_BY === 'ai') expectEqual('the verdict', merged?.ai?.verdict, 'same');
   },
 
   'the photos of the repair are checked': async () => {
@@ -154,6 +185,31 @@ const steps = {
       form: withPhoto({ note: 'Filled', version }),
     });
     await answered('/verify-resolution');
+    if (REPAIR_OPINION) {
+      // Asked is not enough: the opinion has to reach the manager.
+      const opinion = await until(
+        'the opinion on the repair to be stored',
+        async () => (await issue()).resolutionCheck,
+      );
+      if (!opinion.verdict) throw new Error('the opinion on the repair has no verdict');
+      return;
+    }
+    // Without a model nobody looked at the photos: the AI service says so ("cannot tell",
+    // confidence 0) and the worker must not show that as an opinion.
+    await until('the worker to finish the check', async () =>
+      /verification done in \d+ ms/.test(await readFile(WORKER_LOG, 'utf8')),
+    );
+    expectEqual('the opinion on the repair', (await issue()).resolutionCheck, null);
+  },
+
+  'the weekly digest is written in words': async () => {
+    await promisify(execFile)(process.execPath, [QUEUE_DIGEST, municipalityId], { cwd: BACKEND });
+    await answered('/summarize-digest');
+    const digest = await until('the worker to store the digest', async () => {
+      const { items } = await call('GET', '/staff/digests', { headers: staff });
+      return items[0];
+    });
+    expectEqual('languages of the summary', Object.keys(digest.summary).sort().join(), 'ar,en,fr');
   },
 
   'every question got an answer the backend accepted': async () => {

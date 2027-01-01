@@ -2,6 +2,7 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Refused } from './api-forms.mjs';
 import { BACKEND, backendEnv } from './services.mjs';
 
 // The backend's own packages, from its own node_modules: nothing is installed for this tool.
@@ -51,7 +52,7 @@ export async function demoMunicipality() {
 
 export async function tenant(municipalityId, text, values) {
   const [row] = await main('select db_ref from municipality where id = $1', [municipalityId]);
-  if (!row) throw new Error(`no municipality ${municipalityId}`);
+  if (!row) throw new Refused(`no municipality ${municipalityId}`);
   const { host, port, database, user, passwordSecret } = row.db_ref;
   const password = backendEnv[passwordSecret];
   return (await pool(municipalityId, { host, port, database, user, password }).query(text, values))
@@ -83,7 +84,7 @@ async function selectList(db, table) {
      where table_schema = 'public' and table_name = $1 order by ordinal_position`,
     [table],
   );
-  if (columns.length === 0) throw new Error(`no table ${table}`);
+  if (columns.length === 0) throw new Refused(`no table ${table}`);
   return columns.map(({ name, type }) => {
     if (SECRET_COLUMNS.test(name)) return `'(hidden)' as "${name}"`;
     if (type === 'geography') return `left(ST_AsText("${name}"), 200) as "${name}"`;
@@ -156,13 +157,20 @@ export async function queueCounts() {
 }
 
 export async function jobs(name, limit = 25) {
-  if (!Object.values(shared.QUEUES).includes(name)) throw new Error(`no queue ${name}`);
+  if (!Object.values(shared.QUEUES).includes(name)) throw new Refused(`no queue ${name}`);
   const found = await queue(name).getJobs(
     ['active', 'waiting', 'delayed', 'failed', 'completed'],
     0,
     limit - 1,
   );
   return Promise.all(found.filter(Boolean).map(jobView));
+}
+
+/** Adds a job now that the worker's schedule adds by itself, such as an hourly sweep. Its ID. */
+export async function addJob(name, data) {
+  if (!Object.values(shared.QUEUES).includes(name)) throw new Refused(`no queue ${name}`);
+  const added = await queue(name).add('console', data, shared.DEFAULT_JOB_OPTIONS);
+  return added.id;
 }
 
 export async function job(name, id) {

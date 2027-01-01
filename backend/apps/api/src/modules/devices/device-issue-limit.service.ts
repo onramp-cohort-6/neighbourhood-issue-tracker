@@ -5,7 +5,8 @@ import { ENV, type Env } from '../../config/env.js';
 import { FixedWindowCounter } from '../../infra/redis/fixed-window-counter.js';
 
 const WINDOW_SECONDS = 3600;
-const LOOPBACK = /^(::ffff:)?127\.|^::1$/;
+/** The machine itself: development and tests. Never counted per address. */
+export const LOOPBACK = /^(::ffff:)?127\.|^::1$/;
 
 /**
  * How many new device IDs one network address gets per hour. Without it, a script could

@@ -50,6 +50,8 @@ beforeAll(async () => {
       case '/never-finishes':
         res.writeHead(200);
         return void res.write(PHOTO);
+      case '/overloaded':
+        return void res.writeHead(503).end();
       default:
         return void res.writeHead(404).end();
     }
@@ -72,14 +74,16 @@ function fetching(url: string, timeoutMs = 2000) {
   return fetchPhoto(url, { allowedOrigins: [apiOrigin], maxBytes: MAX_BYTES, timeoutMs });
 }
 
-async function reasonOf(work: Promise<unknown>): Promise<string> {
+async function failureOf(work: Promise<unknown>): Promise<PhotoError> {
   const error = await work.then(
     () => undefined,
     (thrown: unknown) => thrown,
   );
   expect(error).toBeInstanceOf(PhotoError);
-  return (error as PhotoError).reason;
+  return error as PhotoError;
 }
+
+const reasonOf = async (work: Promise<unknown>) => (await failureOf(work)).reason;
 
 describe('fetchPhoto', () => {
   it('downloads a photo from the allowed origin', async () => {
@@ -128,5 +132,36 @@ describe('fetchPhoto', () => {
 
   it('reports a missing photo as unreachable', async () => {
     expect(await reasonOf(fetching(`${apiOrigin}/gone`))).toBe('unreachable');
+  });
+});
+
+/**
+ * The caller answers differently for the two: a failure that may pass is worth asking
+ * again in a moment, one that will not is the end of it for this photo.
+ */
+describe('whether a failed download may pass', () => {
+  it.each([
+    ['a download that never finishes', () => fetching(`${apiOrigin}/never-finishes`, 300)],
+    ['a server that answers 503', () => fetching(`${apiOrigin}/overloaded`)],
+    [
+      'a server that is not listening',
+      () =>
+        fetchPhoto('http://127.0.0.1:1/ok', {
+          allowedOrigins: ['http://127.0.0.1:1'],
+          maxBytes: MAX_BYTES,
+          timeoutMs: 2000,
+        }),
+    ],
+  ])('may pass: %s', async (_case, work) => {
+    expect((await failureOf(work())).mayPass).toBe(true);
+  });
+
+  it.each([
+    ['a photo that is not there (404)', () => fetching(`${apiOrigin}/gone`)],
+    ['an address that is not allowed', () => fetching(`${strangerOrigin}/ok`)],
+    ['a photo over the size limit', () => fetching(`${apiOrigin}/too-big`)],
+    ['a redirect loop', () => fetching(`${apiOrigin}/redirect-forever`)],
+  ])('will not pass: %s', async (_case, work) => {
+    expect((await failureOf(work())).mayPass).toBe(false);
   });
 });
