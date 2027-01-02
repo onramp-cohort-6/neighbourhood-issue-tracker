@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n/provider";
 import type { Area } from "@/lib/api/types";
 import { toLatLngs } from "@/lib/boundary";
 import { defaultCenter } from "@/lib/geo";
+import { textLabel } from "./text-label";
 import { useLeafletMap } from "./use-leaflet-map";
 
 /** Every area of a municipality with its name on it. Selecting one opens it. */
@@ -19,7 +20,7 @@ export function AreasMap({ areas, onSelect }: { areas: Area[]; onSelect: (area: 
     if (!instance || areas.length === 0) return;
     const { L, map } = instance;
     const shapes = areas.map(area => L.polygon(toLatLngs(area.boundary), { color: "#2f6b4a", weight: 2, fillOpacity: 0.12 })
-      .bindTooltip(pick(area.name), { permanent: true, direction: "center", className: "area-label" })
+      .bindTooltip(textLabel(pick(area.name)), { permanent: true, direction: "center", className: "area-label" })
       .on("click", () => select.current(area)));
     const layer = L.featureGroup(shapes).addTo(map);
     map.fitBounds(layer.getBounds(), { padding: [30, 30], maxZoom: 16 });
