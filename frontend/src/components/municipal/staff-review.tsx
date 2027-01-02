@@ -123,7 +123,7 @@ function ClassificationForm({ issue, onDone }: ActionProps) {
       <div className="form-row">
         <label>{t("table.category")}
           <select value={category} onChange={event => setCategory(event.target.value as Category)}>{categories.map(item => <option key={item} value={item}>{t(`category.${item}`)}</option>)}</select>
-          {issue.residentCategory && issue.residentCategory !== category && <small className="field-hint">{t("review.residentCategory", { category: t(`category.${issue.residentCategory}`) })}</small>}
+          {issue.residentCategory && <small className="field-hint">{t("review.residentCategory", { category: t(`category.${issue.residentCategory}`) })}</small>}
         </label>
         <label>{t("review.priority")}
           <select value={severity} onChange={event => setSeverity(event.target.value as Severity)}>{severities.map(item => <option key={item} value={item}>{t(`severity.${item}`)}</option>)}</select>
