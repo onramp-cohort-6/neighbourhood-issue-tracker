@@ -585,7 +585,7 @@
     "hazardsHint": "Les dangers augmentent la priorité. Un danger de mort place le problème presque en tête du tableau.",
     "residentCategory": "L’habitant a choisi : {category}.",
     "textsTitle": "Corriger le titre ou la description",
-    "textsHint": "Choisissez une langue et réécrivez son texte. Les langues écrites par l’IA sont retraduites à partir de votre texte en quelques secondes ; ce qu’une personne a écrit reste tel quel.",
+    "textsHint": "Choisissez une langue et réécrivez son texte. Les langues écrites par l’IA sont retraduites en quelques secondes ; ce qu’une personne a écrit reste tel quel.",
     "textTitle": "Titre",
     "textDescription": "Description",
     "aiWritten": "Écrit par l’IA, pas encore vérifié",

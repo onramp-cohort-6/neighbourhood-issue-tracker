@@ -585,7 +585,7 @@
     "hazardsHint": "Dangers raise the priority. A danger to life puts the issue near the top of the board.",
     "residentCategory": "The resident chose: {category}.",
     "textsTitle": "Correct the title or description",
-    "textsHint": "Choose a language and rewrite its text. Languages the AI wrote are translated again from your text within a few seconds; what a person wrote stays as it is.",
+    "textsHint": "Choose a language and rewrite its text. The languages the AI wrote are translated again within a few seconds; what a person wrote stays as it is.",
     "textTitle": "Title",
     "textDescription": "Description",
     "aiWritten": "Written by AI, not checked yet",
