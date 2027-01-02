@@ -31,7 +31,10 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
   const queryClient = useQueryClient();
   const mode = role === "municipality_manager" ? "manager" : role === "field_officer" ? "officer" : "viewer";
   const [fieldRoleId, setFieldRoleId] = useState("");
-  const [areaId, setAreaId] = useState("");
+  const [chosenArea, setAreaId] = useState("");
+  const areas = useAreas().data?.items ?? [];
+  // An area a colleague removed meanwhile is no filter any more: the board would stay empty, with nothing left to clear.
+  const areaId = areas.some(item => item.id === chosenArea) ? chosenArea : "";
   const [severity, setSeverity] = useState<Severity | "">("");
   const [text, setText] = useState("");
   const [showClosed, setShowClosed] = useState(false);
@@ -49,7 +52,6 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
   const { data: summary } = useDashboardSummary();
   const fieldRoles = useFieldRoles().data?.items ?? [];
   const teamName = (id: string | null) => pick(fieldRoles.find(item => item.id === id)?.name) || t("work.awaitingTeam");
-  const areas = useAreas().data?.items ?? [];
   const areaName = (id: string | null) => pick(areas.find(item => item.id === id)?.name);
 
   const issuesOf = (query: (typeof columns)[Stage]) => query.data?.pages.flatMap(page => page.items) ?? [];
