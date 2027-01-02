@@ -15,8 +15,11 @@ type Typed = Partial<Record<Locale, string>>;
 
 const TITLE_LENGTH = 200;
 const DESCRIPTION_LENGTH = 2000;
-/** The worker translates the AI's languages again from the new text; they are back after a few seconds. */
-const RETRANSLATED_AFTER_MS = 6000;
+/**
+ * The worker translates the AI's languages again from the new text, which also raises the issue's version.
+ * The issue is read again twice: most translations are back for the first, and the second catches a slow one.
+ */
+const RETRANSLATED_AFTER_MS = [5000, 15000];
 
 /** Only the languages whose text was really rewritten. A language cannot be emptied, so an empty field is left out. */
 function rewritten(typed: Typed, saved: LocalizedText | null): LocalizedText | undefined {
@@ -42,7 +45,10 @@ export function TextsForm({ issue, onDone }: Props) {
     body: { ...(newTitle && { title: newTitle }), ...(newDescription && { description: newDescription }), version: issue.version },
   })), () => {
     onDone(t("review.textsSaved"));
-    window.setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["staff", "issue", issue.id] }), RETRANSLATED_AFTER_MS);
+    // What was typed is saved now. The form stays as it is, so a language someone goes on to write is not lost when the translations arrive.
+    setTitle({});
+    setDescription({});
+    for (const delay of RETRANSLATED_AFTER_MS) window.setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["staff", "issue", issue.id] }), delay);
   });
 
   const shared = { dir: directions[language], lang: language } as const;

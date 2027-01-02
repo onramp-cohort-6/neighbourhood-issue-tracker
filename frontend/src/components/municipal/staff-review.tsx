@@ -31,7 +31,7 @@ export function StaffReview({ issue, manager, municipalityId, onClose, onToast }
       <StatusActions {...shared}/>
       {issue.allowedTransitions.includes("resolved") && <ResolveForm {...shared}/>}
       {open && <ClassificationForm key={`c${issue.version}`} {...shared}/>}
-      <TextsForm key={`t${issue.version}`} {...shared}/>
+      <TextsForm key={issue.id} {...shared}/>
       {open && manager && <AssignmentForm key={`a${issue.version}`} {...shared}/>}
       {manager && issue.allowedTransitions.includes("duplicate") && <MergeForm {...shared} municipalityId={municipalityId}/>}
       {open && manager && <TransferForm {...shared} municipalityId={municipalityId} onClose={onClose}/>}
