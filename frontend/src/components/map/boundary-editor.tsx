@@ -9,7 +9,8 @@ import { defaultCenter, type LatLng } from "@/lib/geo";
 import { useLeafletMap } from "./use-leaflet-map";
 
 type Props = {
-  onChange: (boundary?: Boundary) => void;
+  /** `started` tells an outline that was begun and is not valid yet from a map nobody touched: both have no boundary. */
+  onChange: (boundary?: Boundary, started?: boolean) => void;
   /** Outlines that are already there, drawn in grey under the new one. The map opens on them. */
   backdrop?: LatLngs[];
   /** Where the map opens when there is no backdrop. */
@@ -29,7 +30,7 @@ export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
   function update(next: LatLng[]) {
     setPoints(next);
     setPasted("");
-    onChange(toBoundary(next));
+    onChange(toBoundary(next), next.length > 0);
   }
   const add = useRef(update);
   const current = useRef(points);
@@ -72,7 +73,7 @@ export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
       <details>
         <summary>{t("municipalities.paste")}</summary>
         <textarea rows={4} dir="ltr" value={pasted} placeholder='{"type":"Polygon","coordinates":[[[35.5,33.9], ...]]}'
-          onChange={event => { const text = event.target.value; setPasted(text); setPoints([]); onChange(text.trim() ? parseBoundary(text) : undefined); }}/>
+          onChange={event => { const text = event.target.value; setPasted(text); setPoints([]); onChange(text.trim() ? parseBoundary(text) : undefined, text.trim() !== ""); }}/>
         {pasted.trim() && <p className={pastedBoundary ? "small muted" : "form-error"} role="status">{t(pastedBoundary ? "municipalities.pasteOk" : "municipalities.pasteBad")}</p>}
       </details>
     </div>

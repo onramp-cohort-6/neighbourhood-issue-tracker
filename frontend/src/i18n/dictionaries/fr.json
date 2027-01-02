@@ -920,6 +920,7 @@
     "remove": "Supprimer ce secteur",
     "removeConfirm": "Je veux supprimer ce secteur. Aucun problème ne change.",
     "removed": "Secteur supprimé.",
-    "mapLabel": "Carte des secteurs. Choisissez-en un pour le modifier."
+    "mapLabel": "Carte des secteurs. Choisissez-en un pour le modifier.",
+    "outlineUnfinished": "Le nouveau contour n’est pas terminé. Terminez-le, ou recommencez et laissez la carte vide pour garder celui qui est enregistré."
   }
 }

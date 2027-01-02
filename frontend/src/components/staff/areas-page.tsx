@@ -56,6 +56,8 @@ function AreaDialog({ area, areas, fitTo, onClose, onToast }: DialogProps) {
   const { save, remove } = useAreaActions();
   const [name, setName] = useState(namesOf(area?.name));
   const [boundary, setBoundary] = useState<Boundary>();
+  /** A new outline was begun and is not valid yet. Saving would keep the old one and still say saved. */
+  const [unfinished, setUnfinished] = useState(false);
   const [problem, setProblem] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   // The area being changed comes first, so the map opens on it.
@@ -63,7 +65,7 @@ function AreaDialog({ area, areas, fitTo, onClose, onToast }: DialogProps) {
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const missing = !hasText(name) ? t("team.incomplete") : !area && !boundary ? t("areas.needsOutline") : "";
+    const missing = !hasText(name) ? t("team.incomplete") : !area && !boundary ? t("areas.needsOutline") : unfinished ? t("areas.outlineUnfinished") : "";
     setProblem(missing);
     if (missing) return;
     save.mutate({ areaId: area?.id, name: toLocalized(name), ...(boundary && { boundary }) }, { onSuccess: () => { onToast(t("areas.saved")); onClose(); } });
@@ -77,7 +79,7 @@ function AreaDialog({ area, areas, fitTo, onClose, onToast }: DialogProps) {
           <div>
             <strong>{t("areas.outline")}</strong>
             <p className="muted small">{t(area ? "areas.outlineReplace" : "areas.outlineDraw")}</p>
-            <BoundaryEditor onChange={outline => { setBoundary(outline); setProblem(""); }} backdrop={backdrop} fitTo={fitTo}/>
+            <BoundaryEditor onChange={(outline, started) => { setBoundary(outline); setUnfinished(Boolean(started) && !outline); setProblem(""); }} backdrop={backdrop} fitTo={fitTo}/>
           </div>
           {problem && <p className="form-error" role="alert">{problem}</p>}
           <Failure error={save.error}/>

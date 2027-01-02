@@ -920,6 +920,7 @@
     "remove": "Remove this area",
     "removeConfirm": "I want to remove this area. No issue changes.",
     "removed": "Area removed.",
-    "mapLabel": "Map of the areas. Select one to change it."
+    "mapLabel": "Map of the areas. Select one to change it.",
+    "outlineUnfinished": "The new outline is not complete. Finish it, or start again and leave the map empty to keep the saved one."
   }
 }
