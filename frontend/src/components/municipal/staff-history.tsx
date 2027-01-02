@@ -25,7 +25,7 @@ export function History({ issue, manager }: { issue: StaffIssueDetail; manager: 
 
   function what(entry: Entry): string {
     if (entry.type === "status_changed") return entry.toStatus ? t("history.status_changed", { status: t(`status.${entry.toStatus}`) }) : t("history.classified");
-    // Staff may have corrected the priority alone, and the API records the category either way.
+    // Staff may have confirmed the classification as it was, or changed the priority or the dangers alone: the API records the category either way.
     if (entry.type === "classified" && entry.category) return t(entry.actorType === "staff" ? "history.reclassified" : "history.classifiedAs", { category: t(`category.${entry.category}`) });
     const team = entry.type === "assigned" && pick(teams.find(item => item.id === entry.fieldRoleId)?.name);
     if (team) return t("history.routedTo", { team });

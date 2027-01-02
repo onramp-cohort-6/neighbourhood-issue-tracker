@@ -551,7 +551,7 @@
       "different_place": "un autre lieu",
       "cannot_tell": "impossible à dire"
     },
-    "reclassified": "Catégorie ou priorité corrigée. Catégorie : {category}."
+    "reclassified": "Classification vérifiée par le personnel. Catégorie : {category}."
   },
   "actor": {
     "system": "Automatique",

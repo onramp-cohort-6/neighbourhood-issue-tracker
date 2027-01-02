@@ -551,7 +551,7 @@
       "different_place": "مكان مختلف",
       "cannot_tell": "لا يمكن الجزم"
     },
-    "reclassified": "تم تصحيح الفئة أو الأولوية. الفئة: {category}."
+    "reclassified": "راجع الموظفون التصنيف. الفئة: {category}."
   },
   "actor": {
     "system": "تلقائي",
