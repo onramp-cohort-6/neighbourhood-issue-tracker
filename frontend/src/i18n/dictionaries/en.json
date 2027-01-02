@@ -429,7 +429,9 @@
       "resolved": "Resolved",
       "urgent": "High priority open",
       "rate": "Resolution rate",
-      "details": "Details"
+      "details": "Details",
+      "needsReview": "To check",
+      "oldestOpen": "Oldest open"
     },
     "noReports": "No reports",
     "rateLabel": "{city} resolution rate",
@@ -442,7 +444,25 @@
     "unassigned": "Reports waiting because no municipality covers their place: {count}",
     "trendTitle": "Issues trend",
     "trendText": "Last 30 days",
-    "categoryTitle": "Issues by category"
+    "categoryTitle": "Issues by category",
+    "unassignedTitle": "Reports no municipality covers",
+    "unassignedText": "Each one is routed by itself as soon as the area of an active municipality covers its place. Draw or widen an area under Municipalities.",
+    "unassignedColumns": {
+      "report": "Report",
+      "place": "Place",
+      "sent": "Sent",
+      "nearest": "Nearest municipality"
+    },
+    "nearest": "{city}, {distance} away",
+    "coveredInactive": "Inside {city}, which is not active: {status}",
+    "noNearest": "No municipality has an area yet",
+    "km": "{count} km",
+    "m": "{count} m",
+    "givenUp": "Reports that never became an issue because processing kept failing: {count}. Someone must look at them in the backend.",
+    "indexLag": "The public lists are about {minutes} minutes behind the municipalities’ data.",
+    "showList": "Show the list",
+    "hideList": "Hide the list",
+    "coveredActive": "Inside {city}: about to be routed"
   },
   "help": {
     "title": "A better neighborhood, together",

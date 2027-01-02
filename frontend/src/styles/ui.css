@@ -168,6 +168,10 @@
 .panel-header {
   padding: 14px 16px 0;
 }
+/* A panel that is closed has only its header. */
+.panel-header:last-child {
+  padding-bottom: 14px;
+}
 .panel-header p,
 .section-header p {
   color: var(--muted);

@@ -429,7 +429,9 @@
       "resolved": "Résolus",
       "urgent": "Haute priorité ouverts",
       "rate": "Taux de résolution",
-      "details": "Détails"
+      "details": "Détails",
+      "needsReview": "À vérifier",
+      "oldestOpen": "Plus ancien ouvert"
     },
     "noReports": "Aucun signalement",
     "rateLabel": "Taux de résolution : {city}",
@@ -442,7 +444,25 @@
     "unassigned": "Signalements en attente car aucune municipalité ne couvre leur lieu : {count}",
     "trendTitle": "Tendance des signalements",
     "trendText": "30 derniers jours",
-    "categoryTitle": "Signalements par catégorie"
+    "categoryTitle": "Signalements par catégorie",
+    "unassignedTitle": "Signalements qu’aucune municipalité ne couvre",
+    "unassignedText": "Chacun est transmis automatiquement dès que la zone d’une municipalité active couvre son emplacement. Dessinez ou agrandissez une zone dans Municipalités.",
+    "unassignedColumns": {
+      "report": "Signalement",
+      "place": "Lieu",
+      "sent": "Envoyé",
+      "nearest": "Municipalité la plus proche"
+    },
+    "nearest": "{city}, à {distance}",
+    "coveredInactive": "Dans {city}, qui n’est pas active : {status}",
+    "noNearest": "Aucune municipalité n’a encore de zone",
+    "km": "{count} km",
+    "m": "{count} m",
+    "givenUp": "Signalements jamais devenus un problème car leur traitement a échoué à répétition : {count}. Quelqu’un doit les examiner côté serveur.",
+    "indexLag": "Les listes publiques ont environ {minutes} minutes de retard sur les données des municipalités.",
+    "showList": "Afficher la liste",
+    "hideList": "Masquer la liste",
+    "coveredActive": "Dans {city} : sera transmis sous peu"
   },
   "help": {
     "title": "Un meilleur quartier, ensemble",
