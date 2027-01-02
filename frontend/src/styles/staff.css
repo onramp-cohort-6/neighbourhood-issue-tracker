@@ -613,6 +613,15 @@ i.slice-5 { background: var(--neutral); }
 .areas-list li + li {
   border-top: 1px solid var(--line);
 }
+/* Leaflet draws outlines as SVG paths; their colours come from the theme, like everything else. */
+.leaflet-container path.map-outline {
+  stroke: var(--primary);
+  fill: var(--primary);
+}
+.leaflet-container path.map-outline.backdrop {
+  stroke: var(--muted);
+  fill: var(--muted);
+}
 .leaflet-tooltip.area-label {
   padding: 2px 7px;
   border: 0;

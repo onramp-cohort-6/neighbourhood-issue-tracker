@@ -19,7 +19,7 @@ export function AreasMap({ areas, onSelect }: { areas: Area[]; onSelect: (area: 
   useEffect(() => {
     if (!instance || areas.length === 0) return;
     const { L, map } = instance;
-    const shapes = areas.map(area => L.polygon(toLatLngs(area.boundary), { color: "#2f6b4a", weight: 2, fillOpacity: 0.12 })
+    const shapes = areas.map(area => L.polygon(toLatLngs(area.boundary), { className: "map-outline", weight: 2, fillOpacity: 0.12 })
       .bindTooltip(textLabel(pick(area.name)), { permanent: true, direction: "center", className: "area-label" })
       .on("click", () => select.current(area)));
     const layer = L.featureGroup(shapes).addTo(map);
