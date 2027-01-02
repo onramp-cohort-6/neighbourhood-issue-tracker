@@ -9,6 +9,7 @@ import { toLatLngs } from "@/lib/boundary";
 import { defaultCenter, isInLebanon } from "@/lib/geo";
 import { stageClass, stages, statusClass } from "@/lib/issues";
 import { markerIcon } from "./marker-icon";
+import { textLabel } from "./text-label";
 import { useLeafletMap } from "./use-leaflet-map";
 
 type Props = {
@@ -54,7 +55,7 @@ export function NeighborhoodMap({ issues, fitTo, areas, cityName, onSelect, onMo
     if (!instance || !areas?.length) return;
     const { L, map } = instance;
     const outlines = L.layerGroup(areas.map(area => L.polygon(toLatLngs(area.boundary), { className: "map-outline", weight: 1.5, fillOpacity: 0.06, interactive: false })
-      .bindTooltip(pick(area.name), { permanent: true, direction: "center", className: "area-label" }))).addTo(map);
+      .bindTooltip(textLabel(pick(area.name)), { permanent: true, direction: "center", className: "area-label" }))).addTo(map);
     return () => { outlines.remove(); };
   }, [instance, areas, pick]);
 
