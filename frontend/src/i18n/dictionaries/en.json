@@ -867,7 +867,13 @@
       "overdue": "Open over 14 days",
       "urgent": "Urgent and open",
       "median": "Typical time to resolve"
-    }
+    },
+    "previous": "{count} the week before",
+    "highlights": "Worth a look",
+    "hotspots": "Busiest areas:",
+    "overdueList": "Open over 14 days: {count}",
+    "daysOpen": "{days} days",
+    "issueGone": "not found: it may have left this municipality"
   },
   "bottomNav": {
     "overview": "Home",

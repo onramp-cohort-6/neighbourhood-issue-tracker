@@ -867,7 +867,13 @@
       "overdue": "Ouverts depuis plus de 14 jours",
       "urgent": "Urgents et ouverts",
       "median": "Délai habituel de résolution"
-    }
+    },
+    "previous": "{count} la semaine précédente",
+    "highlights": "À regarder",
+    "hotspots": "Secteurs les plus actifs :",
+    "overdueList": "Ouverts depuis plus de 14 jours : {count}",
+    "daysOpen": "{days} jours",
+    "issueGone": "introuvable : il a peut-être quitté cette municipalité"
   },
   "bottomNav": {
     "overview": "Accueil",
