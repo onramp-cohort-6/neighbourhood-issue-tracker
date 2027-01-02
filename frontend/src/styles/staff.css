@@ -614,8 +614,9 @@ i.slice-5 { background: var(--neutral); }
   border-top: 1px solid var(--line);
 }
 /* Leaflet draws outlines as SVG paths; their colours come from the theme, like everything else. */
+/* The line takes the colour adjusted for the theme: a pale brand would vanish on light tiles. */
 .leaflet-container path.map-outline {
-  stroke: var(--primary);
+  stroke: var(--primary-ink);
   fill: var(--primary);
 }
 .leaflet-container path.map-outline.backdrop {
