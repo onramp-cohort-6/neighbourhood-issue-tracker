@@ -529,7 +529,28 @@
     "upvoted": "Soutenu par un habitant.",
     "classified": "Catégorie ou priorité définie.",
     "note": "Note ajoutée.",
-    "edited": "Titre ou description corrigé."
+    "edited": "Titre ou description corrigé.",
+    "classifiedAs": "Catégorie définie : {category}.",
+    "routedTo": "Transmis à {team}.",
+    "editedTitle": "Titre corrigé ({languages}).",
+    "editedDescription": "Description corrigée ({languages}).",
+    "decidedBy": {
+      "ai": "décidé par l’IA",
+      "rule": "décidé par une règle fixe"
+    },
+    "aiConfidence": "Confiance de l’IA : {percent} %",
+    "aiVerdict": "Avis de l’IA : {verdict}",
+    "aiModel": "{model}, consignes {version}",
+    "verdict": {
+      "same": "même problème",
+      "different": "problèmes différents",
+      "unsure": "incertain",
+      "resolved": "réparé",
+      "partly_resolved": "réparé en partie",
+      "not_resolved": "non réparé",
+      "different_place": "un autre lieu",
+      "cannot_tell": "impossible à dire"
+    }
   },
   "actor": {
     "system": "Automatique",

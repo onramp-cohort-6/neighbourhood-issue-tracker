@@ -529,7 +529,28 @@
     "upvoted": "Supported by a resident.",
     "classified": "Category or priority set.",
     "note": "Note added.",
-    "edited": "Title or description corrected."
+    "edited": "Title or description corrected.",
+    "classifiedAs": "Category set to {category}.",
+    "routedTo": "Routed to {team}.",
+    "editedTitle": "Title corrected ({languages}).",
+    "editedDescription": "Description corrected ({languages}).",
+    "decidedBy": {
+      "ai": "decided by the AI",
+      "rule": "decided by a fixed rule"
+    },
+    "aiConfidence": "AI confidence: {percent}%",
+    "aiVerdict": "AI verdict: {verdict}",
+    "aiModel": "{model}, instructions {version}",
+    "verdict": {
+      "same": "same issue",
+      "different": "different issues",
+      "unsure": "not sure",
+      "resolved": "fixed",
+      "partly_resolved": "partly fixed",
+      "not_resolved": "not fixed",
+      "different_place": "a different place",
+      "cannot_tell": "cannot tell"
+    }
   },
   "actor": {
     "system": "Automatic",
