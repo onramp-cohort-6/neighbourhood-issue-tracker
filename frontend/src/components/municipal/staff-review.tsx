@@ -109,6 +109,8 @@ function ClassificationForm({ issue, onDone }: ActionProps) {
     params: { path: { issueId: issue.id } }, body: { category, severity, version: issue.version },
   })), () => onDone(t("review.saved")));
   const unchanged = category === issue.category && severity === issue.severity;
+  // Saving an unchanged one confirms what the AI chose, and shows a held-back issue to residents.
+  const toConfirm = issue.needsReview || issue.heldBack;
 
   return (
     <form className="form-stack review-block" onSubmit={event => { event.preventDefault(); save.mutate(undefined); }}>
@@ -121,8 +123,7 @@ function ClassificationForm({ issue, onDone }: ActionProps) {
         </label>
       </div>
       <Failure error={save.error}/>
-      {/* Saving an unchanged one confirms what the AI chose. */}
-      <button className="button secondary" type="submit" disabled={save.isPending || (unchanged && !issue.needsReview)}>{t(unchanged && issue.needsReview ? "review.confirmClassification" : "review.saveClassification")}</button>
+      <button className="button secondary" type="submit" disabled={save.isPending || (unchanged && !toConfirm)}>{t(unchanged && toConfirm ? "review.confirmClassification" : "review.saveClassification")}</button>
     </form>
   );
 }

@@ -28,6 +28,7 @@ export function WorkCard({ issue, teamName, dragging, mode, moves, busy, onSelec
       <div className="work-card-meta">
         <span dir="ltr">{issue.refCode}</span>
         {issue.needsReview && <span className="chip warn"><Icon name="help" size={13}/>{t("work.needsReview")}</span>}
+        {issue.heldBack && <span className="chip"><Icon name="lock" size={13}/>{t("work.heldBack")}</span>}
         {issue.status === "acknowledged" && <StatusBadge status={issue.status}/>}
       </div>
       <button type="button" className="work-card-title" onClick={onSelect}>{pick(issue.title)}<span className="sr-only"> — {t("work.openReport")}</span></button>
