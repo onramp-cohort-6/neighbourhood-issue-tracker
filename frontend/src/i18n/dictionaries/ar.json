@@ -529,7 +529,30 @@
     "upvoted": "دعمها أحد السكان.",
     "classified": "تم تحديد الفئة أو الأولوية.",
     "note": "أُضيفت ملاحظة.",
-    "edited": "تم تصحيح العنوان أو الوصف."
+    "edited": "تم تصحيح العنوان أو الوصف.",
+    "classifiedAs": "تم تحديد الفئة: {category}.",
+    "routedTo": "أُحيلت إلى {team}.",
+    "editedTitle": "تم تصحيح العنوان ({languages}).",
+    "editedDescription": "تم تصحيح الوصف ({languages}).",
+    "decidedBy": {
+      "ai": "بقرار من الذكاء الاصطناعي",
+      "rule": "بقرار من قاعدة ثابتة"
+    },
+    "aiConfidence": "ثقة الذكاء الاصطناعي: {percent}%",
+    "aiVerdict": "حكم الذكاء الاصطناعي: {verdict}",
+    "aiModel": "{model}، تعليمات {version}",
+    "verdict": {
+      "same": "المشكلة نفسها",
+      "different": "مشكلتان مختلفتان",
+      "unsure": "غير متأكد",
+      "resolved": "تم الإصلاح",
+      "partly_resolved": "إصلاح جزئي",
+      "not_resolved": "لم يتم الإصلاح",
+      "different_place": "مكان مختلف",
+      "cannot_tell": "لا يمكن الجزم"
+    },
+    "reclassified": "راجع الموظفون التصنيف. الفئة: {category}.",
+    "assignedTeam": "تم تعيين فريق أو شخص. الفريق: {team}."
   },
   "actor": {
     "system": "تلقائي",

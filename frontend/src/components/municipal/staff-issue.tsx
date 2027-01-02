@@ -15,6 +15,7 @@ import type { StaffIssueDetail, StaffRole } from "@/lib/api/types";
 import { formatCoords } from "@/lib/geo";
 import { awaitsCheck } from "@/lib/held-back";
 import { categoryIcons, supportersOf } from "@/lib/issues";
+import { History } from "./staff-history";
 import { StaffReview } from "./staff-review";
 
 type Props = { issueId: string; role: StaffRole; municipalityId: string; onClose: () => void; onToast: (message: string) => void };
@@ -51,7 +52,7 @@ export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: 
             {awaitsCheck(issue) && <div className="notice warning"><Icon name="lock"/><p>{t("review.heldBack")}</p></div>}
             {issue.resolutionCheck && issue.resolutionCheck.verdict !== "resolved" && <div className="notice warning"><Icon name="help"/><p>{t(`resolutionCheck.${issue.resolutionCheck.verdict}`)}</p></div>}
 
-            <History issue={issue}/>
+            <History issue={issue} manager={role === "municipality_manager"}/>
             {role !== "viewer" && <StaffReview key={issue.id} issue={issue} manager={role === "municipality_manager"} municipalityId={municipalityId} onClose={onClose} onToast={onToast}/>}
           </>
         )}
@@ -82,26 +83,5 @@ function PhotoRow({ items, alt }: { items: StaffIssueDetail["media"]; alt: strin
     <ul className="photo-list">
       {items.map(item => <li key={item.id}><a href={mediaUrl(item.url)} target="_blank" rel="noreferrer"><Photo src={mediaUrl(item.thumbnailUrl)} alt={alt}/></a></li>)}
     </ul>
-  );
-}
-
-function History({ issue }: { issue: StaffIssueDetail }) {
-  const { t, formatDateTime } = useI18n();
-  return (
-    <>
-      <h3 className="timeline-heading">{t("detail.timeline")}</h3>
-      <div className="timeline">
-        {issue.history.map(entry => (
-          <div className="timeline-item" key={entry.id}>
-            <span><Icon name={entry.toStatus === "resolved" ? "check" : "circle"} size={15}/></span>
-            <div>
-              <p>{entry.type === "status_changed" && entry.toStatus ? t("history.status_changed", { status: t(`status.${entry.toStatus}`) }) : t(entry.type === "status_changed" ? "history.classified" : `history.${entry.type}`)}{entry.reason && ` ${t(`reason.${entry.reason}`)}`}</p>
-              {entry.note && <p className="staff-note">{entry.note}</p>}
-              <small>{t(`actor.${entry.actorType}`)} · {formatDateTime(entry.at)}</small>
-            </div>
-          </div>
-        ))}
-      </div>
-    </>
   );
 }

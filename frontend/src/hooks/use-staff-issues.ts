@@ -45,9 +45,9 @@ export function useFieldRoles() {
   return useQuery({ queryKey: ["staff", "field-roles"], queryFn: () => unwrap(staffApi.GET("/v1/staff/field-roles")), staleTime: 5 * 60_000 });
 }
 
-/** Only managers may list the staff. */
-export function useMembers() {
-  return useQuery({ queryKey: ["staff", "members"], queryFn: () => unwrap(staffApi.GET("/v1/staff/members")), staleTime: 60_000 });
+/** Only managers may list the staff: pass `false` for anyone else, and nothing is asked. */
+export function useMembers(enabled = true) {
+  return useQuery({ queryKey: ["staff", "members"], queryFn: () => unwrap(staffApi.GET("/v1/staff/members")), staleTime: 60_000, enabled });
 }
 
 export function useStaffIssue(issueId: string) {
