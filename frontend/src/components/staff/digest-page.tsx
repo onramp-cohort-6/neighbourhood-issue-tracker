@@ -32,20 +32,46 @@ export function DigestPage({ cityName, municipalityId }: { cityName: string; mun
       )}
       <QueryState isPending={digests.isPending} error={digests.error} onRetry={() => void digests.refetch()}/>
       {digests.data && items.length === 0 && <p className="panel empty-note">{t("digest.empty")}</p>}
-      {items.map(({ weekStart, figures, summary }) => {
+      {items.map(({ weekStart, figures, headline, summary, highlights }) => {
+        // The week before is only known for what came in and what was resolved.
         const facts = [
-          ["reported", figures.totals.reported], ["resolved", figures.totals.resolved], ["open", figures.totals.open],
-          ["overdue", figures.totals.overdue], ["urgent", figures.urgentOpen],
+          ["reported", figures.totals.reported, figures.previous?.reported], ["resolved", figures.totals.resolved, figures.previous?.resolved],
+          ["open", figures.totals.open, undefined], ["overdue", figures.totals.overdue, undefined], ["urgent", figures.urgentOpen, undefined],
         ] as const;
         return (
           <article className="panel digest-card" key={weekStart}>
             <h2>{t("digest.week", { from: formatDate(figures.period.from), to: formatDate(figures.period.to) })}</h2>
+            {headline && <p className="digest-headline">{pick(headline)}</p>}
             <p className="digest-summary">{pick(summary)}</p>
+            {highlights.length > 0 && (
+              <div>
+                <h3>{t("digest.highlights")}</h3>
+                <ul className="digest-list">
+                  {highlights.map((item, index) => <li key={index}>{pick(item.text)} {item.refCodes.map(code => <span key={code} className="category-tag" dir="ltr">{code}</span>)}</li>)}
+                </ul>
+              </div>
+            )}
             <dl className="digest-figures">
-              {facts.map(([name, value]) => <div key={name}><dt>{t(`digest.figures.${name}`)}</dt><dd>{formatNumber(value)}</dd></div>)}
+              {facts.map(([name, value, before]) => (
+                <div key={name}>
+                  <dt>{t(`digest.figures.${name}`)}</dt><dd>{formatNumber(value)}</dd>
+                  {before !== undefined && <small>{t("digest.previous", { count: formatNumber(before) })}</small>}
+                </div>
+              ))}
               {figures.medianHoursToResolve !== null && <div><dt>{t("digest.figures.median")}</dt><dd>{t("digest.hours", { count: formatNumber(Math.round(figures.medianHoursToResolve)) })}</dd></div>}
             </dl>
             {figures.topCategories.length > 0 && <p className="hazards">{t("digest.top")} {figures.topCategories.map(category => <span key={category} className="category-tag">{t(`category.${category}`)}</span>)}</p>}
+            {figures.hotspots.length > 0 && <p className="hazards">{t("digest.hotspots")} {figures.hotspots.map(spot => <span key={spot.area} className="category-tag">{spot.area} · {formatNumber(spot.reported)}</span>)}</p>}
+            {figures.overdueIssues.length > 0 && (
+              <details className="digest-overdue">
+                <summary>{t("digest.overdueList", { count: formatNumber(figures.totals.overdue) })}</summary>
+                <ul className="digest-list">
+                  {figures.overdueIssues.map(item => (
+                    <li key={item.refCode}><span dir="ltr">{item.refCode}</span> · {pick(item.title)} · {t(`category.${item.category}`)} · {t("digest.daysOpen", { days: formatNumber(item.daysOpen) })}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {figures.oldestOpen && <p className="muted">{t("digest.oldest", { code: figures.oldestOpen.refCode, title: pick(figures.oldestOpen.title), days: formatNumber(figures.oldestOpen.daysOpen) })}</p>}
           </article>
         );
