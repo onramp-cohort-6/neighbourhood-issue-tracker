@@ -44,6 +44,7 @@ export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
   }, [instance]);
 
   // The lists are new on every render of the parent; their text is not.
+  const fitted = useRef<LeafletTypes.Map | null>(null);
   const backdropKey = JSON.stringify(backdrop ?? []);
   const fitKey = JSON.stringify(fitTo ?? []);
   useEffect(() => {
@@ -53,7 +54,11 @@ export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
     const points: LatLng[] = JSON.parse(fitKey);
     const layer = L.layerGroup(outlines.map(outline => L.polygon(outline, { color: "#6b7280", weight: 1.5, dashArray: "5 5", fillOpacity: 0.08, interactive: false }))).addTo(map);
     const corners = points.length > 0 ? points.map(point => [point.lat, point.lng] as [number, number]) : outlines.flatMap(outline => outline.flatMap(polygon => polygon.flat()));
-    if (corners.length > 0) map.fitBounds(L.latLngBounds(corners), { padding: [30, 30], maxZoom: 16 });
+    // Fitted once: fresh issues or a colleague's new area must not move the map under somebody drawing.
+    if (corners.length > 0 && fitted.current !== map) {
+      map.fitBounds(L.latLngBounds(corners), { padding: [30, 30], maxZoom: 16 });
+      fitted.current = map;
+    }
     return () => { layer.remove(); };
   }, [instance, backdropKey, fitKey]);
 
