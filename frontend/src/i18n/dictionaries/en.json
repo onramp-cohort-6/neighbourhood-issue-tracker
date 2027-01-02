@@ -860,7 +860,7 @@
     "heading": "Confirm your email address",
     "text": "Confirm, and we email you each time this issue moves. Every email has a link to stop.",
     "action": "Confirm",
-    "done": "Done. You will get an email each time this issue moves. If none comes, the link was too old: follow the issue again from its page.",
+    "done": "Done. You will get an email each time this issue moves. A link that is too old does nothing: if you waited long before opening it, follow the issue again from its page.",
     "badLink": "This link is not complete. Open it again from the email."
   }
 }
