@@ -112,7 +112,8 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   function goTo(next: StepKey) {
     setProblem("");
     send.reset();
-    if (next === "confirm") setOffered(guessed ?? "");
+    // The guess lags the typing by a moment: one made for other words is not offered.
+    if (next === "confirm") setOffered(typed === description.trim() ? guessed ?? "" : "");
     setStep(next);
   }
   function next() {
