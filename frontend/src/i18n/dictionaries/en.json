@@ -739,8 +739,9 @@
     "categories": "Categories sent to this team",
     "teamActiveHelp": "Active. Untick to stop new reports from going to this team.",
     "memberCount": "Members: {count}",
-    "incomplete": "Fill in each text in English or Arabic.",
-    "saved": "Saved."
+    "incomplete": "Fill in each text in at least one language.",
+    "saved": "Saved.",
+    "cannotEmpty": "A saved text cannot be emptied ({languages}). Put it back or write another."
   },
   "audit": {
     "eyebrow": "{city} / ACTIVITY",

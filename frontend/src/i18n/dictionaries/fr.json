@@ -739,8 +739,9 @@
     "categories": "Catégories envoyées à cette équipe",
     "teamActiveHelp": "Active. Décochez pour que les nouveaux signalements n’arrivent plus à cette équipe.",
     "memberCount": "Membres : {count}",
-    "incomplete": "Remplissez chaque texte en anglais ou en arabe.",
-    "saved": "Enregistré."
+    "incomplete": "Remplissez chaque texte dans au moins une langue.",
+    "saved": "Enregistré.",
+    "cannotEmpty": "Un texte enregistré ne peut pas être vidé ({languages}). Remettez-le ou écrivez-en un autre."
   },
   "audit": {
     "eyebrow": "{city} / ACTIVITÉ",

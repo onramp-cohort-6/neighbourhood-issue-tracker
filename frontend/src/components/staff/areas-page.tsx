@@ -12,7 +12,7 @@ import type { Area, Boundary } from "@/lib/api/types";
 import { toLatLngs } from "@/lib/boundary";
 import { isInLebanon, type LatLng } from "@/lib/geo";
 import { Failure } from "./failure";
-import { hasText, LocalizedFields, namesOf, toLocalized } from "./localized-fields";
+import { emptied, hasText, LocalizedFields, namesOf, toLocalized } from "./localized-fields";
 
 const NAME_LENGTH = 120;
 
@@ -68,7 +68,11 @@ function AreaDialog({ area, areas, fitTo, onClose, onToast }: DialogProps) {
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const missing = !hasText(name) ? t("team.incomplete") : !area && !boundary ? t("areas.needsOutline") : unfinished ? t("areas.outlineUnfinished") : "";
+    // The API keeps a language it is not sent, so emptying one would change nothing and still say saved.
+    const cleared = emptied(name, area?.name);
+    const missing = !hasText(name) ? t("team.incomplete")
+      : cleared.length > 0 ? t("team.cannotEmpty", { languages: cleared.map(language => t(`language.${language}`)).join(", ") })
+      : !area && !boundary ? t("areas.needsOutline") : unfinished ? t("areas.outlineUnfinished") : "";
     setProblem(missing);
     if (missing) return;
     save.mutate({ areaId: area?.id, name: toLocalized(name), ...(boundary && { boundary }) }, { onSuccess: () => { onToast(t("areas.saved")); onClose(); } });
