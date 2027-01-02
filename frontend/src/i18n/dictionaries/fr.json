@@ -257,7 +257,7 @@
     },
     "errorConfirmPin": "Confirmez la position de votre appareil, ou déplacez le repère là où se trouve le problème.",
     "sending": "Envoi…",
-    "limitReached": "Vous avez envoyé les {count} signalements autorisés par jour. Vous pouvez toujours soutenir des problèmes existants.",
+    "limitReached": "Vous avez envoyé les {count} signalements autorisés par jour. Vous pourrez en envoyer un autre à partir du {time}, et vous pouvez toujours soutenir des problèmes existants.",
     "errorPhoto": "Veuillez ajouter au moins une photo.",
     "errorEmail": "Cette adresse e-mail semble incorrecte. Corrigez-la ou laissez le champ vide.",
     "photo": {
@@ -285,7 +285,11 @@
       "supporters": "Soutiens : {count}",
       "supportInstead": "Soutenir plutôt celui-ci",
       "differentIssue": "Mon signalement concerne un autre problème.",
-      "next": "Vous pouvez suivre le signalement dans « Mes signalements »."
+      "next": "Vous pouvez suivre le signalement dans « Mes signalements ».",
+      "category": "De quoi s’agit-il ?",
+      "categoryUnknown": "Je ne sais pas : la municipalité décide",
+      "categoryHint": "La municipalité voit votre choix à côté de ce qu’elle lit sur la photo.",
+      "team": "Ceci irait à : {team}. La municipalité décide une fois le signalement reçu."
     }
   },
   "detail": {

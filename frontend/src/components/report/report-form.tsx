@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n/provider";
 import { asMultipart, publicApi } from "@/lib/api/client";
 import { withDevice } from "@/lib/api/device";
 import { errorText, unwrap } from "@/lib/api/errors";
+import type { Category } from "@/lib/api/types";
 import type { LatLng } from "@/lib/geo";
 import { LocationStep } from "./location-step";
 import { ReviewStep } from "./review-step";
@@ -31,7 +32,7 @@ type StepKey = (typeof stepKeys)[number];
 const MIN_GUESS_LENGTH = 12;
 
 export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
-  const { t, tr, pick, locale } = useI18n();
+  const { t, tr, pick, locale, formatDateTime } = useI18n();
   const queryClient = useQueryClient();
   const picker = usePhotos();
   const [step, setStep] = useState<StepKey>("details");
@@ -39,6 +40,10 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const [description, setDescription] = useState("");
   const [followEmail, setFollowEmail] = useState("");
   const [duplicateChecked, setDuplicateChecked] = useState(false);
+  /** What the resident picked. Undefined until they touch the list, which until then shows what was offered. */
+  const [picked, setPicked] = useState<Category | "">();
+  /** The guess as it stood when the last step opened. A guess that comes in later must not change what the resident is looking at. */
+  const [offered, setOffered] = useState<Category | "">("");
   const [problem, setProblem] = useState("");
 
   const confirmed = pin && !pin.unconfirmed ? { lat: pin.lat, lng: pin.lng } : undefined;
@@ -57,14 +62,28 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const limitReached = quota.data?.remaining === 0;
   // A guess from the words, shown while typing. The photo still decides.
   const typed = useDebounced(description.trim(), 600);
+  const suggest = (place?: LatLng) => withDevice(header => unwrap(publicApi.POST("/v1/reports/category-suggestion", { params: { header }, body: { description: typed, locale, ...place } })));
   const guess = useQuery({
     queryKey: ["category-suggestion", typed, locale],
-    queryFn: () => withDevice(header => unwrap(publicApi.POST("/v1/reports/category-suggestion", { params: { header }, body: { description: typed, locale } }))),
+    queryFn: () => suggest(),
     enabled: typed.length >= MIN_GUESS_LENGTH,
     staleTime: Infinity,
     retry: false,
   });
   const guessed = typed.length >= MIN_GUESS_LENGTH && guess.data?.category && guess.data.confidence >= 0.5 ? guess.data.category : null;
+  const category = picked ?? offered;
+  // Asked again on the last step, with the place: that answer names the team. The category stays the first guess,
+  // so it neither changes nor goes away under the resident's eyes when this second answer differs or fails.
+  const located = useQuery({
+    queryKey: ["category-suggestion", typed, locale, confirmed],
+    queryFn: () => suggest(confirmed),
+    // Asked even when the first answer was too unsure to preselect: the resident may pick that very category.
+    enabled: step === "confirm" && confirmed !== undefined && typed.length >= MIN_GUESS_LENGTH,
+    staleTime: Infinity,
+    retry: false,
+  });
+  // The team belongs to the category of its own answer: it says nothing about another one.
+  const team = step === "confirm" && category && located.data?.category === category ? pick(located.data?.team?.name) : "";
 
   const send = useMutation({
     mutationFn: () => withDevice(header => {
@@ -76,6 +95,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
       // The resident was shown the open issues nearby and ticked that this is another one.
       if (similar.length > 0 && duplicateChecked) form.append("separate", "true");
       if (followEmail.trim()) form.append("followEmail", followEmail.trim());
+      if (category) form.append("category", category);
       picker.appendTo(form);
       return unwrap(publicApi.POST("/v1/reports", { params: { header }, ...asMultipart(form) }));
     }),
@@ -89,7 +109,13 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
     : area.data ? t("report.location.notCovered") : area.error ? errorText(area.error, t) : t("common.loading");
 
   const index = stepKeys.indexOf(step);
-  function goTo(next: StepKey) { setProblem(""); send.reset(); setStep(next); }
+  function goTo(next: StepKey) {
+    setProblem("");
+    send.reset();
+    // The guess lags the typing by a moment: one made for other words is not offered.
+    if (next === "confirm") setOffered(typed === description.trim() ? guessed ?? "" : "");
+    setStep(next);
+  }
   function next() {
     if (step === "details" && picker.photos.length === 0) return setProblem(t("report.errorPhoto"));
     if (step === "details" && followEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(followEmail.trim())) return setProblem(t("report.errorEmail"));
@@ -114,7 +140,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
         ))}
       </ol>
       <div className="dialog-body">
-        {limitReached && <div className="notice warning" role="alert">{t("report.limitReached", { count: quota.data!.limit })}</div>}
+        {limitReached && <div className="notice warning" role="alert">{t("report.limitReached", { count: quota.data!.limit, time: formatDateTime(quota.data!.resetsAt) })}</div>}
         {step === "details" && (
           <div className="form-stack">
             <div>
@@ -137,6 +163,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
         {step === "location" && <LocationStep pin={pin} center={center} coverage={coverage} onChange={movePin}/>}
         {step === "confirm" && confirmed && (
           <ReviewStep photos={picker.photos} description={description.trim()} pin={confirmed} coverage={coverage} similar={similar}
+            category={category} onCategory={setPicked} team={team}
             duplicateChecked={duplicateChecked} onDuplicateChecked={setDuplicateChecked} onSupport={onSupport}/>
         )}
         {error && <p className="form-error" role="alert">{error}</p>}
