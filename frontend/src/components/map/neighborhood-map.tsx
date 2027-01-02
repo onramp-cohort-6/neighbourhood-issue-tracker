@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react";
 import type * as LeafletTypes from "leaflet";
 import { Icon } from "@/components/ui/icon";
 import { useI18n } from "@/i18n/provider";
-import type { PublicIssue } from "@/lib/api/types";
+import type { Area, PublicIssue } from "@/lib/api/types";
+import { toLatLngs } from "@/lib/boundary";
 import { defaultCenter, isInLebanon } from "@/lib/geo";
 import { stageClass, stages, statusClass } from "@/lib/issues";
 import { markerIcon } from "./marker-icon";
@@ -14,6 +15,8 @@ type Props = {
   issues: PublicIssue[];
   /** The map moves to show these when they change. */
   fitTo?: PublicIssue[];
+  /** The named parts of the municipality, drawn under the issues with their names. */
+  areas?: Area[];
   cityName: string;
   onSelect: (issueId: string) => void;
   /** Gets the visible area as `minLng,minLat,maxLng,maxLat`. */
@@ -21,7 +24,7 @@ type Props = {
   large?: boolean;
 };
 
-export function NeighborhoodMap({ issues, fitTo, cityName, onSelect, onMove, large = false }: Props) {
+export function NeighborhoodMap({ issues, fitTo, areas, cityName, onSelect, onMove, large = false }: Props) {
   const { t, pick } = useI18n();
   const host = useRef<HTMLDivElement>(null);
   const layer = useRef<LeafletTypes.LayerGroup | null>(null);
@@ -46,6 +49,14 @@ export function NeighborhoodMap({ issues, fitTo, cityName, onSelect, onMove, lar
     const points = area.split(" ").map(point => point.split(",").map(Number) as [number, number]);
     instance.map.fitBounds(instance.L.latLngBounds(points), { padding: [40, 40], maxZoom: 15 });
   }, [instance, area]);
+
+  useEffect(() => {
+    if (!instance || !areas?.length) return;
+    const { L, map } = instance;
+    const outlines = L.layerGroup(areas.map(area => L.polygon(toLatLngs(area.boundary), { color: "#2f6b4a", weight: 1.5, fillOpacity: 0.06, interactive: false })
+      .bindTooltip(pick(area.name), { permanent: true, direction: "center", className: "area-label" }))).addTo(map);
+    return () => { outlines.remove(); };
+  }, [instance, areas, pick]);
 
   useEffect(() => {
     if (!instance) return;

@@ -12,6 +12,8 @@ import type { PublicStatus } from "@/lib/issues";
 export type PublicSort = "newest" | "most_upvoted" | "severity";
 export type IssueQuery = {
   municipalityId?: string;
+  /** Only with `municipalityId`: the areas are its own. */
+  areaId?: string;
   search?: string;
   status?: PublicStatus[];
   category?: Category[];

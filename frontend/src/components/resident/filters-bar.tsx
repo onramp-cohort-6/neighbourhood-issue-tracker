@@ -2,21 +2,28 @@
 
 import { Icon } from "@/components/ui/icon";
 import type { PublicSort } from "@/hooks/use-public-issues";
-import { useT } from "@/i18n/provider";
-import type { Category } from "@/lib/api/types";
+import { useI18n } from "@/i18n/provider";
+import type { Area, Category } from "@/lib/api/types";
 import { categories, publicStatuses, type PublicStatus } from "@/lib/issues";
 
-export type IssueFilters = { search: string; status: PublicStatus | "all"; category: Category | "all"; sort: PublicSort };
-export const defaultFilters: IssueFilters = { search: "", status: "all", category: "all", sort: "newest" };
-export const hasActiveFilters = (filters: IssueFilters) => Boolean(filters.search) || filters.status !== "all" || filters.category !== "all";
+export type IssueFilters = { search: string; status: PublicStatus | "all"; category: Category | "all"; area: string; sort: PublicSort };
+export const defaultFilters: IssueFilters = { search: "", status: "all", category: "all", area: "all", sort: "newest" };
+export const hasActiveFilters = (filters: IssueFilters) => Boolean(filters.search) || filters.status !== "all" || filters.category !== "all" || filters.area !== "all";
 
 const sortOrders: PublicSort[] = ["newest", "most_upvoted", "severity"];
 
-/** `compact` leaves out search and order, which mean nothing on a map. */
-type Props = { filters: IssueFilters; onChange: (filters: IssueFilters) => void; compact?: boolean; children?: React.ReactNode };
+type Props = {
+  filters: IssueFilters;
+  onChange: (filters: IssueFilters) => void;
+  /** Leaves out search and order, which mean nothing on a map. */
+  compact?: boolean;
+  /** The areas of the municipality being browsed. Without any, there is no area filter. */
+  areas?: Area[];
+  children?: React.ReactNode;
+};
 
-export function FiltersBar({ filters, onChange, compact = false, children }: Props) {
-  const t = useT();
+export function FiltersBar({ filters, onChange, compact = false, areas = [], children }: Props) {
+  const { t, pick } = useI18n();
   const set = <K extends keyof IssueFilters>(key: K, value: IssueFilters[K]) => onChange({ ...filters, [key]: value });
 
   return (
@@ -32,6 +39,12 @@ export function FiltersBar({ filters, onChange, compact = false, children }: Pro
         <option value="all">{t("filters.allCategories")}</option>
         {categories.map(item => <option key={item} value={item}>{t(`category.${item}`)}</option>)}
       </select>
+      {areas.length > 0 && (
+        <select aria-label={t("filters.byArea")} value={areas.some(area => area.id === filters.area) ? filters.area : "all"} onChange={event => set("area", event.target.value)}>
+          <option value="all">{t("filters.allAreas")}</option>
+          {areas.map(area => <option key={area.id} value={area.id}>{pick(area.name)}</option>)}
+        </select>
+      )}
       <select aria-label={t("filters.byStatus")} value={filters.status} onChange={event => set("status", event.target.value as PublicStatus | "all")}>
         <option value="all">{t("filters.allStatuses")}</option>
         {publicStatuses.map(item => <option key={item} value={item}>{t(`status.${item}`)}</option>)}

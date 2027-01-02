@@ -190,7 +190,9 @@
       "newest": "Les plus récents",
       "most_upvoted": "Les plus soutenus",
       "severity": "Priorité"
-    }
+    },
+    "byArea": "Filtrer par secteur",
+    "allAreas": "Tous les secteurs"
   },
   "empty": {
     "noMatch": "Aucun problème ne correspond à ces filtres",

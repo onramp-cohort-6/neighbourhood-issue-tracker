@@ -190,7 +190,9 @@
       "newest": "Newest first",
       "most_upvoted": "Most supported",
       "severity": "Priority"
-    }
+    },
+    "byArea": "Filter by area",
+    "allAreas": "All areas"
   },
   "empty": {
     "noMatch": "No issues match these filters",
