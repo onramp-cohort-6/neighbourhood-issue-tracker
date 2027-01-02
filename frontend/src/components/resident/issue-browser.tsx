@@ -50,7 +50,8 @@ export function IssueBrowser({ view, municipalityId, cityName, supported, onSupp
   // An issue whose support was just taken back is still in the last answer.
   const issues = nothingSupported ? [] : (query.data?.pages.flatMap(page => page.items) ?? []).filter(issue => !ofSupported || supported.includes(issue.id));
 
-  const filtering = hasActiveFilters(filters);
+  // An area of another municipality filters nothing, so it must not count as a filter either.
+  const filtering = hasActiveFilters({ ...filters, area: areaId ?? defaultFilters.area });
   const waiting = !nothingSupported && (query.isPending || Boolean(query.error));
   const emptyTitle = filtering ? t("empty.noMatch") : ofSupported ? t("empty.supportedTitle") : t("empty.freshStart", { city: cityName });
 
