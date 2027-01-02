@@ -25,6 +25,8 @@ export function UnassignedReports() {
   const [open, setOpen] = useState(false);
   const query = useInfiniteQuery({
     enabled: open,
+    // Read again with the count above it, which the dashboard refreshes every minute.
+    refetchInterval: 60_000,
     queryKey: ["admin", "unassigned-reports"],
     queryFn: ({ pageParam }) => unwrap(staffApi.GET("/v1/admin/reports/unassigned", { params: { query: { limit: 20, cursor: pageParam } } })),
     initialPageParam: firstPage,
