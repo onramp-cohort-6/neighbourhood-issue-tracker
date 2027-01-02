@@ -525,7 +525,8 @@
     "assigned": "Équipe ou personne attribuée.",
     "upvoted": "Soutenu par un habitant.",
     "classified": "Catégorie ou priorité définie.",
-    "note": "Note ajoutée."
+    "note": "Note ajoutée.",
+    "edited": "Titre ou description corrigé."
   },
   "actor": {
     "system": "Automatique",
