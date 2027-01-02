@@ -765,7 +765,7 @@
     "placeholder": "vous@exemple.com",
     "action": "Suivre",
     "done": "C’est fait. Si cette adresse ne suivait pas encore ce signalement, elle le suit maintenant.",
-    "confirm": "Encore une étape : ouvrez le lien de l’e-mail que nous venons de vous envoyer. Les mises à jour commencent ensuite."
+    "confirm": "Si cette adresse n’est pas encore confirmée, nous lui avons envoyé un e-mail : ouvrez-le et appuyez sur Confirmer pour recevoir les mises à jour. Si aucun e-mail n’arrive, l’adresse est déjà confirmée ou a reçu ses e-mails de confirmation pour aujourd’hui."
   },
   "stillThere": {
     "title": "Est-ce toujours là ?",

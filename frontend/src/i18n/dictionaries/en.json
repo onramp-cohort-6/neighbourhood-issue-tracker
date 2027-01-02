@@ -765,7 +765,7 @@
     "placeholder": "you@example.com",
     "action": "Follow",
     "done": "Done. If this address was not following yet, it is now.",
-    "confirm": "One more step: open the link in the email we just sent you. Updates start once you do."
+    "confirm": "If this address is not confirmed yet, we have emailed it: open the email and press Confirm, and updates start. If no email comes, the address is confirmed already or has had today’s confirmation emails."
   },
   "stillThere": {
     "title": "Is this still there?",
