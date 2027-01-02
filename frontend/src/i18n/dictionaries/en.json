@@ -551,7 +551,8 @@
       "different_place": "a different place",
       "cannot_tell": "cannot tell"
     },
-    "reclassified": "Classification checked by staff. Category: {category}."
+    "reclassified": "Classification checked by staff. Category: {category}.",
+    "assignedTeam": "Team or person assigned. Team: {team}."
   },
   "actor": {
     "system": "Automatic",

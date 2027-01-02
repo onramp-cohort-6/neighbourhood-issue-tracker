@@ -551,7 +551,8 @@
       "different_place": "un autre lieu",
       "cannot_tell": "impossible à dire"
     },
-    "reclassified": "Classification vérifiée par le personnel. Catégorie : {category}."
+    "reclassified": "Classification vérifiée par le personnel. Catégorie : {category}.",
+    "assignedTeam": "Équipe ou personne attribuée. Équipe : {team}."
   },
   "actor": {
     "system": "Automatique",

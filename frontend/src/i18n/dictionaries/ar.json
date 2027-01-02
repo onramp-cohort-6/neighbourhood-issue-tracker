@@ -551,7 +551,8 @@
       "different_place": "مكان مختلف",
       "cannot_tell": "لا يمكن الجزم"
     },
-    "reclassified": "راجع الموظفون التصنيف. الفئة: {category}."
+    "reclassified": "راجع الموظفون التصنيف. الفئة: {category}.",
+    "assignedTeam": "تم تعيين فريق أو شخص. الفريق: {team}."
   },
   "actor": {
     "system": "تلقائي",
