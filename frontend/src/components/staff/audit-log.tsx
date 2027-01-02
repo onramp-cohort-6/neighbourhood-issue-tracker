@@ -39,8 +39,9 @@ export function AuditLog({ cityName, onSelect }: Props) {
       return <button className="text-button" dir="ltr" onClick={() => onSelect(id)}>{refCode}</button>;
     }
     if (type === "staff") return members.find(member => member.id === id)?.displayName ?? t("audit.targets.staff");
-    // A removed area is no longer in the list: its entry kept the name it had.
-    if (type === "area") return pick(areas.find(area => area.id === id)?.name) || pick(entry.data.name as LocalizedText | undefined) || t("audit.removedArea");
+    // A removed area is no longer in the list: the entry of its removal kept the name it had.
+    // Without a name, only that entry is known to be about a removed area: the list may just not be loaded yet.
+    if (type === "area") return pick(areas.find(area => area.id === id)?.name) || pick(entry.data.name as LocalizedText | undefined) || t(entry.action === "area.deleted" ? "audit.removedArea" : "audit.targets.area");
     return pick(teams.find(team => team.id === id)?.name) || t("audit.targets.field_role");
   }
 
