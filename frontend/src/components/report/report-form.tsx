@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pin } from "@/components/map/location-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
@@ -60,20 +60,27 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const limitReached = quota.data?.remaining === 0;
   // A guess from the words, shown while typing. The photo still decides.
   const typed = useDebounced(description.trim(), 600);
-  // With the place, on the last step, the answer also names the team that would handle it.
-  const place = step === "confirm" ? confirmed : undefined;
+  const suggest = (place?: LatLng) => withDevice(header => unwrap(publicApi.POST("/v1/reports/category-suggestion", { params: { header }, body: { description: typed, locale, ...place } })));
   const guess = useQuery({
-    queryKey: ["category-suggestion", typed, locale, place],
-    queryFn: () => withDevice(header => unwrap(publicApi.POST("/v1/reports/category-suggestion", { params: { header }, body: { description: typed, locale, ...place } }))),
+    queryKey: ["category-suggestion", typed, locale],
+    queryFn: () => suggest(),
     enabled: typed.length >= MIN_GUESS_LENGTH,
     staleTime: Infinity,
     retry: false,
-    placeholderData: keepPreviousData,
   });
   const guessed = typed.length >= MIN_GUESS_LENGTH && guess.data?.category && guess.data.confidence >= 0.5 ? guess.data.category : null;
   const category = picked ?? guessed ?? "";
-  // The team belongs to the guess: it says nothing about another category.
-  const team = place && category && category === guessed && !guess.isPlaceholderData ? pick(guess.data?.team?.name) : "";
+  // Asked again on the last step, with the place: that answer names the team. The category stays the first guess,
+  // so it neither changes nor goes away under the resident's eyes when this second answer differs or fails.
+  const located = useQuery({
+    queryKey: ["category-suggestion", typed, locale, confirmed],
+    queryFn: () => suggest(confirmed),
+    enabled: step === "confirm" && confirmed !== undefined && guessed !== null,
+    staleTime: Infinity,
+    retry: false,
+  });
+  // The team belongs to the category of its own answer: it says nothing about another one.
+  const team = step === "confirm" && category && located.data?.category === category ? pick(located.data?.team?.name) : "";
 
   const send = useMutation({
     mutationFn: () => withDevice(header => {
