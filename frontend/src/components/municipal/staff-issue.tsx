@@ -21,9 +21,11 @@ type Props = { issueId: string; role: StaffRole; municipalityId: string; onClose
 
 /** Everything the municipality may see of an issue, and the actions of the person's role. */
 export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: Props) {
-  const { t, pick, formatNumber } = useI18n();
+  const { t, pick, locale, formatNumber } = useI18n();
   const query = useStaffIssue(issueId);
   const issue = query.data;
+  // The title is not always shown in the reader's language: this is the order `pick` falls back in.
+  const titleLanguage = !issue ? undefined : issue.title[locale] ? locale : issue.title.en ? "en" : Object.keys(issue.title).find(language => issue.title[language]);
 
   return (
     <Dialog title={issue ? t("detail.title", { id: issue.refCode }) : t("detail.loading")} onClose={onClose} side>
@@ -33,6 +35,7 @@ export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: 
             <Photos issue={issue}/>
             <div className="detail-category"><Icon name={categoryIcons[issue.category]} size={17}/>{t(`category.${issue.category}`)}<span>{t("detail.priority", { priority: t(`severity.${issue.severity}`) })}</span></div>
             <h2>{pick(issue.title)}</h2>
+            {titleLanguage && issue.machineTranslated.title.includes(titleLanguage) && <p className="ai-note"><Icon name="spark" size={14}/>{t("review.aiWritten")}</p>}
             <p className="issue-location"><Icon name="pin" size={16}/>
               <a href={`https://www.openstreetmap.org/?mlat=${issue.location.lat}&mlon=${issue.location.lng}#map=18/${issue.location.lat}/${issue.location.lng}`} target="_blank" rel="noreferrer" dir="ltr">{formatCoords(issue.location)}</a>
               {" · "}{t("report.review.supporters", { count: formatNumber(supportersOf(issue)) })}

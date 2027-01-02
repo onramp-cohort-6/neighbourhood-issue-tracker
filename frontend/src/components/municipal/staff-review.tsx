@@ -12,6 +12,7 @@ import { asMultipart, staffApi } from "@/lib/api/client";
 import { errorText, unwrap } from "@/lib/api/errors";
 import type { Category, Severity, StaffIssueDetail, Status } from "@/lib/api/types";
 import { categories, hazards, severities } from "@/lib/issues";
+import { TextsForm, writtenTextsKey } from "./staff-texts";
 
 type ActionProps = { issue: StaffIssueDetail; onDone: (message: string) => void };
 type Props = { issue: StaffIssueDetail; manager: boolean; municipalityId: string; onClose: () => void; onToast: (message: string) => void };
@@ -30,6 +31,7 @@ export function StaffReview({ issue, manager, municipalityId, onClose, onToast }
       <StatusActions {...shared}/>
       {issue.allowedTransitions.includes("resolved") && <ResolveForm {...shared}/>}
       {open && <ClassificationForm key={`c${issue.version}`} {...shared}/>}
+      <TextsForm key={writtenTextsKey(issue)} {...shared}/>
       {open && manager && <AssignmentForm key={`a${issue.version}`} {...shared}/>}
       {manager && issue.allowedTransitions.includes("duplicate") && <MergeForm {...shared} municipalityId={municipalityId}/>}
       {open && manager && <TransferForm {...shared} municipalityId={municipalityId} onClose={onClose}/>}

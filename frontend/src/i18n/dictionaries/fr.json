@@ -583,7 +583,15 @@
     "heldBack": "Les habitants ne voient pas encore ce problème : personne ne l’a vérifié. Confirmer la classification suffit à le leur montrer. Le rejeter ou le fusionner le laisse hors de leur vue.",
     "hazards": "Ce qui le rend dangereux",
     "hazardsHint": "Les dangers augmentent la priorité. Un danger de mort place le problème presque en tête du tableau.",
-    "residentCategory": "L’habitant a choisi : {category}."
+    "residentCategory": "L’habitant a choisi : {category}.",
+    "textsTitle": "Corriger le titre ou la description",
+    "textsHint": "Choisissez une langue et réécrivez son texte. Les langues écrites par l’IA sont retraduites en quelques secondes ; ce qu’une personne a écrit reste tel quel.",
+    "textTitle": "Titre",
+    "textDescription": "Description",
+    "aiWritten": "Écrit par l’IA, pas encore vérifié",
+    "noText": "Pas encore de texte dans cette langue.",
+    "saveTexts": "Enregistrer les textes",
+    "textsSaved": "Textes enregistrés. Les autres langues suivent dans quelques secondes."
   },
   "transfer": {
     "title": "Mauvaise municipalité ?",
