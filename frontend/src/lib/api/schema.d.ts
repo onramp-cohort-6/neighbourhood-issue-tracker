@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Metrics: requests, errors and queue backlog
-         * @description Numbers in the Prometheus text format: `http_request_duration_seconds` (count and duration per route and status), `queue_jobs` (jobs waiting, running, delayed and failed per background queue) and the memory and CPU of the process.
+         * @description Numbers in the Prometheus text format: `http_request_duration_seconds` (count and duration per route and status), `queue_jobs` (jobs waiting, running, delayed and failed per background queue), `reports_given_up` (reports that never became an issue) and the memory and CPU of the process.
          *
          *     **When to use:** Read every 15 to 60 seconds by a monitoring tool. The apps do not need it.
          *
@@ -24,6 +24,7 @@ export interface paths {
          *     **Notes:**
          *     - Request numbers are of the API copy that answers, since it started; queue numbers are the same from every copy.
          *     - When Redis does not answer, `queue_metrics_up` is 0 and `queue_jobs` is left out.
+         *     - When the main database does not answer, `reports_given_up` is left out.
          *
          *     ### Validation
          *
@@ -851,7 +852,8 @@ export interface paths {
          *     | `description` | body | no | type string → `INVALID_TYPE`<br>max 1000 characters → `TOO_BIG` | Optional: what is wrong, in any language. |
          *     | `locale` | body | no | type enum → `INVALID_TYPE`<br>one of: en, ar, fr → `INVALID_VALUE` | Language the resident wrote in, and the app language. |
          *     | `separate` | body | no | type enum → `INVALID_TYPE`<br>one of: true, false → `INVALID_VALUE` | Send `true` when the resident was shown the open issues nearby and says this is a different one. The report then always becomes an issue of its own; staff see the nearby issue as a possible duplicate. |
-         *     | `followEmail` | body | no | type string → `INVALID_TYPE`<br>max 254 characters → `TOO_BIG`<br>format: email → `INVALID_FORMAT`<br>matches ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$ → `INVALID_FORMAT` | Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected. |
+         *     | `followEmail` | body | no | type string → `INVALID_TYPE`<br>max 254 characters → `TOO_BIG`<br>format: email → `INVALID_FORMAT`<br>matches ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$ → `INVALID_FORMAT` | Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected. Where follows are confirmed, the address first gets an email with a link, and no update before that link is opened. |
+         *     | `category` | body | no | type enum → `INVALID_TYPE`<br>one of: pothole, road_damage, streetlight, garbage, water_leak, sewage, sidewalk, traffic_sign, fallen_tree, graffiti, stray_animals, other → `INVALID_VALUE` | Optional: the category the resident chose or confirmed on the form. Staff see it next to the one the AI decides from the photos; it never replaces that one, except while the AI could not be asked. |
          *     | `photos` | body | yes | required → `REQUIRED`<br>type file[] → `INVALID_TYPE`<br>required → `REQUIRED`<br>min 1 files → `TOO_SMALL`<br>max 3 files → `TOO_BIG` | image/jpeg, image/png, image/webp; up to 8 MB each. |
          *
          *     ### Errors
@@ -883,7 +885,7 @@ export interface paths {
         put?: never;
         /**
          * Suggest a category while the resident types
-         * @description Reads what the resident has typed and suggests the category it describes. A suggestion only: the category of the issue is still decided from the photos after the report is sent. Stores nothing.
+         * @description Reads what the resident has typed and suggests the category it describes. With `lat` and `lng` it also names the team that handles that category there, when exactly one does. A suggestion only: the category and the team of the issue are still decided from the photos after the report is sent. Stores nothing. Send the category the resident keeps or changes as `category` with the report.
          *
          *     **When to use:** While the description field of the report form is filled, after the resident pauses typing (debounce about one second). Preselect the category when `confidence` is at least 0.5; otherwise suggest nothing.
          *
@@ -903,6 +905,8 @@ export interface paths {
          *     | --- | --- | --- | --- | --- |
          *     | `description` | body | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>min 3 characters → `TOO_SMALL`<br>max 1000 characters → `TOO_BIG` | What the resident has typed so far, in any language. |
          *     | `locale` | body | no | type enum → `INVALID_TYPE`<br>one of: en, ar, fr → `INVALID_VALUE` | The app's language. The text may be in another one. |
+         *     | `lat` | body | no | type number → `INVALID_TYPE`<br>min -90 → `TOO_SMALL`<br>max 90 → `TOO_BIG` | Where the pin is, with `lng`: the answer then names the team that would handle it. |
+         *     | `lng` | body | no | type number → `INVALID_TYPE`<br>min -180 → `TOO_SMALL`<br>max 180 → `TOO_BIG` |  |
          *
          *     ### Errors
          *
@@ -939,6 +943,7 @@ export interface paths {
          *
          *     **Notes:**
          *     - `issueStatus` can lag a change by staff by a few seconds: it is read from the issue index.
+         *     - An issue nobody has checked yet (`heldBack: true`) is in this list and nowhere else a resident can look: not in the public list, the map or the nearby search, and it has no public page.
          *
          *     ### Validation
          *
@@ -1122,11 +1127,11 @@ export interface paths {
          *     | Field | In | Required | Rule → code when it fails | Description |
          *     | --- | --- | --- | --- | --- |
          *     | `fieldRoleId` | path | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^rol_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | fieldRole ID (`rol_…`) |
-         *     | `name` | body | no | type object → `INVALID_TYPE`<br>at least one language → `AT_LEAST_ONE_LANGUAGE`<br>keys are supported language codes → `UNSUPPORTED_LANGUAGE` | Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated. |
+         *     | `name` | body | no | type object → `INVALID_TYPE`<br>at least one language → `AT_LEAST_ONE_LANGUAGE`<br>keys are supported language codes → `UNSUPPORTED_LANGUAGE` | Only the languages to rewrite. The others a person wrote stay; the ones the AI wrote are written again from the new text. |
          *     | `name.en` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
          *     | `name.ar` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
          *     | `name.fr` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
-         *     | `description` | body | no | type object → `INVALID_TYPE`<br>at least one language → `AT_LEAST_ONE_LANGUAGE`<br>keys are supported language codes → `UNSUPPORTED_LANGUAGE` | Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated. |
+         *     | `description` | body | no | type object → `INVALID_TYPE`<br>at least one language → `AT_LEAST_ONE_LANGUAGE`<br>keys are supported language codes → `UNSUPPORTED_LANGUAGE` | Only the languages to rewrite. |
          *     | `description.en` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
          *     | `description.ar` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
          *     | `description.fr` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
@@ -1318,6 +1323,203 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/staff/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The municipality's areas
+         * @description The named parts of the municipality (neighbourhoods, markets, a stretch of coast), each with its outline. An issue is in every area whose outline covers its point.
+         *
+         *     **When to use:** To draw the areas on the staff map, fill an area filter, and on the screen where managers draw them.
+         *
+         *     **Used by:** Staff dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Field officer, Municipality manager, Viewer (read-only). Any other role gets `FORBIDDEN`.
+         *
+         *     ### Validation
+         *
+         *     No input to validate.
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        get: operations["AreasController_list"];
+        put?: never;
+        /**
+         * Add an area
+         * @description Names a part of the municipality and stores its outline. Issues already inside it are in the area at once: nothing is stored on an issue.
+         *
+         *     **When to use:** When a manager has drawn a shape on the map and named it.
+         *
+         *     **Used by:** Staff dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Municipality manager. Any other role gets `FORBIDDEN`.
+         *
+         *     **Notes:**
+         *     - An outline that crosses itself is refused with `INVALID` on `boundary`.
+         *     - Areas may overlap, for example a street inside a neighbourhood. Where one name is shown for an issue, it is the smallest area that covers it.
+         *     - Names are kept as written: a missing language is not machine-translated, the reader gets another one.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `name` | body | yes | required → `REQUIRED`<br>type object → `INVALID_TYPE`<br>at least one language → `AT_LEAST_ONE_LANGUAGE`<br>keys are supported language codes → `UNSUPPORTED_LANGUAGE` | In the languages you have. Names are not machine-translated. |
+         *     | `name.en` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `name.ar` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `name.fr` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `boundary` | body | yes | required → `REQUIRED`<br>type any → `INVALID_TYPE` | GeoJSON Polygon or MultiPolygon, coordinates as [longitude, latitude]. |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 400 | `BAD_REQUEST` | The municipality already has 100 areas (`details.reason` is `TOO_MANY_AREAS`). |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        post: operations["AreasController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/staff/areas/{areaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an area
+         * @description Removes the name and the outline. No issue changes: issues do not point at areas. Past weekly digests keep the name they were written with.
+         *
+         *     **When to use:** On the screen where managers draw the areas.
+         *
+         *     **Used by:** Staff dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Municipality manager. Any other role gets `FORBIDDEN`.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `areaId` | path | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^are_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | area ID (`are_…`) |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 404 | `NOT_FOUND` | No such area in this municipality. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        delete: operations["AreasController_remove"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename or redraw an area
+         * @description Changes the name, the outline or both. Of the name, only the languages sent are rewritten; an outline replaces the old one whole.
+         *
+         *     **When to use:** On the screen where managers draw the areas.
+         *
+         *     **Used by:** Staff dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Municipality manager. Any other role gets `FORBIDDEN`.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `areaId` | path | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^are_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | area ID (`are_…`) |
+         *     | `name` | body | no | type object → `INVALID_TYPE`<br>at least one language → `AT_LEAST_ONE_LANGUAGE`<br>keys are supported language codes → `UNSUPPORTED_LANGUAGE` | Only the languages to rewrite. The others stay. |
+         *     | `name.en` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `name.ar` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `name.fr` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `boundary` | body | no | type any → `INVALID_TYPE` | The whole new outline. |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 404 | `NOT_FOUND` | No such area in this municipality. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        patch: operations["AreasController_update"];
+        trace?: never;
+    };
+    "/v1/municipalities/{municipalityId}/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The areas of a municipality
+         * @description The named parts of a municipality (neighbourhoods, markets, a stretch of coast) with their outlines, as its managers drew them.
+         *
+         *     **When to use:** To offer a feed per neighbourhood (`GET /v1/issues` with `municipalityId` and `areaId`), draw the areas on the map, and show the name behind the `areaId` of an issue.
+         *
+         *     **Used by:** Resident app
+         *
+         *     **Access:** Public. No login and no device ID needed.
+         *
+         *     **Notes:**
+         *     - Cached by browsers and proxies for 5 minutes.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `municipalityId` | path | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^mun_[a-z0-9-]{3,40}$ → `INVALID_FORMAT` |  |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 404 | `NOT_FOUND` | No such municipality, or it is not live. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        get: operations["PublicAreasController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staff/issues": {
         parameters: {
             query?: never;
@@ -1348,9 +1550,10 @@ export interface paths {
          *     | `category` | query | no | type enum[] → `INVALID_TYPE`<br>min 1 items → `TOO_SMALL`<br>max 100 items → `TOO_BIG` | Comma-separated categories. |
          *     | `severity` | query | no | type enum[] → `INVALID_TYPE`<br>min 1 items → `TOO_SMALL`<br>max 100 items → `TOO_BIG` | Comma-separated severities. |
          *     | `fieldRoleId` | query | no | type string → `INVALID_TYPE`<br>matches ^rol_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | fieldRole ID (`rol_…`) |
+         *     | `areaId` | query | no | type string → `INVALID_TYPE`<br>matches ^are_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | Only issues inside this area, from `GET /v1/staff/areas`. |
          *     | `assignedToMe` | query | no | type enum → `INVALID_TYPE`<br>one of: true, false → `INVALID_VALUE` | `true`: only issues assigned to me. |
          *     | `needsReview` | query | no | type enum → `INVALID_TYPE`<br>one of: true, false → `INVALID_VALUE` | `true`: only issues the AI could not handle. |
-         *     | `sort` | query | no | type enum → `INVALID_TYPE`<br>one of: newest, oldest, most_upvoted, priority → `INVALID_VALUE` | `priority` puts the most urgent first (see `priorityScore`); `most_upvoted` the most supported. |
+         *     | `sort` | query | no | type enum → `INVALID_TYPE`<br>one of: newest, oldest, most_upvoted, priority → `INVALID_VALUE` | `priority` puts the most urgent first (see `priorityScore`), and among issues of the same score the more severe, then the more supported, then the one waiting longest; `most_upvoted` the most supported. |
          *     | `search` | query | no | type string → `INVALID_TYPE`<br>max 100 characters → `TOO_BIG` | Text to find in the title (English, Arabic or French) or the reference code. |
          *     | `cursor` | query | no | type string → `INVALID_TYPE`<br>max 500 characters → `TOO_BIG` | `nextCursor` from the previous page. Leave out for the first page. |
          *     | `limit` | query | no | type integer → `INVALID_TYPE`<br>min 1 → `TOO_SMALL`<br>max 100 → `TOO_BIG` | Items per page (default 20). |
@@ -1382,13 +1585,17 @@ export interface paths {
         };
         /**
          * Dashboard numbers
-         * @description Counts by status, category and severity, plus resolution speed. Covers what the caller can see: Field officers see issues routed to their field role or assigned to them; managers and viewers see every issue of the municipality. Viewers only read: every route that changes an issue answers FORBIDDEN to them. An issue the caller may not see answers NOT_FOUND.
+         * @description Counts by status, category and severity, the resolution rate and speed over the last 30 days, and the latest activity. Covers what the caller can see: Field officers see issues routed to their field role or assigned to them; managers and viewers see every issue of the municipality. Viewers only read: every route that changes an issue answers FORBIDDEN to them. An issue the caller may not see answers NOT_FOUND.
          *
          *     **When to use:** The cards and charts at the top of the staff dashboard.
          *
          *     **Used by:** Staff dashboard
          *
          *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Field officer, Municipality manager, Viewer (read-only). Any other role gets `FORBIDDEN`.
+         *
+         *     **Notes:**
+         *     - `resolutionRate` is of the issues reported in the last 30 days, without rejected reports and duplicates. Show it as a percentage.
+         *     - `recentActivity` holds codes and the issue it is about, never what a person typed. Write your own line for each `type`.
          *
          *     ### Validation
          *
@@ -1430,6 +1637,7 @@ export interface paths {
          *
          *     **Notes:**
          *     - Photo links expire after one hour: reload the issue for fresh ones.
+         *     - The history says why the system decided: a `classified` entry has the category, an `assigned` entry the team and `matchedBy`, a merged report and a `POSSIBLE_DUPLICATE` note have `matchedBy`. What the AI said (`ai`: confidence, verdict, model, prompt) is filled for managers only.
          *
          *     ### Validation
          *
@@ -1721,6 +1929,64 @@ export interface paths {
         patch: operations["IssuesController_assign"];
         trace?: never;
     };
+    "/v1/staff/issues/{issueId}/texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct the title or the description
+         * @description Rewrites some languages of the title, of the description, or of both. Send only the languages to change. A language sent is a person's from then on and no translation ever writes over it. The other languages a person wrote stay as they are; the ones the AI wrote are removed at once and written again from the new text a few seconds later, so they can be missing in the answer. The history gets an `edited` entry by this staff member.
+         *
+         *     **When to use:** When the AI wrote a wrong title, or a translation reads badly. `machineTranslated` on the issue says which languages no person has checked.
+         *
+         *     **Used by:** Staff dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Field officer, Municipality manager. Any other role gets `FORBIDDEN`.
+         *
+         *     **Notes:**
+         *     - A language cannot be removed, only rewritten.
+         *     - The resident's report keeps the words as they were sent; this changes the issue's text only.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `issueId` | path | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^iss_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | issue ID (`iss_…`) |
+         *     | `title` | body | no | type object → `INVALID_TYPE`<br>at least one language → `AT_LEAST_ONE_LANGUAGE`<br>keys are supported language codes → `UNSUPPORTED_LANGUAGE` | Only the languages to rewrite, e.g. `{ "en": "Open manhole" }`. |
+         *     | `title.en` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `title.ar` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `title.fr` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `description` | body | no | type object → `INVALID_TYPE`<br>at least one language → `AT_LEAST_ONE_LANGUAGE`<br>keys are supported language codes → `UNSUPPORTED_LANGUAGE` | Only the languages to rewrite. |
+         *     | `description.en` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `description.ar` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `description.fr` | body | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 2000 characters → `TOO_BIG` |  |
+         *     | `version` | body | yes | required → `REQUIRED`<br>type integer → `INVALID_TYPE`<br>min 1 → `TOO_SMALL` | The `version` you last read. |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 404 | `NOT_FOUND` | No such issue, or one the caller may not see. |
+         *     | 409 | `VERSION_CONFLICT` | Someone changed the issue since you read it. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        patch: operations["IssuesController_editTexts"];
+        trace?: never;
+    };
     "/v1/staff/issues/{issueId}/classification": {
         parameters: {
             query?: never;
@@ -1735,10 +2001,10 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Correct category or severity
-         * @description Sets the category, the severity or both, when the AI got them wrong. The issue stops needing review (`needsReview: false`), and the history gets a `classified` entry by this staff member. Routing does not change.
+         * Correct category, severity or hazards
+         * @description Sets the category, the severity, the hazards or several of them, when the AI got them wrong. `hazards` is the whole right list and replaces the one the AI gave; left out, the list stays. The issue stops needing review (`needsReview: false`), the priority score is computed again at once, and the history gets a `classified` entry by this staff member. Routing does not change.
          *
-         *     **When to use:** On an issue flagged `needsReview`, or whenever staff see the AI chose the wrong category or severity.
+         *     **When to use:** On an issue flagged `needsReview`, or whenever staff see the AI chose the wrong category or severity, or missed or imagined a danger.
          *
          *     **Used by:** Staff dashboard
          *
@@ -1746,6 +2012,7 @@ export interface paths {
          *
          *     **Notes:**
          *     - To send the issue to another team after a category change, use the assignment endpoint.
+         *     - A hazard that can kill (`traffic_hazard`, `electrical`, `fire_risk`, `structural`) lifts the issue to a priority of at least 90; removing it takes that away.
          *
          *     ### Validation
          *
@@ -1756,6 +2023,7 @@ export interface paths {
          *     | `issueId` | path | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^iss_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | issue ID (`iss_…`) |
          *     | `category` | body | no | type enum → `INVALID_TYPE`<br>one of: pothole, road_damage, streetlight, garbage, water_leak, sewage, sidewalk, traffic_sign, fallen_tree, graffiti, stray_animals, other → `INVALID_VALUE` | The right category. |
          *     | `severity` | body | no | type enum → `INVALID_TYPE`<br>one of: low, medium, high, critical → `INVALID_VALUE` | The right severity. |
+         *     | `hazards` | body | no | type enum[] → `INVALID_TYPE`<br>max 8 items → `TOO_BIG` | The whole right list of what makes it dangerous: it replaces the one the AI gave. Empty when nothing does. |
          *     | `version` | body | yes | required → `REQUIRED`<br>type integer → `INVALID_TYPE`<br>min 1 → `TOO_SMALL` | The `version` you last read. |
          *
          *     ### Errors
@@ -1781,7 +2049,7 @@ export interface paths {
         };
         /**
          * Issues on the map
-         * @description Public issues inside the visible area, across every municipality. Rejected and duplicate reports are never shown.
+         * @description Public issues inside the visible area, across every municipality. Rejected and duplicate reports are never shown, nor one that nobody has checked yet.
          *
          *     **When to use:** The public map, on load and after each pan or zoom (debounce it).
          *
@@ -1828,7 +2096,7 @@ export interface paths {
         };
         /**
          * Browse public issues
-         * @description Public issues page by page, with search, filters and sorting, for one municipality or all of them. Rejected and duplicate reports are never shown.
+         * @description Public issues page by page, with search, filters and sorting, for one municipality or all of them. Rejected and duplicate reports are never shown, nor one that nobody has checked yet.
          *
          *     **When to use:** The issue list and cards in the resident app, its "supported" page (`ids`), and the urgent list of the platform admin (`severity=high,critical&status=reported,acknowledged,in_progress`). For the map use `GET /v1/map/issues`.
          *
@@ -1849,6 +2117,7 @@ export interface paths {
          *     | Field | In | Required | Rule → code when it fails | Description |
          *     | --- | --- | --- | --- | --- |
          *     | `municipalityId` | query | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL` | Only this municipality. |
+         *     | `areaId` | query | no | type string → `INVALID_TYPE`<br>matches ^are_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | Only issues inside this area of the municipality, from `GET /v1/municipalities/{municipalityId}/areas`. Needs `municipalityId`. |
          *     | `status` | query | no | type enum[] → `INVALID_TYPE`<br>min 1 items → `TOO_SMALL`<br>max 100 items → `TOO_BIG` | Comma-separated. Default: every public status. |
          *     | `category` | query | no | type enum[] → `INVALID_TYPE`<br>min 1 items → `TOO_SMALL`<br>max 100 items → `TOO_BIG` | Comma-separated categories. |
          *     | `severity` | query | no | type enum[] → `INVALID_TYPE`<br>min 1 items → `TOO_SMALL`<br>max 100 items → `TOO_BIG` | Comma-separated severities. |
@@ -1928,7 +2197,7 @@ export interface paths {
         };
         /**
          * One public issue
-         * @description What the map shows for one issue, plus every status it reached and the photos staff took of the fix. Rejected and duplicate issues are not public.
+         * @description What the map shows for one issue, plus every status it reached and the photos staff took of the fix. Rejected and duplicate issues are not public, nor is one that nobody has checked yet: its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it. Such an issue becomes public when a staff member changes anything on it, or when a later analysis finds a civic issue.
          *
          *     **When to use:** When someone taps an issue on the map, or opens a shared link to it. A resident following their own report uses `GET /v1/reports/mine`.
          *
@@ -1954,7 +2223,7 @@ export interface paths {
          *     | HTTP | Code | When |
          *     | --- | --- | --- |
          *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
-         *     | 404 | `NOT_FOUND` | No such issue, or it was rejected or is a duplicate. |
+         *     | 404 | `NOT_FOUND` | No such issue, or it was rejected, is a duplicate, or waits for someone to check it. |
          *     | 500 | `INTERNAL` | Unexpected server error. |
          */
         get: operations["OverviewController_publicIssue"];
@@ -2022,7 +2291,7 @@ export interface paths {
         };
         /**
          * Platform overview
-         * @description For the platform admin: per municipality, issues by status, open, urgent and needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, and how far behind the index is.
+         * @description For the platform admin: per municipality, issues by status, open, urgent and needing review, resolved in the last 30 days and the oldest open one; plus reports no municipality covers, reports the worker gave up on, and how far behind the index is.
          *
          *     **When to use:** The admin dashboard home.
          *
@@ -2033,6 +2302,7 @@ export interface paths {
          *     **Notes:**
          *     - Read from the issue index, which follows staff changes within seconds (the worker copies them).
          *     - `indexLagSeconds` above a minute means the worker is down or stuck.
+         *     - `givenUpReports` above 0 means reports were lost to an outage longer than a day, or to a fault: show it as a warning.
          *
          *     ### Validation
          *
@@ -2076,6 +2346,7 @@ export interface paths {
          *
          *     **Notes:**
          *     - Does not count towards the 10 reports a day.
+         *     - Only a support that was added counts towards the daily limit; taking one back is never limited.
          *     - The map and the public issue page show the new count within seconds.
          *
          *     ### Validation
@@ -2094,6 +2365,7 @@ export interface paths {
          *     | 401 | `INVALID_DEVICE_ID` | The `X-Device-Id` header is missing or was not issued by this server. |
          *     | 404 | `NOT_FOUND` | No such issue, or it was rejected or is a duplicate. |
          *     | 422 | `INVALID_TRANSITION` | The issue is closed (resolved or can't fix): `reason: ISSUE_CLOSED`. |
+         *     | 429 | `RATE_LIMITED` | The device has supported 30 issues today, or too many devices at its network address have supported this issue today. `details.resetsAt` and `Retry-After` say when to try again. |
          *     | 500 | `INTERNAL` | Unexpected server error. |
          */
         post: operations["SupportController_support"];
@@ -2145,7 +2417,7 @@ export interface paths {
         put?: never;
         /**
          * Follow an issue by email
-         * @description Leaves an email address on an open issue. The address gets an email, in the chosen language, each time staff move the issue on (acknowledged, in progress, resolved, closed). Every email has a link that ends the follow.
+         * @description Leaves an email address on an open issue. The address gets an email, in the chosen language, each time staff move the issue on (acknowledged, in progress, resolved, closed). Every email has a link that ends the follow. Where `confirmationNeeded` is true, the address first gets one email with a confirmation link, and no update before that link is opened.
          *
          *     **When to use:** The "Email me about this" form on the page of an open issue, or of a report in "My reports" once it has an `issueId`.
          *
@@ -2155,6 +2427,7 @@ export interface paths {
          *
          *     **Notes:**
          *     - The address is deleted when the issue is closed. No route ever returns it.
+         *     - When `confirmationNeeded` is true, tell the reader to open the link in the email. An address that does not confirm within 7 days is deleted. Asking again sends the email again, at most 3 a day to one address.
          *
          *     ### Validation
          *
@@ -2177,6 +2450,47 @@ export interface paths {
          *     | 500 | `INTERNAL` | Unexpected server error. |
          */
         post: operations["FollowersController_follow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/followers/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a follow (link of the confirmation email)
+         * @description Confirms the one follow a confirmation link belongs to: from now on its address gets the updates of the issue. A token that was already used, or never existed, gets the same answer.
+         *
+         *     **When to use:** On the page the confirmation link of an email opens: read `token` from the address, send it here, then tell the reader that updates about the report will come by email.
+         *
+         *     **Used by:** Resident app
+         *
+         *     **Access:** Public. No login and no device ID needed.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `token` | body | yes | required → `REQUIRED`<br>type string → `INVALID_TYPE`<br>matches ^[A-Za-z0-9_-]{43}$ → `INVALID_FORMAT` | From the confirmation link. |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        post: operations["FollowersController_confirm"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2264,9 +2578,59 @@ export interface paths {
          *     | 401 | `INVALID_DEVICE_ID` | The `X-Device-Id` header is missing or was not issued by this server. |
          *     | 404 | `NOT_FOUND` | No such issue, or it was rejected or is a duplicate. |
          *     | 422 | `INVALID_TRANSITION` | The issue is closed (resolved or can't fix): `reason: ISSUE_CLOSED`. |
+         *     | 429 | `RATE_LIMITED` | The device has given 30 answers today. `details.resetsAt` and `Retry-After` say when to try again. |
          *     | 500 | `INTERNAL` | Unexpected server error. |
          */
         post: operations["StillThereController_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/reports/unassigned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports no municipality covers
+         * @description The reports sent from a place outside every active outline, newest first, each with where it is and the municipality whose outline is nearest.
+         *
+         *     **When to use:** To see where residents report and no municipality answers: an outline that is too small, or a municipality to bring onto the platform.
+         *
+         *     **Used by:** Master admin dashboard
+         *
+         *     **Access:** Staff sign-in required: send `Authorization: Bearer <accessToken>` from `POST /v1/auth/sign-in`. Allowed roles: Master admin. Any other role gets `FORBIDDEN`.
+         *
+         *     **Notes:**
+         *     - Nothing of what the resident wrote or photographed is in this list.
+         *     - A report leaves the list by itself: within a few minutes of an active outline covering its place, it is handed to that municipality and processed like a new report.
+         *     - `distanceMeters: 0` with a `status` other than `active` means the outline is right and the municipality is not active yet.
+         *
+         *     ### Validation
+         *
+         *     Failures return `400 VALIDATION_FAILED` with one entry per field in `error.details.fields`.
+         *
+         *     | Field | In | Required | Rule → code when it fails | Description |
+         *     | --- | --- | --- | --- | --- |
+         *     | `cursor` | query | no | type string → `INVALID_TYPE`<br>max 500 characters → `TOO_BIG` | `nextCursor` from the previous page. Leave out for the first page. |
+         *     | `limit` | query | no | type integer → `INVALID_TYPE`<br>min 1 → `TOO_SMALL`<br>max 100 → `TOO_BIG` | Items per page (default 20). |
+         *
+         *     ### Errors
+         *
+         *     | HTTP | Code | When |
+         *     | --- | --- | --- |
+         *     | 400 | `VALIDATION_FAILED` | The request has missing or invalid fields. |
+         *     | 401 | `UNAUTHENTICATED` | No access token, or it is invalid or expired. Refresh it, then retry. |
+         *     | 403 | `FORBIDDEN` | Signed in, but the role is not one of the allowed roles. |
+         *     | 500 | `INTERNAL` | Unexpected server error. |
+         */
+        get: operations["AdminController_unassignedReports"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2524,9 +2888,9 @@ export interface paths {
          *
          *     | Field | In | Required | Rule → code when it fails | Description |
          *     | --- | --- | --- | --- | --- |
-         *     | `targetType` | query | no | type enum → `INVALID_TYPE`<br>one of: issue, staff, field_role → `INVALID_VALUE` | Only changes to this kind of record. |
-         *     | `action` | query | no | type enum → `INVALID_TYPE`<br>one of: issue.status_changed, issue.assigned, issue.classified, issue.merged, issue.transferred_out, issue.transferred_in, staff.invited, staff.updated, staff.setup_link_sent, staff.signed_in, staff.password_set, staff.password_changed, field_role.created, field_role.updated → `INVALID_VALUE` | Only this action, for example `staff.signed_in` for a list of sign-ins. |
-         *     | `targetId` | query | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 64 characters → `TOO_BIG` | Only changes to this record: an issue, staff account or field role ID. |
+         *     | `targetType` | query | no | type enum → `INVALID_TYPE`<br>one of: issue, staff, field_role, area → `INVALID_VALUE` | Only changes to this kind of record. |
+         *     | `action` | query | no | type enum → `INVALID_TYPE`<br>one of: issue.status_changed, issue.assigned, issue.classified, issue.edited, issue.merged, issue.transferred_out, issue.transferred_in, staff.invited, staff.updated, staff.setup_link_sent, staff.signed_in, staff.password_set, staff.password_changed, field_role.created, field_role.updated, area.created, area.updated, area.deleted → `INVALID_VALUE` | Only this action, for example `staff.signed_in` for a list of sign-ins. |
+         *     | `targetId` | query | no | type string → `INVALID_TYPE`<br>min 1 characters → `TOO_SMALL`<br>max 64 characters → `TOO_BIG` | Only changes to this record: an issue, staff account, field role or area ID. |
          *     | `actorId` | query | no | type string → `INVALID_TYPE`<br>matches ^acc_[0123456789abcdefghjkmnpqrstvwxyz]{26}$ → `INVALID_FORMAT` | Only changes this staff member made. |
          *     | `cursor` | query | no | type string → `INVALID_TYPE`<br>max 500 characters → `TOO_BIG` | `nextCursor` from the previous page. Leave out for the first page. |
          *     | `limit` | query | no | type integer → `INVALID_TYPE`<br>min 1 → `TOO_SMALL`<br>max 100 → `TOO_BIG` | Items per page (default 20). |
@@ -2569,6 +2933,8 @@ export interface paths {
          *     **Notes:**
          *     - `figures.totals.overdue` and `overdueIssues`: open for 14 days or more, most urgent first. `urgentOpen`: open with severity `high` or `critical`. `previous` is null when the week before had nothing.
          *     - `summary` always has `en`, `ar` and `fr`. Categories and severities are codes: the client words them.
+         *     - `headline` and `highlights` exist only when the AI wrote the digest: otherwise `headline` is null and `highlights` is empty. Each highlight names the overdue issues it is about (`refCodes`, all of them in `figures.overdueIssues`): link them.
+         *     - `figures.totals.reported` does not count rejected reports or issues merged as duplicates.
          *
          *     ### Validation
          *
@@ -4846,10 +5212,15 @@ export interface operations {
                     separate?: "true" | "false";
                     /**
                      * Format: email
-                     * @description Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected.
+                     * @description Optional: an address to email when the status of the resulting issue changes, the same as `POST /v1/issues/{id}/followers`. Kept only until the report is processed; not used when the report is rejected. Where follows are confirmed, the address first gets an email with a link, and no update before that link is opened.
                      * @example resident@example.org
                      */
                     followEmail?: string;
+                    /**
+                     * @description Optional: the category the resident chose or confirmed on the form. Staff see it next to the one the AI decides from the photos; it never replaces that one, except while the AI could not be asked.
+                     * @enum {string}
+                     */
+                    category?: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other";
                     /** @description image/jpeg, image/png, image/webp; up to 8 MB each. */
                     photos: string[];
                 };
@@ -5074,6 +5445,9 @@ export interface operations {
                      * @enum {string}
                      */
                     locale?: "en" | "ar" | "fr";
+                    /** @description Where the pin is, with `lng`: the answer then names the team that would handle it. */
+                    lat?: number;
+                    lng?: number;
                 };
             };
         };
@@ -5087,7 +5461,13 @@ export interface operations {
                     /**
                      * @example {
                      *       "category": "pothole",
-                     *       "confidence": 0.82
+                     *       "confidence": 0.82,
+                     *       "team": {
+                     *         "name": {
+                     *           "en": "Roads and sidewalks",
+                     *           "ar": "الطرقات والأرصفة"
+                     *         }
+                     *       }
                      *     }
                      */
                     "application/json": {
@@ -5098,6 +5478,23 @@ export interface operations {
                         category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
                         /** @description How sure the suggestion is, 0 to 1. */
                         confidence: number;
+                        /** @description The team that handles this category where the pin is, to show as "this goes to ...". Null without `lat` and `lng`, outside every municipality, without a category, or when not exactly one team handles it. A hint: the team is decided after the report is sent. */
+                        team: {
+                            /**
+                             * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                             * @example {
+                             *       "en": "Pothole",
+                             *       "ar": "حفرة"
+                             *     }
+                             */
+                            name: {
+                                en?: string;
+                                ar?: string;
+                                fr?: string;
+                            } & {
+                                [key: string]: string;
+                            };
+                        } | null;
                     };
                 };
             };
@@ -5227,6 +5624,7 @@ export interface operations {
                      *           "status": "routed",
                      *           "issueStatus": "in_progress",
                      *           "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *           "heldBack": false,
                      *           "title": {
                      *             "en": "Pothole near the bakery",
                      *             "ar": "حفرة قرب المخبز"
@@ -5255,10 +5653,12 @@ export interface operations {
                              */
                             issueStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
                             /**
-                             * @description The issue it became part of: open it with `GET /v1/issues/{issueId}`, unless `issueStatus` is `rejected`, `duplicate` or `cant_fix`. Null until it is routed.
+                             * @description The issue it became part of: open it with `GET /v1/issues/{issueId}`, unless `heldBack` is true or `issueStatus` is `rejected`, `duplicate` or `cant_fix`. Null until it is routed.
                              * @example iss_01jf3k8q2m7x9v4t6r1p0s5n8b
                              */
                             issueId: string | null;
+                            /** @description True while the issue waits for the municipality to check it: nobody else sees it yet, and `GET /v1/issues/{issueId}` answers 404. Say that the report is being checked. */
+                            heldBack: boolean;
                             /**
                              * @description The issue's title. Null until it is routed.
                              * @example {
@@ -5480,6 +5880,10 @@ export interface operations {
                      *             "sidewalk",
                      *             "traffic_sign"
                      *           ],
+                     *           "machineTranslated": {
+                     *             "name": [],
+                     *             "description": []
+                     *           },
                      *           "active": true,
                      *           "memberCount": 2
                      *         }
@@ -5523,6 +5927,11 @@ export interface operations {
                             };
                             /** @description Categories this role usually handles. */
                             categories: ("pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other")[];
+                            /** @description The languages of the name and of the description that the AI wrote and no person has checked. */
+                            machineTranslated: {
+                                name: string[];
+                                description: string[];
+                            };
                             active: boolean;
                             memberCount: number;
                         }[];
@@ -5666,6 +6075,10 @@ export interface operations {
                      *         "sidewalk",
                      *         "traffic_sign"
                      *       ],
+                     *       "machineTranslated": {
+                     *         "name": [],
+                     *         "description": []
+                     *       },
                      *       "active": true,
                      *       "memberCount": 2
                      *     }
@@ -5706,6 +6119,11 @@ export interface operations {
                         };
                         /** @description Categories this role usually handles. */
                         categories: ("pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other")[];
+                        /** @description The languages of the name and of the description that the AI wrote and no person has checked. */
+                        machineTranslated: {
+                            name: string[];
+                            description: string[];
+                        };
                         active: boolean;
                         memberCount: number;
                     };
@@ -5819,7 +6237,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
-                     * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                     * @description Only the languages to rewrite. The others a person wrote stay; the ones the AI wrote are written again from the new text.
                      * @example {
                      *       "en": "Pothole",
                      *       "ar": "حفرة"
@@ -5833,7 +6251,7 @@ export interface operations {
                         [key: string]: string;
                     };
                     /**
-                     * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                     * @description Only the languages to rewrite.
                      * @example {
                      *       "en": "Pothole",
                      *       "ar": "حفرة"
@@ -5874,6 +6292,10 @@ export interface operations {
                      *         "sidewalk",
                      *         "traffic_sign"
                      *       ],
+                     *       "machineTranslated": {
+                     *         "name": [],
+                     *         "description": []
+                     *       },
                      *       "active": true,
                      *       "memberCount": 2
                      *     }
@@ -5914,6 +6336,11 @@ export interface operations {
                         };
                         /** @description Categories this role usually handles. */
                         categories: ("pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other")[];
+                        /** @description The languages of the name and of the description that the AI wrote and no person has checked. */
+                        machineTranslated: {
+                            name: string[];
+                            description: string[];
+                        };
                         active: boolean;
                         memberCount: number;
                     };
@@ -6682,6 +7109,966 @@ export interface operations {
             };
         };
     };
+    AreasController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All areas, oldest first. At most 100, not paginated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *           "name": {
+                     *             "en": "Old Souk",
+                     *             "ar": "السوق القديم"
+                     *           },
+                     *           "boundary": {
+                     *             "type": "MultiPolygon",
+                     *             "coordinates": [
+                     *               [
+                     *                 [
+                     *                   [
+                     *                     35.6,
+                     *                     33.96
+                     *                   ],
+                     *                   [
+                     *                     35.61,
+                     *                     33.96
+                     *                   ],
+                     *                   [
+                     *                     35.61,
+                     *                     33.97
+                     *                   ],
+                     *                   [
+                     *                     35.6,
+                     *                     33.97
+                     *                   ],
+                     *                   [
+                     *                     35.6,
+                     *                     33.96
+                     *                   ]
+                     *                 ]
+                     *               ]
+                     *             ]
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        items: {
+                            /**
+                             * @description area ID (`are_…`)
+                             * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            id: string;
+                            /**
+                             * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                             * @example {
+                             *       "en": "Pothole",
+                             *       "ar": "حفرة"
+                             *     }
+                             */
+                            name: {
+                                en?: string;
+                                ar?: string;
+                                fr?: string;
+                            } & {
+                                [key: string]: string;
+                            };
+                            /** @description The outline as GeoJSON, coordinates as [longitude, latitude]. */
+                            boundary: {
+                                /** @enum {string} */
+                                type: "MultiPolygon";
+                                coordinates: (number)[][][][];
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AreasController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description In the languages you have. Names are not machine-translated.
+                     * @example {
+                     *       "en": "Pothole",
+                     *       "ar": "حفرة"
+                     *     }
+                     */
+                    name: {
+                        en?: string;
+                        ar?: string;
+                        fr?: string;
+                    } & {
+                        [key: string]: string;
+                    };
+                    /**
+                     * @description GeoJSON Polygon or MultiPolygon, coordinates as [longitude, latitude].
+                     * @example {
+                     *       "type": "Polygon",
+                     *       "coordinates": [
+                     *         [
+                     *           [
+                     *             35.6,
+                     *             33.96
+                     *           ],
+                     *           [
+                     *             35.66,
+                     *             33.96
+                     *           ],
+                     *           [
+                     *             35.66,
+                     *             34
+                     *           ],
+                     *           [
+                     *             35.6,
+                     *             34
+                     *           ],
+                     *           [
+                     *             35.6,
+                     *             33.96
+                     *           ]
+                     *         ]
+                     *       ]
+                     *     }
+                     */
+                    boundary: {
+                        /** @enum {string} */
+                        type: "Polygon";
+                        coordinates: (number)[][][];
+                    } | {
+                        /** @enum {string} */
+                        type: "MultiPolygon";
+                        coordinates: (number)[][][][];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The new area. The outline always comes back as a MultiPolygon. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *       "name": {
+                     *         "en": "Old Souk",
+                     *         "ar": "السوق القديم"
+                     *       },
+                     *       "boundary": {
+                     *         "type": "MultiPolygon",
+                     *         "coordinates": [
+                     *           [
+                     *             [
+                     *               [
+                     *                 35.6,
+                     *                 33.96
+                     *               ],
+                     *               [
+                     *                 35.61,
+                     *                 33.96
+                     *               ],
+                     *               [
+                     *                 35.61,
+                     *                 33.97
+                     *               ],
+                     *               [
+                     *                 35.6,
+                     *                 33.97
+                     *               ],
+                     *               [
+                     *                 35.6,
+                     *                 33.96
+                     *               ]
+                     *             ]
+                     *           ]
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description area ID (`are_…`)
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        id: string;
+                        /**
+                         * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                         * @example {
+                         *       "en": "Pothole",
+                         *       "ar": "حفرة"
+                         *     }
+                         */
+                        name: {
+                            en?: string;
+                            ar?: string;
+                            fr?: string;
+                        } & {
+                            [key: string]: string;
+                        };
+                        /** @description The outline as GeoJSON, coordinates as [longitude, latitude]. */
+                        boundary: {
+                            /** @enum {string} */
+                            type: "MultiPolygon";
+                            coordinates: (number)[][][][];
+                        };
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` or `BAD_REQUEST` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AreasController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description area ID (`are_…`) */
+                areaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "removed": true
+                     *     }
+                     */
+                    "application/json": {
+                        /** @enum {boolean} */
+                        removed: true;
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AreasController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description area ID (`are_…`) */
+                areaId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Only the languages to rewrite. The others stay.
+                     * @example {
+                     *       "en": "Pothole",
+                     *       "ar": "حفرة"
+                     *     }
+                     */
+                    name?: {
+                        en?: string;
+                        ar?: string;
+                        fr?: string;
+                    } & {
+                        [key: string]: string;
+                    };
+                    /**
+                     * @description The whole new outline.
+                     * @example {
+                     *       "type": "Polygon",
+                     *       "coordinates": [
+                     *         [
+                     *           [
+                     *             35.6,
+                     *             33.96
+                     *           ],
+                     *           [
+                     *             35.66,
+                     *             33.96
+                     *           ],
+                     *           [
+                     *             35.66,
+                     *             34
+                     *           ],
+                     *           [
+                     *             35.6,
+                     *             34
+                     *           ],
+                     *           [
+                     *             35.6,
+                     *             33.96
+                     *           ]
+                     *         ]
+                     *       ]
+                     *     }
+                     */
+                    boundary?: {
+                        /** @enum {string} */
+                        type: "Polygon";
+                        coordinates: (number)[][][];
+                    } | {
+                        /** @enum {string} */
+                        type: "MultiPolygon";
+                        coordinates: (number)[][][][];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The area after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *       "name": {
+                     *         "en": "Old Souk",
+                     *         "ar": "السوق القديم"
+                     *       },
+                     *       "boundary": {
+                     *         "type": "MultiPolygon",
+                     *         "coordinates": [
+                     *           [
+                     *             [
+                     *               [
+                     *                 35.6,
+                     *                 33.96
+                     *               ],
+                     *               [
+                     *                 35.61,
+                     *                 33.96
+                     *               ],
+                     *               [
+                     *                 35.61,
+                     *                 33.97
+                     *               ],
+                     *               [
+                     *                 35.6,
+                     *                 33.97
+                     *               ],
+                     *               [
+                     *                 35.6,
+                     *                 33.96
+                     *               ]
+                     *             ]
+                     *           ]
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description area ID (`are_…`)
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        id: string;
+                        /**
+                         * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                         * @example {
+                         *       "en": "Pothole",
+                         *       "ar": "حفرة"
+                         *     }
+                         */
+                        name: {
+                            en?: string;
+                            ar?: string;
+                            fr?: string;
+                        } & {
+                            [key: string]: string;
+                        };
+                        /** @description The outline as GeoJSON, coordinates as [longitude, latitude]. */
+                        boundary: {
+                            /** @enum {string} */
+                            type: "MultiPolygon";
+                            coordinates: (number)[][][][];
+                        };
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    PublicAreasController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                municipalityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All areas, oldest first. At most 100, not paginated. Empty when the managers drew none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *           "name": {
+                     *             "en": "Old Souk",
+                     *             "ar": "السوق القديم"
+                     *           },
+                     *           "boundary": {
+                     *             "type": "MultiPolygon",
+                     *             "coordinates": [
+                     *               [
+                     *                 [
+                     *                   [
+                     *                     35.6,
+                     *                     33.96
+                     *                   ],
+                     *                   [
+                     *                     35.61,
+                     *                     33.96
+                     *                   ],
+                     *                   [
+                     *                     35.61,
+                     *                     33.97
+                     *                   ],
+                     *                   [
+                     *                     35.6,
+                     *                     33.97
+                     *                   ],
+                     *                   [
+                     *                     35.6,
+                     *                     33.96
+                     *                   ]
+                     *                 ]
+                     *               ]
+                     *             ]
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        items: {
+                            /**
+                             * @description area ID (`are_…`)
+                             * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            id: string;
+                            /**
+                             * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                             * @example {
+                             *       "en": "Pothole",
+                             *       "ar": "حفرة"
+                             *     }
+                             */
+                            name: {
+                                en?: string;
+                                ar?: string;
+                                fr?: string;
+                            } & {
+                                [key: string]: string;
+                            };
+                            /** @description The outline as GeoJSON, coordinates as [longitude, latitude]. */
+                            boundary: {
+                                /** @enum {string} */
+                                type: "MultiPolygon";
+                                coordinates: (number)[][][][];
+                            };
+                        }[];
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
     IssuesController_list: {
         parameters: {
             query?: {
@@ -6693,11 +8080,13 @@ export interface operations {
                 severity?: ("low" | "medium" | "high" | "critical")[];
                 /** @description fieldRole ID (`rol_…`) */
                 fieldRoleId?: string;
+                /** @description Only issues inside this area, from `GET /v1/staff/areas`. */
+                areaId?: string;
                 /** @description `true`: only issues assigned to me. */
                 assignedToMe?: "true" | "false";
                 /** @description `true`: only issues the AI could not handle. */
                 needsReview?: "true" | "false";
-                /** @description `priority` puts the most urgent first (see `priorityScore`); `most_upvoted` the most supported. */
+                /** @description `priority` puts the most urgent first (see `priorityScore`), and among issues of the same score the more severe, then the more supported, then the one waiting longest; `most_upvoted` the most supported. */
                 sort?: "newest" | "oldest" | "most_upvoted" | "priority";
                 /** @description Text to find in the title (English, Arabic or French) or the reference code. */
                 search?: string;
@@ -6739,7 +8128,9 @@ export interface operations {
                      *           "priorityScore": 90,
                      *           "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
                      *           "assigneeId": null,
+                     *           "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
                      *           "needsReview": false,
+                     *           "heldBack": false,
                      *           "version": 3,
                      *           "reportedAt": "2026-12-10T08:15:00.000Z",
                      *           "updatedAt": "2026-12-11T09:00:00.000Z"
@@ -6798,8 +8189,15 @@ export interface operations {
                              * @example acc_01jf3k8q2m7x9v4t6r1p0s5n8b
                              */
                             assigneeId: string | null;
+                            /**
+                             * @description The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.
+                             * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            areaId: string | null;
                             /** @description True when the AI could not classify it: check category and severity by hand. */
                             needsReview: boolean;
+                            /** @description True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue. */
+                            heldBack: boolean;
                             /** @description Send it back when changing the issue; a stale value gets VERSION_CONFLICT. */
                             version: number;
                             /** Format: date-time */
@@ -6944,7 +8342,26 @@ export interface operations {
                      *       },
                      *       "needsReview": 1,
                      *       "resolvedLast30Days": 9,
-                     *       "medianHoursToResolve": 31.5
+                     *       "medianHoursToResolve": 31.5,
+                     *       "averageHoursToResolve": 44.2,
+                     *       "resolutionRate": 0.643,
+                     *       "recentActivity": [
+                     *         {
+                     *           "id": 4821,
+                     *           "type": "status_changed",
+                     *           "issueId": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *           "refCode": "7K3Q-9XPA",
+                     *           "title": {
+                     *             "en": "Deep pothole on the main road",
+                     *             "ar": "حفرة عميقة على الطريق الرئيسي"
+                     *           },
+                     *           "category": "pothole",
+                     *           "fromStatus": "reported",
+                     *           "toStatus": "acknowledged",
+                     *           "actorType": "staff",
+                     *           "at": "2026-12-30T09:12:44.000Z"
+                     *         }
+                     *       ]
                      *     }
                      */
                     "application/json": {
@@ -6964,6 +8381,50 @@ export interface operations {
                         resolvedLast30Days: number;
                         /** @description Over issues resolved in the last 30 days. Null when there are none. */
                         medianHoursToResolve: number | null;
+                        /** @description The mean over the same issues as the median. Null when there are none. */
+                        averageHoursToResolve: number | null;
+                        /** @description Of the issues reported in the last 30 days, the share that is resolved, 0 to 1. Rejected reports and duplicates are not counted. Null when none was reported. */
+                        resolutionRate: number | null;
+                        /** @description The latest new issues, status changes and upvotes, newest first. */
+                        recentActivity: {
+                            /** @description The history entry. Larger is newer. */
+                            id: number;
+                            /** @enum {string} */
+                            type: "created" | "status_changed" | "upvoted";
+                            /**
+                             * @description issue ID (`iss_…`)
+                             * @example iss_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            issueId: string;
+                            refCode: string;
+                            /**
+                             * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                             * @example {
+                             *       "en": "Pothole",
+                             *       "ar": "حفرة"
+                             *     }
+                             */
+                            title: {
+                                en?: string;
+                                ar?: string;
+                                fr?: string;
+                            } & {
+                                [key: string]: string;
+                            };
+                            /** @enum {string} */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other";
+                            /** @enum {string|null} */
+                            fromStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
+                            /**
+                             * @description Set on `status_changed`.
+                             * @enum {string|null}
+                             */
+                            toStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
+                            /** @enum {string} */
+                            actorType: "system" | "staff" | "resident";
+                            /** Format: date-time */
+                            at: string;
+                        }[];
                     };
                 };
             };
@@ -7075,13 +8536,25 @@ export interface operations {
                      *       "priorityScore": 90,
                      *       "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
                      *       "assigneeId": null,
+                     *       "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
                      *       "needsReview": false,
+                     *       "heldBack": false,
                      *       "version": 3,
                      *       "reportedAt": "2026-12-10T08:15:00.000Z",
                      *       "updatedAt": "2026-12-11T09:00:00.000Z",
                      *       "description": {
                      *         "ar": "حفرة كبيرة قرب الفرن",
                      *         "en": "Big pothole near the bakery"
+                     *       },
+                     *       "residentCategory": "pothole",
+                     *       "machineTranslated": {
+                     *         "title": [
+                     *           "ar",
+                     *           "en"
+                     *         ],
+                     *         "description": [
+                     *           "en"
+                     *         ]
                      *       },
                      *       "allowedTransitions": [
                      *         "in_progress",
@@ -7141,7 +8614,54 @@ export interface operations {
                      *           "actorType": "staff",
                      *           "actorId": "acc_01jf3k8q2m7x9v4t6r1p0s5n8e",
                      *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": null,
                      *           "at": "2026-12-11T09:00:00.000Z"
+                     *         },
+                     *         {
+                     *           "id": 11,
+                     *           "type": "assigned",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
+                     *           "matchedBy": "ai",
+                     *           "ai": {
+                     *             "confidence": null,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "match-field-role.v1",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:03.000Z"
+                     *         },
+                     *         {
+                     *           "id": 10,
+                     *           "type": "classified",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": "pothole",
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": {
+                     *             "confidence": 0.86,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "analyze-report.v3",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:02.000Z"
                      *         }
                      *       ]
                      *     }
@@ -7195,8 +8715,15 @@ export interface operations {
                          * @example acc_01jf3k8q2m7x9v4t6r1p0s5n8b
                          */
                         assigneeId: string | null;
+                        /**
+                         * @description The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        areaId: string | null;
                         /** @description True when the AI could not classify it: check category and severity by hand. */
                         needsReview: boolean;
+                        /** @description True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue. */
+                        heldBack: boolean;
                         /** @description Send it back when changing the issue; a stale value gets VERSION_CONFLICT. */
                         version: number;
                         /** Format: date-time */
@@ -7219,6 +8746,16 @@ export interface operations {
                         }) | null;
                         /** @description Statuses the issue can move to now. Show only these buttons. */
                         allowedTransitions: ("reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix")[];
+                        /**
+                         * @description The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.
+                         * @enum {string|null}
+                         */
+                        residentCategory: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                        /** @description The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good. */
+                        machineTranslated: {
+                            title: string[];
+                            description: string[];
+                        };
                         media: {
                             /**
                              * @description media ID (`med_…`)
@@ -7240,7 +8777,7 @@ export interface operations {
                         history: {
                             id: number;
                             /** @enum {string} */
-                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "note";
+                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "edited" | "note";
                             /** @enum {string|null} */
                             fromStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
                             /** @enum {string|null} */
@@ -7256,6 +8793,37 @@ export interface operations {
                              * @enum {string|null}
                              */
                             reason: "NOT_CIVIC" | "CLASSIFICATION_FAILED" | "INSTRUCTIONS_IN_INPUT" | "POSSIBLE_DUPLICATE" | "RESOLUTION_CHECK" | "TRANSFERRED" | "RESIDENTS_SAY_GONE" | null;
+                            /**
+                             * @description On a `classified` entry: the category it set. Null on every other entry.
+                             * @enum {string|null}
+                             */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                            /**
+                             * @description On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.
+                             * @example rol_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            fieldRoleId: string | null;
+                            /**
+                             * @description What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.
+                             * @enum {string|null}
+                             */
+                            matchedBy: "ai" | "rule" | null;
+                            /** @description On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry. */
+                            edited: {
+                                title: string[];
+                                description: string[];
+                            } | null;
+                            /** @description What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI. */
+                            ai: {
+                                /** @description How sure the AI was, 0 to 1. Null when the step has no confidence. */
+                                confidence: number | null;
+                                /** @description The model that answered. Null when a rule did. */
+                                model: string | null;
+                                /** @description The version of the instructions the model was given. */
+                                promptVersion: string | null;
+                                /** @description On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere. */
+                                verdict: string | null;
+                            } | null;
                             /** Format: date-time */
                             at: string;
                         }[];
@@ -7270,7 +8838,7 @@ export interface operations {
                             /** Format: date-time */
                             lastAnswerAt: string | null;
                         };
-                        /** @description What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...). */
+                        /** @description What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`). */
                         hazards: string[];
                         /** @description Why the score is what it is, largest part first. Show your own text per code. */
                         priorityReasons: {
@@ -7465,13 +9033,25 @@ export interface operations {
                      *       "priorityScore": 90,
                      *       "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
                      *       "assigneeId": null,
+                     *       "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
                      *       "needsReview": false,
+                     *       "heldBack": false,
                      *       "version": 3,
                      *       "reportedAt": "2026-12-10T08:15:00.000Z",
                      *       "updatedAt": "2026-12-11T09:00:00.000Z",
                      *       "description": {
                      *         "ar": "حفرة كبيرة قرب الفرن",
                      *         "en": "Big pothole near the bakery"
+                     *       },
+                     *       "residentCategory": "pothole",
+                     *       "machineTranslated": {
+                     *         "title": [
+                     *           "ar",
+                     *           "en"
+                     *         ],
+                     *         "description": [
+                     *           "en"
+                     *         ]
                      *       },
                      *       "allowedTransitions": [
                      *         "in_progress",
@@ -7531,7 +9111,54 @@ export interface operations {
                      *           "actorType": "staff",
                      *           "actorId": "acc_01jf3k8q2m7x9v4t6r1p0s5n8e",
                      *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": null,
                      *           "at": "2026-12-11T09:00:00.000Z"
+                     *         },
+                     *         {
+                     *           "id": 11,
+                     *           "type": "assigned",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
+                     *           "matchedBy": "ai",
+                     *           "ai": {
+                     *             "confidence": null,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "match-field-role.v1",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:03.000Z"
+                     *         },
+                     *         {
+                     *           "id": 10,
+                     *           "type": "classified",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": "pothole",
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": {
+                     *             "confidence": 0.86,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "analyze-report.v3",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:02.000Z"
                      *         }
                      *       ]
                      *     }
@@ -7585,8 +9212,15 @@ export interface operations {
                          * @example acc_01jf3k8q2m7x9v4t6r1p0s5n8b
                          */
                         assigneeId: string | null;
+                        /**
+                         * @description The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        areaId: string | null;
                         /** @description True when the AI could not classify it: check category and severity by hand. */
                         needsReview: boolean;
+                        /** @description True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue. */
+                        heldBack: boolean;
                         /** @description Send it back when changing the issue; a stale value gets VERSION_CONFLICT. */
                         version: number;
                         /** Format: date-time */
@@ -7609,6 +9243,16 @@ export interface operations {
                         }) | null;
                         /** @description Statuses the issue can move to now. Show only these buttons. */
                         allowedTransitions: ("reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix")[];
+                        /**
+                         * @description The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.
+                         * @enum {string|null}
+                         */
+                        residentCategory: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                        /** @description The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good. */
+                        machineTranslated: {
+                            title: string[];
+                            description: string[];
+                        };
                         media: {
                             /**
                              * @description media ID (`med_…`)
@@ -7630,7 +9274,7 @@ export interface operations {
                         history: {
                             id: number;
                             /** @enum {string} */
-                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "note";
+                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "edited" | "note";
                             /** @enum {string|null} */
                             fromStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
                             /** @enum {string|null} */
@@ -7646,6 +9290,37 @@ export interface operations {
                              * @enum {string|null}
                              */
                             reason: "NOT_CIVIC" | "CLASSIFICATION_FAILED" | "INSTRUCTIONS_IN_INPUT" | "POSSIBLE_DUPLICATE" | "RESOLUTION_CHECK" | "TRANSFERRED" | "RESIDENTS_SAY_GONE" | null;
+                            /**
+                             * @description On a `classified` entry: the category it set. Null on every other entry.
+                             * @enum {string|null}
+                             */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                            /**
+                             * @description On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.
+                             * @example rol_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            fieldRoleId: string | null;
+                            /**
+                             * @description What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.
+                             * @enum {string|null}
+                             */
+                            matchedBy: "ai" | "rule" | null;
+                            /** @description On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry. */
+                            edited: {
+                                title: string[];
+                                description: string[];
+                            } | null;
+                            /** @description What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI. */
+                            ai: {
+                                /** @description How sure the AI was, 0 to 1. Null when the step has no confidence. */
+                                confidence: number | null;
+                                /** @description The model that answered. Null when a rule did. */
+                                model: string | null;
+                                /** @description The version of the instructions the model was given. */
+                                promptVersion: string | null;
+                                /** @description On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere. */
+                                verdict: string | null;
+                            } | null;
                             /** Format: date-time */
                             at: string;
                         }[];
@@ -7660,7 +9335,7 @@ export interface operations {
                             /** Format: date-time */
                             lastAnswerAt: string | null;
                         };
-                        /** @description What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...). */
+                        /** @description What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`). */
                         hazards: string[];
                         /** @description Why the score is what it is, largest part first. Show your own text per code. */
                         priorityReasons: {
@@ -8115,13 +9790,25 @@ export interface operations {
                      *       "priorityScore": 90,
                      *       "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
                      *       "assigneeId": null,
+                     *       "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
                      *       "needsReview": false,
+                     *       "heldBack": false,
                      *       "version": 4,
                      *       "reportedAt": "2026-12-10T08:15:00.000Z",
                      *       "updatedAt": "2026-12-11T09:00:00.000Z",
                      *       "description": {
                      *         "ar": "حفرة كبيرة قرب الفرن",
                      *         "en": "Big pothole near the bakery"
+                     *       },
+                     *       "residentCategory": "pothole",
+                     *       "machineTranslated": {
+                     *         "title": [
+                     *           "ar",
+                     *           "en"
+                     *         ],
+                     *         "description": [
+                     *           "en"
+                     *         ]
                      *       },
                      *       "allowedTransitions": [],
                      *       "resolvedAt": null,
@@ -8177,7 +9864,54 @@ export interface operations {
                      *           "actorType": "staff",
                      *           "actorId": "acc_01jf3k8q2m7x9v4t6r1p0s5n8e",
                      *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": null,
                      *           "at": "2026-12-11T09:00:00.000Z"
+                     *         },
+                     *         {
+                     *           "id": 11,
+                     *           "type": "assigned",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
+                     *           "matchedBy": "ai",
+                     *           "ai": {
+                     *             "confidence": null,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "match-field-role.v1",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:03.000Z"
+                     *         },
+                     *         {
+                     *           "id": 10,
+                     *           "type": "classified",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": "pothole",
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": {
+                     *             "confidence": 0.86,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "analyze-report.v3",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:02.000Z"
                      *         }
                      *       ]
                      *     }
@@ -8231,8 +9965,15 @@ export interface operations {
                          * @example acc_01jf3k8q2m7x9v4t6r1p0s5n8b
                          */
                         assigneeId: string | null;
+                        /**
+                         * @description The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        areaId: string | null;
                         /** @description True when the AI could not classify it: check category and severity by hand. */
                         needsReview: boolean;
+                        /** @description True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue. */
+                        heldBack: boolean;
                         /** @description Send it back when changing the issue; a stale value gets VERSION_CONFLICT. */
                         version: number;
                         /** Format: date-time */
@@ -8255,6 +9996,16 @@ export interface operations {
                         }) | null;
                         /** @description Statuses the issue can move to now. Show only these buttons. */
                         allowedTransitions: ("reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix")[];
+                        /**
+                         * @description The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.
+                         * @enum {string|null}
+                         */
+                        residentCategory: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                        /** @description The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good. */
+                        machineTranslated: {
+                            title: string[];
+                            description: string[];
+                        };
                         media: {
                             /**
                              * @description media ID (`med_…`)
@@ -8276,7 +10027,7 @@ export interface operations {
                         history: {
                             id: number;
                             /** @enum {string} */
-                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "note";
+                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "edited" | "note";
                             /** @enum {string|null} */
                             fromStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
                             /** @enum {string|null} */
@@ -8292,6 +10043,37 @@ export interface operations {
                              * @enum {string|null}
                              */
                             reason: "NOT_CIVIC" | "CLASSIFICATION_FAILED" | "INSTRUCTIONS_IN_INPUT" | "POSSIBLE_DUPLICATE" | "RESOLUTION_CHECK" | "TRANSFERRED" | "RESIDENTS_SAY_GONE" | null;
+                            /**
+                             * @description On a `classified` entry: the category it set. Null on every other entry.
+                             * @enum {string|null}
+                             */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                            /**
+                             * @description On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.
+                             * @example rol_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            fieldRoleId: string | null;
+                            /**
+                             * @description What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.
+                             * @enum {string|null}
+                             */
+                            matchedBy: "ai" | "rule" | null;
+                            /** @description On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry. */
+                            edited: {
+                                title: string[];
+                                description: string[];
+                            } | null;
+                            /** @description What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI. */
+                            ai: {
+                                /** @description How sure the AI was, 0 to 1. Null when the step has no confidence. */
+                                confidence: number | null;
+                                /** @description The model that answered. Null when a rule did. */
+                                model: string | null;
+                                /** @description The version of the instructions the model was given. */
+                                promptVersion: string | null;
+                                /** @description On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere. */
+                                verdict: string | null;
+                            } | null;
                             /** Format: date-time */
                             at: string;
                         }[];
@@ -8306,7 +10088,7 @@ export interface operations {
                             /** Format: date-time */
                             lastAnswerAt: string | null;
                         };
-                        /** @description What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...). */
+                        /** @description What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`). */
                         hazards: string[];
                         /** @description Why the score is what it is, largest part first. Show your own text per code. */
                         priorityReasons: {
@@ -8545,13 +10327,25 @@ export interface operations {
                      *       "priorityScore": 90,
                      *       "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
                      *       "assigneeId": null,
+                     *       "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
                      *       "needsReview": false,
+                     *       "heldBack": false,
                      *       "version": 3,
                      *       "reportedAt": "2026-12-10T08:15:00.000Z",
                      *       "updatedAt": "2026-12-11T09:00:00.000Z",
                      *       "description": {
                      *         "ar": "حفرة كبيرة قرب الفرن",
                      *         "en": "Big pothole near the bakery"
+                     *       },
+                     *       "residentCategory": "pothole",
+                     *       "machineTranslated": {
+                     *         "title": [
+                     *           "ar",
+                     *           "en"
+                     *         ],
+                     *         "description": [
+                     *           "en"
+                     *         ]
                      *       },
                      *       "allowedTransitions": [
                      *         "in_progress",
@@ -8611,7 +10405,54 @@ export interface operations {
                      *           "actorType": "staff",
                      *           "actorId": "acc_01jf3k8q2m7x9v4t6r1p0s5n8e",
                      *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": null,
                      *           "at": "2026-12-11T09:00:00.000Z"
+                     *         },
+                     *         {
+                     *           "id": 11,
+                     *           "type": "assigned",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
+                     *           "matchedBy": "ai",
+                     *           "ai": {
+                     *             "confidence": null,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "match-field-role.v1",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:03.000Z"
+                     *         },
+                     *         {
+                     *           "id": 10,
+                     *           "type": "classified",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": "pothole",
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": {
+                     *             "confidence": 0.86,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "analyze-report.v3",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:02.000Z"
                      *         }
                      *       ]
                      *     }
@@ -8665,8 +10506,15 @@ export interface operations {
                          * @example acc_01jf3k8q2m7x9v4t6r1p0s5n8b
                          */
                         assigneeId: string | null;
+                        /**
+                         * @description The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        areaId: string | null;
                         /** @description True when the AI could not classify it: check category and severity by hand. */
                         needsReview: boolean;
+                        /** @description True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue. */
+                        heldBack: boolean;
                         /** @description Send it back when changing the issue; a stale value gets VERSION_CONFLICT. */
                         version: number;
                         /** Format: date-time */
@@ -8689,6 +10537,16 @@ export interface operations {
                         }) | null;
                         /** @description Statuses the issue can move to now. Show only these buttons. */
                         allowedTransitions: ("reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix")[];
+                        /**
+                         * @description The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.
+                         * @enum {string|null}
+                         */
+                        residentCategory: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                        /** @description The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good. */
+                        machineTranslated: {
+                            title: string[];
+                            description: string[];
+                        };
                         media: {
                             /**
                              * @description media ID (`med_…`)
@@ -8710,7 +10568,7 @@ export interface operations {
                         history: {
                             id: number;
                             /** @enum {string} */
-                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "note";
+                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "edited" | "note";
                             /** @enum {string|null} */
                             fromStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
                             /** @enum {string|null} */
@@ -8726,6 +10584,37 @@ export interface operations {
                              * @enum {string|null}
                              */
                             reason: "NOT_CIVIC" | "CLASSIFICATION_FAILED" | "INSTRUCTIONS_IN_INPUT" | "POSSIBLE_DUPLICATE" | "RESOLUTION_CHECK" | "TRANSFERRED" | "RESIDENTS_SAY_GONE" | null;
+                            /**
+                             * @description On a `classified` entry: the category it set. Null on every other entry.
+                             * @enum {string|null}
+                             */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                            /**
+                             * @description On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.
+                             * @example rol_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            fieldRoleId: string | null;
+                            /**
+                             * @description What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.
+                             * @enum {string|null}
+                             */
+                            matchedBy: "ai" | "rule" | null;
+                            /** @description On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry. */
+                            edited: {
+                                title: string[];
+                                description: string[];
+                            } | null;
+                            /** @description What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI. */
+                            ai: {
+                                /** @description How sure the AI was, 0 to 1. Null when the step has no confidence. */
+                                confidence: number | null;
+                                /** @description The model that answered. Null when a rule did. */
+                                model: string | null;
+                                /** @description The version of the instructions the model was given. */
+                                promptVersion: string | null;
+                                /** @description On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere. */
+                                verdict: string | null;
+                            } | null;
                             /** Format: date-time */
                             at: string;
                         }[];
@@ -8740,7 +10629,7 @@ export interface operations {
                             /** Format: date-time */
                             lastAnswerAt: string | null;
                         };
-                        /** @description What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...). */
+                        /** @description What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`). */
                         hazards: string[];
                         /** @description Why the score is what it is, largest part first. Show your own text per code. */
                         priorityReasons: {
@@ -9030,13 +10919,25 @@ export interface operations {
                      *       "priorityScore": 90,
                      *       "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
                      *       "assigneeId": null,
+                     *       "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
                      *       "needsReview": false,
+                     *       "heldBack": false,
                      *       "version": 3,
                      *       "reportedAt": "2026-12-10T08:15:00.000Z",
                      *       "updatedAt": "2026-12-11T09:00:00.000Z",
                      *       "description": {
                      *         "ar": "حفرة كبيرة قرب الفرن",
                      *         "en": "Big pothole near the bakery"
+                     *       },
+                     *       "residentCategory": "pothole",
+                     *       "machineTranslated": {
+                     *         "title": [
+                     *           "ar",
+                     *           "en"
+                     *         ],
+                     *         "description": [
+                     *           "en"
+                     *         ]
                      *       },
                      *       "allowedTransitions": [
                      *         "in_progress",
@@ -9096,7 +10997,54 @@ export interface operations {
                      *           "actorType": "staff",
                      *           "actorId": "acc_01jf3k8q2m7x9v4t6r1p0s5n8e",
                      *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": null,
                      *           "at": "2026-12-11T09:00:00.000Z"
+                     *         },
+                     *         {
+                     *           "id": 11,
+                     *           "type": "assigned",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
+                     *           "matchedBy": "ai",
+                     *           "ai": {
+                     *             "confidence": null,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "match-field-role.v1",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:03.000Z"
+                     *         },
+                     *         {
+                     *           "id": 10,
+                     *           "type": "classified",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": "pothole",
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": {
+                     *             "confidence": 0.86,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "analyze-report.v3",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:02.000Z"
                      *         }
                      *       ]
                      *     }
@@ -9150,8 +11098,15 @@ export interface operations {
                          * @example acc_01jf3k8q2m7x9v4t6r1p0s5n8b
                          */
                         assigneeId: string | null;
+                        /**
+                         * @description The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        areaId: string | null;
                         /** @description True when the AI could not classify it: check category and severity by hand. */
                         needsReview: boolean;
+                        /** @description True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue. */
+                        heldBack: boolean;
                         /** @description Send it back when changing the issue; a stale value gets VERSION_CONFLICT. */
                         version: number;
                         /** Format: date-time */
@@ -9174,6 +11129,16 @@ export interface operations {
                         }) | null;
                         /** @description Statuses the issue can move to now. Show only these buttons. */
                         allowedTransitions: ("reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix")[];
+                        /**
+                         * @description The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.
+                         * @enum {string|null}
+                         */
+                        residentCategory: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                        /** @description The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good. */
+                        machineTranslated: {
+                            title: string[];
+                            description: string[];
+                        };
                         media: {
                             /**
                              * @description media ID (`med_…`)
@@ -9195,7 +11160,7 @@ export interface operations {
                         history: {
                             id: number;
                             /** @enum {string} */
-                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "note";
+                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "edited" | "note";
                             /** @enum {string|null} */
                             fromStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
                             /** @enum {string|null} */
@@ -9211,6 +11176,37 @@ export interface operations {
                              * @enum {string|null}
                              */
                             reason: "NOT_CIVIC" | "CLASSIFICATION_FAILED" | "INSTRUCTIONS_IN_INPUT" | "POSSIBLE_DUPLICATE" | "RESOLUTION_CHECK" | "TRANSFERRED" | "RESIDENTS_SAY_GONE" | null;
+                            /**
+                             * @description On a `classified` entry: the category it set. Null on every other entry.
+                             * @enum {string|null}
+                             */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                            /**
+                             * @description On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.
+                             * @example rol_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            fieldRoleId: string | null;
+                            /**
+                             * @description What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.
+                             * @enum {string|null}
+                             */
+                            matchedBy: "ai" | "rule" | null;
+                            /** @description On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry. */
+                            edited: {
+                                title: string[];
+                                description: string[];
+                            } | null;
+                            /** @description What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI. */
+                            ai: {
+                                /** @description How sure the AI was, 0 to 1. Null when the step has no confidence. */
+                                confidence: number | null;
+                                /** @description The model that answered. Null when a rule did. */
+                                model: string | null;
+                                /** @description The version of the instructions the model was given. */
+                                promptVersion: string | null;
+                                /** @description On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere. */
+                                verdict: string | null;
+                            } | null;
                             /** Format: date-time */
                             at: string;
                         }[];
@@ -9225,7 +11221,545 @@ export interface operations {
                             /** Format: date-time */
                             lastAnswerAt: string | null;
                         };
-                        /** @description What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...). */
+                        /** @description What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`). */
+                        hazards: string[];
+                        /** @description Why the score is what it is, largest part first. Show your own text per code. */
+                        priorityReasons: {
+                            /** @enum {string} */
+                            code: "severity" | "safety_hazard" | "upvotes" | "age" | "life_safety_floor";
+                            /** @description What this part added to the score. */
+                            points: number;
+                        }[];
+                        /**
+                         * @description When the status is `duplicate`: the issue it was merged into.
+                         * @example iss_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        duplicateOf: string | null;
+                        /** @description On a resolved issue: what the AI thinks the photos of the fix show, compared with the photos of the report. `resolved`, `partly_resolved`, `not_resolved`, `different_place` or `cannot_tell`. An opinion for the manager; it changes nothing. Null until the check has run, and when there is no AI. */
+                        resolutionCheck: {
+                            /** @enum {string} */
+                            verdict: "resolved" | "partly_resolved" | "not_resolved" | "different_place" | "cannot_tell";
+                            confidence: number;
+                        } | null;
+                        /**
+                         * @description An open issue the AI thinks may be the same problem, without being sure. Offer the manager to compare the two and merge them. Null once either of the two is closed or moved to another municipality, or when there is none.
+                         * @example iss_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        possibleDuplicateOf: string | null;
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `VERSION_CONFLICT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    IssuesController_editTexts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description issue ID (`iss_…`) */
+                issueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Only the languages to rewrite, e.g. `{ "en": "Open manhole" }`.
+                     * @example {
+                     *       "en": "Pothole",
+                     *       "ar": "حفرة"
+                     *     }
+                     */
+                    title?: {
+                        en?: string;
+                        ar?: string;
+                        fr?: string;
+                    } & {
+                        [key: string]: string;
+                    };
+                    /**
+                     * @description Only the languages to rewrite.
+                     * @example {
+                     *       "en": "Pothole",
+                     *       "ar": "حفرة"
+                     *     }
+                     */
+                    description?: {
+                        en?: string;
+                        ar?: string;
+                        fr?: string;
+                    } & {
+                        [key: string]: string;
+                    };
+                    /** @description The `version` you last read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The issue after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "iss_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *       "refCode": "7K3Q-9XPA",
+                     *       "status": "acknowledged",
+                     *       "category": "pothole",
+                     *       "severity": "high",
+                     *       "title": {
+                     *         "en": "Open manhole on the main road"
+                     *       },
+                     *       "location": {
+                     *         "lat": 33.981,
+                     *         "lng": 35.632
+                     *       },
+                     *       "upvoteCount": 4,
+                     *       "priorityScore": 90,
+                     *       "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
+                     *       "assigneeId": null,
+                     *       "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *       "needsReview": false,
+                     *       "heldBack": false,
+                     *       "version": 4,
+                     *       "reportedAt": "2026-12-10T08:15:00.000Z",
+                     *       "updatedAt": "2026-12-11T09:00:00.000Z",
+                     *       "description": {
+                     *         "ar": "حفرة كبيرة قرب الفرن",
+                     *         "en": "Big pothole near the bakery"
+                     *       },
+                     *       "residentCategory": "pothole",
+                     *       "machineTranslated": {
+                     *         "title": [],
+                     *         "description": [
+                     *           "en"
+                     *         ]
+                     *       },
+                     *       "allowedTransitions": [
+                     *         "in_progress",
+                     *         "rejected",
+                     *         "duplicate"
+                     *       ],
+                     *       "resolvedAt": null,
+                     *       "stillThere": {
+                     *         "due": false,
+                     *         "yes": 2,
+                     *         "no": 0,
+                     *         "lastAnswerAt": "2026-12-20T08:15:00.000Z"
+                     *       },
+                     *       "possibleDuplicateOf": null,
+                     *       "resolutionCheck": null,
+                     *       "hazards": [
+                     *         "traffic_hazard"
+                     *       ],
+                     *       "priorityReasons": [
+                     *         {
+                     *           "code": "life_safety_floor",
+                     *           "points": 32
+                     *         },
+                     *         {
+                     *           "code": "severity",
+                     *           "points": 30
+                     *         },
+                     *         {
+                     *           "code": "safety_hazard",
+                     *           "points": 25
+                     *         },
+                     *         {
+                     *           "code": "upvotes",
+                     *           "points": 2.2
+                     *         },
+                     *         {
+                     *           "code": "age",
+                     *           "points": 0.8
+                     *         }
+                     *       ],
+                     *       "duplicateOf": null,
+                     *       "media": [
+                     *         {
+                     *           "id": "med_01jf3k8q2m7x9v4t6r1p0s5n8d",
+                     *           "kind": "report",
+                     *           "url": "/v1/media/reports/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8d.jpg?exp=1765530000&sig=...",
+                     *           "thumbnailUrl": "/v1/media/reports/2026/12/med_01jf3k8q2m7x9v4t6r1p0s5n8d.jpg.thumb.webp?exp=1765530000&sig=...",
+                     *           "contentType": "image/jpeg"
+                     *         }
+                     *       ],
+                     *       "history": [
+                     *         {
+                     *           "id": 12,
+                     *           "type": "status_changed",
+                     *           "fromStatus": "reported",
+                     *           "toStatus": "acknowledged",
+                     *           "actorType": "staff",
+                     *           "actorId": "acc_01jf3k8q2m7x9v4t6r1p0s5n8e",
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": null,
+                     *           "at": "2026-12-11T09:00:00.000Z"
+                     *         },
+                     *         {
+                     *           "id": 11,
+                     *           "type": "assigned",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
+                     *           "matchedBy": "ai",
+                     *           "ai": {
+                     *             "confidence": null,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "match-field-role.v1",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:03.000Z"
+                     *         },
+                     *         {
+                     *           "id": 10,
+                     *           "type": "classified",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": "pothole",
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": {
+                     *             "confidence": 0.86,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "analyze-report.v3",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:02.000Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        /**
+                         * @description issue ID (`iss_…`)
+                         * @example iss_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        id: string;
+                        /**
+                         * @description Short code to quote on the phone.
+                         * @example 7K3Q-9XPA
+                         */
+                        refCode: string;
+                        /** @enum {string} */
+                        status: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix";
+                        /** @enum {string} */
+                        category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other";
+                        /** @enum {string} */
+                        severity: "low" | "medium" | "high" | "critical";
+                        /**
+                         * @description Short title by language, written by the AI.
+                         * @example {
+                         *       "en": "Pothole",
+                         *       "ar": "حفرة"
+                         *     }
+                         */
+                        title: {
+                            en?: string;
+                            ar?: string;
+                            fr?: string;
+                        } & {
+                            [key: string]: string;
+                        };
+                        location: {
+                            lat: number;
+                            lng: number;
+                        };
+                        /** @description Residents who reported the same thing after the first. */
+                        upvoteCount: number;
+                        /** @description Which issue to look at first: 100 is the most urgent. Sort by it with `sort=priority`. */
+                        priorityScore: number;
+                        /**
+                         * @description The role the issue is routed to.
+                         * @example rol_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        fieldRoleId: string | null;
+                        /**
+                         * @description account ID (`acc_…`)
+                         * @example acc_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        assigneeId: string | null;
+                        /**
+                         * @description The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        areaId: string | null;
+                        /** @description True when the AI could not classify it: check category and severity by hand. */
+                        needsReview: boolean;
+                        /** @description True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue. */
+                        heldBack: boolean;
+                        /** @description Send it back when changing the issue; a stale value gets VERSION_CONFLICT. */
+                        version: number;
+                        /** Format: date-time */
+                        reportedAt: string;
+                        /** Format: date-time */
+                        updatedAt: string;
+                        /**
+                         * @description What the resident wrote, with translations. Null when they wrote nothing.
+                         * @example {
+                         *       "en": "Pothole",
+                         *       "ar": "حفرة"
+                         *     }
+                         */
+                        description: ({
+                            en?: string;
+                            ar?: string;
+                            fr?: string;
+                        } & {
+                            [key: string]: string;
+                        }) | null;
+                        /** @description Statuses the issue can move to now. Show only these buttons. */
+                        allowedTransitions: ("reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix")[];
+                        /**
+                         * @description The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.
+                         * @enum {string|null}
+                         */
+                        residentCategory: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                        /** @description The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good. */
+                        machineTranslated: {
+                            title: string[];
+                            description: string[];
+                        };
+                        media: {
+                            /**
+                             * @description media ID (`med_…`)
+                             * @example med_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            id: string;
+                            /**
+                             * @description Photo from the resident, or proof of the fix.
+                             * @enum {string}
+                             */
+                            kind: "report" | "resolution";
+                            /** @description Signed link, valid for one hour. Use it directly in an <img>. */
+                            url: string;
+                            /** @description The same photo, at most 400 px and always WebP, for lists and previews. */
+                            thumbnailUrl: string;
+                            contentType: string;
+                        }[];
+                        /** @description Newest first, at most 50 entries. */
+                        history: {
+                            id: number;
+                            /** @enum {string} */
+                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "edited" | "note";
+                            /** @enum {string|null} */
+                            fromStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
+                            /** @enum {string|null} */
+                            toStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
+                            /** @enum {string} */
+                            actorType: "system" | "staff" | "resident";
+                            /** @description Staff account ID; null for the system and residents. */
+                            actorId: string | null;
+                            /** @description What a person typed, as typed. Never system text. */
+                            note: string | null;
+                            /**
+                             * @description On entries the system wrote: why. `NOT_CIVIC`: the automatic check found no civic issue. `CLASSIFICATION_FAILED`: the AI could not classify it; staff should check it. `INSTRUCTIONS_IN_INPUT`: the report tried to give the AI orders, so a person should check its classification. `POSSIBLE_DUPLICATE`: the AI thinks this may be the issue in `possibleDuplicateOf`; a manager decides. `RESOLUTION_CHECK`: the AI opinion on the photos of the fix, in `resolutionCheck`. `TRANSFERRED`: another municipality passed the issue on to this one. `RESIDENTS_SAY_GONE`: three residents answered that the problem is no longer there; staff should check. Show your own text for each.
+                             * @enum {string|null}
+                             */
+                            reason: "NOT_CIVIC" | "CLASSIFICATION_FAILED" | "INSTRUCTIONS_IN_INPUT" | "POSSIBLE_DUPLICATE" | "RESOLUTION_CHECK" | "TRANSFERRED" | "RESIDENTS_SAY_GONE" | null;
+                            /**
+                             * @description On a `classified` entry: the category it set. Null on every other entry.
+                             * @enum {string|null}
+                             */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                            /**
+                             * @description On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.
+                             * @example rol_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            fieldRoleId: string | null;
+                            /**
+                             * @description What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.
+                             * @enum {string|null}
+                             */
+                            matchedBy: "ai" | "rule" | null;
+                            /** @description On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry. */
+                            edited: {
+                                title: string[];
+                                description: string[];
+                            } | null;
+                            /** @description What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI. */
+                            ai: {
+                                /** @description How sure the AI was, 0 to 1. Null when the step has no confidence. */
+                                confidence: number | null;
+                                /** @description The model that answered. Null when a rule did. */
+                                model: string | null;
+                                /** @description The version of the instructions the model was given. */
+                                promptVersion: string | null;
+                                /** @description On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere. */
+                                verdict: string | null;
+                            } | null;
+                            /** Format: date-time */
+                            at: string;
+                        }[];
+                        /** Format: date-time */
+                        resolvedAt: string | null;
+                        /** @description What residents answered since staff last changed the status of the issue. */
+                        stillThere: {
+                            /** @description True: ask the resident whether the problem is still there. */
+                            due: boolean;
+                            yes: number;
+                            no: number;
+                            /** Format: date-time */
+                            lastAnswerAt: string | null;
+                        };
+                        /** @description What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`). */
                         hazards: string[];
                         /** @description Why the score is what it is, largest part first. Show your own text per code. */
                         priorityReasons: {
@@ -9416,6 +11950,8 @@ export interface operations {
                      * @enum {string}
                      */
                     severity?: "low" | "medium" | "high" | "critical";
+                    /** @description The whole right list of what makes it dangerous: it replaces the one the AI gave. Empty when nothing does. */
+                    hazards?: ("traffic_hazard" | "pedestrian_hazard" | "electrical" | "flooding" | "fire_risk" | "health_sanitation" | "structural" | "blocked_access")[];
                     /** @description The `version` you last read. */
                     version: number;
                 };
@@ -9447,13 +11983,25 @@ export interface operations {
                      *       "priorityScore": 90,
                      *       "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
                      *       "assigneeId": null,
+                     *       "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
                      *       "needsReview": false,
+                     *       "heldBack": false,
                      *       "version": 4,
                      *       "reportedAt": "2026-12-10T08:15:00.000Z",
                      *       "updatedAt": "2026-12-11T09:00:00.000Z",
                      *       "description": {
                      *         "ar": "حفرة كبيرة قرب الفرن",
                      *         "en": "Big pothole near the bakery"
+                     *       },
+                     *       "residentCategory": "pothole",
+                     *       "machineTranslated": {
+                     *         "title": [
+                     *           "ar",
+                     *           "en"
+                     *         ],
+                     *         "description": [
+                     *           "en"
+                     *         ]
                      *       },
                      *       "allowedTransitions": [
                      *         "in_progress",
@@ -9513,7 +12061,54 @@ export interface operations {
                      *           "actorType": "staff",
                      *           "actorId": "acc_01jf3k8q2m7x9v4t6r1p0s5n8e",
                      *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": null,
                      *           "at": "2026-12-11T09:00:00.000Z"
+                     *         },
+                     *         {
+                     *           "id": 11,
+                     *           "type": "assigned",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": null,
+                     *           "fieldRoleId": "rol_01jf3k8q2m7x9v4t6r1p0s5n8c",
+                     *           "matchedBy": "ai",
+                     *           "ai": {
+                     *             "confidence": null,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "match-field-role.v1",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:03.000Z"
+                     *         },
+                     *         {
+                     *           "id": 10,
+                     *           "type": "classified",
+                     *           "fromStatus": null,
+                     *           "toStatus": null,
+                     *           "actorType": "system",
+                     *           "actorId": null,
+                     *           "note": null,
+                     *           "reason": null,
+                     *           "category": "pothole",
+                     *           "fieldRoleId": null,
+                     *           "matchedBy": null,
+                     *           "edited": null,
+                     *           "ai": {
+                     *             "confidence": 0.86,
+                     *             "model": "google/gemini-3.8-flash",
+                     *             "promptVersion": "analyze-report.v3",
+                     *             "verdict": null
+                     *           },
+                     *           "at": "2026-12-10T14:05:02.000Z"
                      *         }
                      *       ]
                      *     }
@@ -9567,8 +12162,15 @@ export interface operations {
                          * @example acc_01jf3k8q2m7x9v4t6r1p0s5n8b
                          */
                         assigneeId: string | null;
+                        /**
+                         * @description The area the issue is in: the smallest one whose outline covers it, as the outlines are now. Names are in `GET /v1/staff/areas`.
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        areaId: string | null;
                         /** @description True when the AI could not classify it: check category and severity by hand. */
                         needsReview: boolean;
+                        /** @description True while residents cannot see the issue: nobody has checked it yet (its analysis failed, the report gave the AI orders, or the AI saw no civic issue in it). Any change a staff member makes to it shows it to residents, and so does a later analysis that finds a civic issue. */
+                        heldBack: boolean;
                         /** @description Send it back when changing the issue; a stale value gets VERSION_CONFLICT. */
                         version: number;
                         /** Format: date-time */
@@ -9591,6 +12193,16 @@ export interface operations {
                         }) | null;
                         /** @description Statuses the issue can move to now. Show only these buttons. */
                         allowedTransitions: ("reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix")[];
+                        /**
+                         * @description The category the resident chose on the report form; null when they chose none. `category` is what the AI or staff decided: show both when they differ.
+                         * @enum {string|null}
+                         */
+                        residentCategory: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                        /** @description The languages of the title and of the description that the AI wrote and no person has checked. Mark them as such. A language a staff member edits (`PATCH .../texts`) leaves this list for good. */
+                        machineTranslated: {
+                            title: string[];
+                            description: string[];
+                        };
                         media: {
                             /**
                              * @description media ID (`med_…`)
@@ -9612,7 +12224,7 @@ export interface operations {
                         history: {
                             id: number;
                             /** @enum {string} */
-                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "note";
+                            type: "created" | "status_changed" | "assigned" | "upvoted" | "classified" | "edited" | "note";
                             /** @enum {string|null} */
                             fromStatus: "reported" | "acknowledged" | "in_progress" | "resolved" | "rejected" | "duplicate" | "cant_fix" | null;
                             /** @enum {string|null} */
@@ -9628,6 +12240,37 @@ export interface operations {
                              * @enum {string|null}
                              */
                             reason: "NOT_CIVIC" | "CLASSIFICATION_FAILED" | "INSTRUCTIONS_IN_INPUT" | "POSSIBLE_DUPLICATE" | "RESOLUTION_CHECK" | "TRANSFERRED" | "RESIDENTS_SAY_GONE" | null;
+                            /**
+                             * @description On a `classified` entry: the category it set. Null on every other entry.
+                             * @enum {string|null}
+                             */
+                            category: "pothole" | "road_damage" | "streetlight" | "garbage" | "water_leak" | "sewage" | "sidewalk" | "traffic_sign" | "fallen_tree" | "graffiti" | "stray_animals" | "other" | null;
+                            /**
+                             * @description On an `assigned` entry: the team the issue was routed to (null when the routing was cleared). Null on every other entry.
+                             * @example rol_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            fieldRoleId: string | null;
+                            /**
+                             * @description What decided an automatic step. On an `assigned` entry of the system: `ai` when the AI chose the team, `rule` when the fixed category rule did. On an `upvoted` entry that came from a merged report, and on a `POSSIBLE_DUPLICATE` note: `ai` when the AI compared the two, `rule` when distance and category alone decided. Null when a person did it.
+                             * @enum {string|null}
+                             */
+                            matchedBy: "ai" | "rule" | null;
+                            /** @description On an `edited` entry: the languages of the title and of the description a staff member rewrote. Null on every other entry. */
+                            edited: {
+                                title: string[];
+                                description: string[];
+                            } | null;
+                            /** @description What the AI said, on the entries it had a part in. For managers only: null for a viewer and a field officer, and on entries without AI. */
+                            ai: {
+                                /** @description How sure the AI was, 0 to 1. Null when the step has no confidence. */
+                                confidence: number | null;
+                                /** @description The model that answered. Null when a rule did. */
+                                model: string | null;
+                                /** @description The version of the instructions the model was given. */
+                                promptVersion: string | null;
+                                /** @description On a duplicate entry: `same`, `different` or `unsure`. On a `RESOLUTION_CHECK` note: the verdict of `resolutionCheck`. Null elsewhere. */
+                                verdict: string | null;
+                            } | null;
                             /** Format: date-time */
                             at: string;
                         }[];
@@ -9642,7 +12285,7 @@ export interface operations {
                             /** Format: date-time */
                             lastAnswerAt: string | null;
                         };
-                        /** @description What makes it dangerous, as codes the AI saw (`traffic_hazard`, `electrical`, ...). */
+                        /** @description What makes it dangerous, as codes (`traffic_hazard`, `electrical`, ...): what the AI saw, or the list staff put in its place (`PATCH .../classification`). */
                         hazards: string[];
                         /** @description Why the score is what it is, largest part first. Show your own text per code. */
                         priorityReasons: {
@@ -9951,6 +12594,8 @@ export interface operations {
             query?: {
                 /** @description Only this municipality. */
                 municipalityId?: string;
+                /** @description Only issues inside this area of the municipality, from `GET /v1/municipalities/{municipalityId}/areas`. Needs `municipalityId`. */
+                areaId?: string;
                 /** @description Comma-separated. Default: every public status. */
                 status?: ("reported" | "acknowledged" | "in_progress" | "resolved")[];
                 /** @description Comma-separated categories. */
@@ -10257,6 +12902,7 @@ export interface operations {
                      *       "upvoteCount": 2,
                      *       "reportedAt": "2026-12-10T08:15:00.000Z",
                      *       "resolvedAt": "2026-12-12T14:00:00.000Z",
+                     *       "areaId": "are_01jf3k8q2m7x9v4t6r1p0s5n8b",
                      *       "timeline": [
                      *         {
                      *           "status": "reported",
@@ -10323,6 +12969,11 @@ export interface operations {
                         reportedAt: string;
                         /** Format: date-time */
                         resolvedAt: string | null;
+                        /**
+                         * @description The area of the municipality the issue is in: the smallest one whose outline covers it. Null when none does. Names are in `GET /v1/municipalities/{municipalityId}/areas`.
+                         * @example are_01jf3k8q2m7x9v4t6r1p0s5n8b
+                         */
+                        areaId: string | null;
                         /** @description Every status the issue reached, oldest first. No names, notes or staff. */
                         timeline: {
                             /** @enum {string} */
@@ -10591,6 +13242,7 @@ export interface operations {
                      *         }
                      *       ],
                      *       "unassignedReports": 3,
+                     *       "givenUpReports": 0,
                      *       "indexLagSeconds": null
                      *     }
                      */
@@ -10616,6 +13268,8 @@ export interface operations {
                         }[];
                         /** @description Reports no municipality covers. */
                         unassignedReports: number;
+                        /** @description Reports that never became an issue: the worker failed on them until it gave up. Above 0, someone must look at them. */
+                        givenUpReports: number;
                         /** @description Age of the oldest change not yet copied to the index. Null when none is waiting. */
                         indexLagSeconds: number | null;
                     };
@@ -10803,6 +13457,29 @@ export interface operations {
             };
             /** @description `INVALID_TRANSITION` */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `RATE_LIMITED` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11038,7 +13715,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Accepted. The same answer whether or not the address already followed. */
+            /** @description Accepted. The same answer whether or not the address already followed or confirmed. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -11046,12 +13723,15 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "accepted": true
+                     *       "accepted": true,
+                     *       "confirmationNeeded": true
                      *     }
                      */
                     "application/json": {
                         /** @enum {boolean} */
                         accepted: true;
+                        /** @description True while this deployment asks every address to confirm: the address gets an email with a link, and no update before the link is opened. The same for every address. */
+                        confirmationNeeded: boolean;
                     };
                 };
             };
@@ -11126,6 +13806,87 @@ export interface operations {
             };
             /** @description `RATE_LIMITED` */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    FollowersController_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description From the confirmation link. */
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Confirmed, or there was nothing to confirm. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "confirmed": true
+                     *     }
+                     */
+                    "application/json": {
+                        /** @enum {boolean} */
+                        confirmed: true;
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11384,6 +14145,211 @@ export interface operations {
             };
             /** @description `INVALID_TRANSITION` */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `RATE_LIMITED` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `INTERNAL` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    AdminController_unassignedReports: {
+        parameters: {
+            query?: {
+                /** @description `nextCursor` from the previous page. Leave out for the first page. */
+                cursor?: string;
+                /** @description Items per page (default 20). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "reportId": "rep_01jf3k8q2m7x9v4t6r1p0s5n8b",
+                     *           "refCode": "7K3Q-9XPA",
+                     *           "location": {
+                     *             "lat": 33.9812,
+                     *             "lng": 35.6178
+                     *           },
+                     *           "submittedAt": "2026-12-29T08:12:00.000Z",
+                     *           "nearest": {
+                     *             "municipalityId": "mun_jounieh",
+                     *             "name": {
+                     *               "en": "Jounieh",
+                     *               "ar": "جونية"
+                     *             },
+                     *             "status": "active",
+                     *             "distanceMeters": 240
+                     *           }
+                     *         }
+                     *       ],
+                     *       "nextCursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        items: {
+                            /**
+                             * @description report ID (`rep_…`)
+                             * @example rep_01jf3k8q2m7x9v4t6r1p0s5n8b
+                             */
+                            reportId: string;
+                            /** @example 7K3Q-9XPA */
+                            refCode: string;
+                            location: {
+                                lat: number;
+                                lng: number;
+                            };
+                            /** Format: date-time */
+                            submittedAt: string;
+                            /** @description The municipality whose outline is nearest. Null when none has an outline. */
+                            nearest: {
+                                municipalityId: string;
+                                /**
+                                 * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                                 * @example {
+                                 *       "en": "Pothole",
+                                 *       "ar": "حفرة"
+                                 *     }
+                                 */
+                                name: {
+                                    en?: string;
+                                    ar?: string;
+                                    fr?: string;
+                                } & {
+                                    [key: string]: string;
+                                };
+                                /** @enum {string} */
+                                status: "onboarding" | "active" | "suspended";
+                                /** @description 0 when the outline covers the place: the report then waits only because the municipality is not active. */
+                                distanceMeters: number;
+                            } | null;
+                        }[];
+                        /** @description Pass as `cursor` to get the next page. `null` when this is the last page. */
+                        nextCursor: string | null;
+                    };
+                };
+            };
+            /** @description `VALIDATION_FAILED` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `UNAUTHENTICATED` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: {
+                            /**
+                             * @description Translate by this.
+                             * @enum {string}
+                             */
+                            code: "VALIDATION_FAILED" | "BAD_REQUEST" | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "INVALID_DEVICE_ID" | "INVALID_SETUP_TOKEN" | "CHALLENGE_REQUIRED" | "FORBIDDEN" | "NOT_FOUND" | "VERSION_CONFLICT" | "ACCOUNT_DISABLED" | "FILE_TOO_LARGE" | "UNSUPPORTED_FILE_TYPE" | "INVALID_TRANSITION" | "RATE_LIMITED" | "INTERNAL" | "SERVICE_UNAVAILABLE";
+                            /** @description English, for developers. Do not display. */
+                            message: string;
+                            /** @description Extra data for the code, e.g. `fields`. */
+                            details?: Record<string, never>;
+                            /** @description Quote it when reporting a bug. */
+                            requestId: string;
+                        };
+                    };
+                };
+            };
+            /** @description `FORBIDDEN` */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -12362,10 +15328,10 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only changes to this kind of record. */
-                targetType?: "issue" | "staff" | "field_role";
+                targetType?: "issue" | "staff" | "field_role" | "area";
                 /** @description Only this action, for example `staff.signed_in` for a list of sign-ins. */
-                action?: "issue.status_changed" | "issue.assigned" | "issue.classified" | "issue.merged" | "issue.transferred_out" | "issue.transferred_in" | "staff.invited" | "staff.updated" | "staff.setup_link_sent" | "staff.signed_in" | "staff.password_set" | "staff.password_changed" | "field_role.created" | "field_role.updated";
-                /** @description Only changes to this record: an issue, staff account or field role ID. */
+                action?: "issue.status_changed" | "issue.assigned" | "issue.classified" | "issue.edited" | "issue.merged" | "issue.transferred_out" | "issue.transferred_in" | "staff.invited" | "staff.updated" | "staff.setup_link_sent" | "staff.signed_in" | "staff.password_set" | "staff.password_changed" | "field_role.created" | "field_role.updated" | "area.created" | "area.updated" | "area.deleted";
+                /** @description Only changes to this record: an issue, staff account, field role or area ID. */
                 targetId?: string;
                 /** @description Only changes this staff member made. */
                 actorId?: string;
@@ -12439,7 +15405,7 @@ export interface operations {
                              * @description What was done. Show your own text for each code, in the reader’s language.
                              * @enum {string}
                              */
-                            action: "issue.status_changed" | "issue.assigned" | "issue.classified" | "issue.merged" | "issue.transferred_out" | "issue.transferred_in" | "staff.invited" | "staff.updated" | "staff.setup_link_sent" | "staff.signed_in" | "staff.password_set" | "staff.password_changed" | "field_role.created" | "field_role.updated";
+                            action: "issue.status_changed" | "issue.assigned" | "issue.classified" | "issue.edited" | "issue.merged" | "issue.transferred_out" | "issue.transferred_in" | "staff.invited" | "staff.updated" | "staff.setup_link_sent" | "staff.signed_in" | "staff.password_set" | "staff.password_changed" | "field_role.created" | "field_role.updated" | "area.created" | "area.updated" | "area.deleted";
                             /** @description Who did it. */
                             actor: {
                                 /**
@@ -12453,11 +15419,11 @@ export interface operations {
                             /** @description The record that was changed. */
                             target: {
                                 /** @enum {string} */
-                                type: "issue" | "staff" | "field_role";
-                                /** @description An issue, staff account or field role ID, by `type`. Names come from the lists you already have: `GET /v1/staff/members` and `GET /v1/staff/field-roles`. */
+                                type: "issue" | "staff" | "field_role" | "area";
+                                /** @description An issue, staff account, field role or area ID, by `type`. Names come from the lists you already have: `GET /v1/staff/members`, `GET /v1/staff/field-roles` and `GET /v1/staff/areas`. */
                                 id: string;
                             };
-                            /** @description Details of the change, by `action`. Issues always carry `refCode`. Status changes: `fromStatus`, `toStatus`. Assignments: `fieldRoleId`, `assigneeId`. Classifications: `category`, `severity`, `previous`. Merges: `mergedFrom`. Transfers: `fromMunicipalityId`, `toMunicipalityId`. Staff and field role updates: `changed`, the names of the fields that changed, and for staff the new `role` and `active`. Sign-ins and password changes: empty; the target is the person themself. */
+                            /** @description Details of the change, by `action`. Issues always carry `refCode`. Status changes: `fromStatus`, `toStatus`. Assignments: `fieldRoleId`, `assigneeId`. Classifications: `category`, `severity`, `previous`, and `hazards` when the list was corrected. Merges: `mergedFrom`. Transfers: `fromMunicipalityId`, `toMunicipalityId`. Staff, field role and area updates: `changed`, the names of the fields that changed, and for staff the new `role` and `active`. A removed area: its `name`, which is nowhere else afterwards. Sign-ins and password changes: empty; the target is the person themself. */
                             data: {
                                 [key: string]: unknown;
                             };
@@ -12631,9 +15597,22 @@ export interface operations {
                      *               "daysOpen": 21
                      *             }
                      *           },
-                     *           "summary": {
-                     *             "en": "New issues reported: 4. Resolved: 1."
+                     *           "headline": {
+                     *             "en": "More reports, and one road that needs a decision"
                      *           },
+                     *           "summary": {
+                     *             "en": "Twelve new issues were reported and nine were resolved."
+                     *           },
+                     *           "highlights": [
+                     *             {
+                     *               "text": {
+                     *                 "en": "The pothole on the main road has been open for three weeks."
+                     *               },
+                     *               "refCodes": [
+                     *                 "7K3Q-9XPA"
+                     *               ]
+                     *             }
+                     *           ],
                      *           "createdAt": "2026-12-28T06:00:02.000Z"
                      *         }
                      *       ]
@@ -12728,6 +15707,20 @@ export interface operations {
                                 } | null;
                             };
                             /**
+                             * @description One line for the week, written by the AI. Null when the AI wrote nothing.
+                             * @example {
+                             *       "en": "Pothole",
+                             *       "ar": "حفرة"
+                             *     }
+                             */
+                            headline: ({
+                                en?: string;
+                                ar?: string;
+                                fr?: string;
+                            } & {
+                                [key: string]: string;
+                            }) | null;
+                            /**
                              * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
                              * @example {
                              *       "en": "Pothole",
@@ -12741,6 +15734,25 @@ export interface operations {
                             } & {
                                 [key: string]: string;
                             };
+                            /** @description Up to five things worth a look, written by the AI. Empty when it wrote nothing. */
+                            highlights: {
+                                /**
+                                 * @description Text in several languages, keyed by language code. Send the languages you have; the rest are machine-translated.
+                                 * @example {
+                                 *       "en": "Pothole",
+                                 *       "ar": "حفرة"
+                                 *     }
+                                 */
+                                text: {
+                                    en?: string;
+                                    ar?: string;
+                                    fr?: string;
+                                } & {
+                                    [key: string]: string;
+                                };
+                                /** @description The overdue issues the sentence is about, from `figures.overdueIssues`. */
+                                refCodes: string[];
+                            }[];
                             /** Format: date-time */
                             createdAt: string;
                         }[];
