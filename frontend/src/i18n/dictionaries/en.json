@@ -358,7 +358,8 @@
     "closedTitle": "Closed without a repair",
     "closedShow": "Show",
     "closedHide": "Hide",
-    "statsTitle": "Trend and categories"
+    "statsTitle": "Trend and categories",
+    "heldBack": "Not public yet"
   },
   "master": {
     "eyebrow": "MASTER ADMINISTRATOR / ALL MUNICIPALITIES",
@@ -495,7 +496,8 @@
   },
   "mine": {
     "processing": "Being processed…",
-    "unassigned": "Waiting for a municipality"
+    "unassigned": "Waiting for a municipality",
+    "heldBack": "Being checked"
   },
   "photo": {
     "drop": "Drop your photos here",
@@ -577,7 +579,8 @@
     "assignee": "Assigned person",
     "anyone": "Anyone in the team",
     "saveAssignment": "Save assignment",
-    "saved": "Changes saved."
+    "saved": "Changes saved.",
+    "heldBack": "Residents cannot see this issue yet: nobody has checked it. Confirming the classification is enough to show it to them. Rejecting or merging it keeps it out of their sight."
   },
   "transfer": {
     "title": "Wrong municipality?",

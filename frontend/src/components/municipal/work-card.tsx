@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/resident/status-badge";
 import { useI18n } from "@/i18n/provider";
 import type { StaffIssue, Status } from "@/lib/api/types";
+import { awaitsCheck } from "@/lib/held-back";
 import { categoryIcons, supportersOf } from "@/lib/issues";
 
 type Props = {
@@ -28,6 +29,7 @@ export function WorkCard({ issue, teamName, dragging, mode, moves, busy, onSelec
       <div className="work-card-meta">
         <span dir="ltr">{issue.refCode}</span>
         {issue.needsReview && <span className="chip warn"><Icon name="help" size={13}/>{t("work.needsReview")}</span>}
+        {awaitsCheck(issue) && <span className="chip"><Icon name="lock" size={13}/>{t("work.heldBack")}</span>}
         {issue.status === "acknowledged" && <StatusBadge status={issue.status}/>}
       </div>
       <button type="button" className="work-card-title" onClick={onSelect}>{pick(issue.title)}<span className="sr-only"> — {t("work.openReport")}</span></button>

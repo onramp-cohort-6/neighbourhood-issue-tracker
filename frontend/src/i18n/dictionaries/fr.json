@@ -358,7 +358,8 @@
     "closedTitle": "Clos sans réparation",
     "closedShow": "Afficher",
     "closedHide": "Masquer",
-    "statsTitle": "Tendance et catégories"
+    "statsTitle": "Tendance et catégories",
+    "heldBack": "Pas encore public"
   },
   "master": {
     "eyebrow": "ADMINISTRATEUR GÉNÉRAL / TOUTES LES MUNICIPALITÉS",
@@ -495,7 +496,8 @@
   },
   "mine": {
     "processing": "En cours de traitement…",
-    "unassigned": "En attente d’une municipalité"
+    "unassigned": "En attente d’une municipalité",
+    "heldBack": "En cours de vérification"
   },
   "photo": {
     "drop": "Déposez vos photos ici",
@@ -577,7 +579,8 @@
     "assignee": "Personne attribuée",
     "anyone": "N’importe quel membre de l’équipe",
     "saveAssignment": "Enregistrer l’attribution",
-    "saved": "Modifications enregistrées."
+    "saved": "Modifications enregistrées.",
+    "heldBack": "Les habitants ne voient pas encore ce problème : personne ne l’a vérifié. Confirmer la classification suffit à le leur montrer. Le rejeter ou le fusionner le laisse hors de leur vue."
   },
   "transfer": {
     "title": "Mauvaise municipalité ?",

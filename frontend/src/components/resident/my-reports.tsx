@@ -6,10 +6,14 @@ import { QueryState } from "@/components/ui/query-state";
 import { useMunicipalities } from "@/hooks/use-municipalities";
 import { useMyReports } from "@/hooks/use-public-issues";
 import { useI18n } from "@/i18n/provider";
+import type { MyReport } from "@/lib/api/types";
+import { awaitsCheck } from "@/lib/held-back";
 import { StatusBadge } from "./status-badge";
 
 /** These issues left the public site, so there is no page to open for them. */
 const notPublic = ["rejected", "duplicate", "cant_fix"];
+/** A report that is held back is being checked by staff and has no public page yet either. */
+const hasPage = (report: MyReport) => Boolean(report.issueId) && !report.heldBack && !notPublic.includes(report.issueStatus ?? "");
 
 export function MyReports({ onSelect, onReport }: { onSelect: (issueId: string) => void; onReport: () => void }) {
   const { t, pick, formatDate } = useI18n();
@@ -39,9 +43,9 @@ export function MyReports({ onSelect, onReport }: { onSelect: (issueId: string) 
                   const text = <><strong>{title}</strong><small dir="ltr">{report.refCode}</small></>;
                   return (
                     <tr key={report.reportId}>
-                      <td>{issueId && !notPublic.includes(report.issueStatus ?? "") ? <button onClick={() => onSelect(issueId)}>{text}</button> : <span className="table-text">{text}</span>}</td>
+                      <td>{issueId && hasPage(report) ? <button onClick={() => onSelect(issueId)}>{text}</button> : <span className="table-text">{text}</span>}</td>
                       <td>{nameOf(report.municipalityId) || "—"}</td>
-                      <td><StatusBadge status={report.issueStatus ?? "reported"}/></td>
+                      <td>{awaitsCheck({ heldBack: report.heldBack, status: report.issueStatus ?? "reported" }) ? <span className="chip warn">{t("mine.heldBack")}</span> : <StatusBadge status={report.issueStatus ?? "reported"}/>}</td>
                       <td>{formatDate(report.submittedAt)}</td>
                     </tr>
                   );
