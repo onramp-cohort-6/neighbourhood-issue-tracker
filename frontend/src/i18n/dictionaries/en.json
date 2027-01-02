@@ -257,7 +257,7 @@
     },
     "errorConfirmPin": "Confirm your device location, or move the pin to where the issue is.",
     "sending": "Sending…",
-    "limitReached": "You have sent the {count} reports allowed per day. You can still support existing issues.",
+    "limitReached": "You have sent the {count} reports allowed per day. You can send another from {time}, and you can still support existing issues.",
     "errorPhoto": "Please add at least one photo.",
     "errorEmail": "This email address does not look right. Fix it, or leave the field empty.",
     "photo": {
@@ -285,7 +285,11 @@
       "supporters": "Supporters: {count}",
       "supportInstead": "Support instead",
       "differentIssue": "My report is about a different issue.",
-      "next": "You can follow the report under “My reports”."
+      "next": "You can follow the report under “My reports”.",
+      "category": "What is it about?",
+      "categoryUnknown": "Not sure: the municipality decides",
+      "categoryHint": "The municipality sees your choice next to what it reads from the photo.",
+      "team": "This would go to: {team}. The municipality decides once the report is in."
     }
   },
   "detail": {

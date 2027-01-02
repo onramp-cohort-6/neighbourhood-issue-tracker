@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Pin } from "@/components/map/location-picker";
 import { Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
@@ -13,6 +13,7 @@ import { useI18n } from "@/i18n/provider";
 import { asMultipart, publicApi } from "@/lib/api/client";
 import { withDevice } from "@/lib/api/device";
 import { errorText, unwrap } from "@/lib/api/errors";
+import type { Category } from "@/lib/api/types";
 import type { LatLng } from "@/lib/geo";
 import { LocationStep } from "./location-step";
 import { ReviewStep } from "./review-step";
@@ -31,7 +32,7 @@ type StepKey = (typeof stepKeys)[number];
 const MIN_GUESS_LENGTH = 12;
 
 export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
-  const { t, tr, pick, locale } = useI18n();
+  const { t, tr, pick, locale, formatDateTime } = useI18n();
   const queryClient = useQueryClient();
   const picker = usePhotos();
   const [step, setStep] = useState<StepKey>("details");
@@ -39,6 +40,8 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const [description, setDescription] = useState("");
   const [followEmail, setFollowEmail] = useState("");
   const [duplicateChecked, setDuplicateChecked] = useState(false);
+  /** What the resident picked. Undefined until they touch the list, which then shows the guess. */
+  const [picked, setPicked] = useState<Category | "">();
   const [problem, setProblem] = useState("");
 
   const confirmed = pin && !pin.unconfirmed ? { lat: pin.lat, lng: pin.lng } : undefined;
@@ -57,14 +60,20 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const limitReached = quota.data?.remaining === 0;
   // A guess from the words, shown while typing. The photo still decides.
   const typed = useDebounced(description.trim(), 600);
+  // With the place, on the last step, the answer also names the team that would handle it.
+  const place = step === "confirm" ? confirmed : undefined;
   const guess = useQuery({
-    queryKey: ["category-suggestion", typed, locale],
-    queryFn: () => withDevice(header => unwrap(publicApi.POST("/v1/reports/category-suggestion", { params: { header }, body: { description: typed, locale } }))),
+    queryKey: ["category-suggestion", typed, locale, place],
+    queryFn: () => withDevice(header => unwrap(publicApi.POST("/v1/reports/category-suggestion", { params: { header }, body: { description: typed, locale, ...place } }))),
     enabled: typed.length >= MIN_GUESS_LENGTH,
     staleTime: Infinity,
     retry: false,
+    placeholderData: keepPreviousData,
   });
   const guessed = typed.length >= MIN_GUESS_LENGTH && guess.data?.category && guess.data.confidence >= 0.5 ? guess.data.category : null;
+  const category = picked ?? guessed ?? "";
+  // The team belongs to the guess: it says nothing about another category.
+  const team = place && category && category === guessed && !guess.isPlaceholderData ? pick(guess.data?.team?.name) : "";
 
   const send = useMutation({
     mutationFn: () => withDevice(header => {
@@ -76,6 +85,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
       // The resident was shown the open issues nearby and ticked that this is another one.
       if (similar.length > 0 && duplicateChecked) form.append("separate", "true");
       if (followEmail.trim()) form.append("followEmail", followEmail.trim());
+      if (category) form.append("category", category);
       picker.appendTo(form);
       return unwrap(publicApi.POST("/v1/reports", { params: { header }, ...asMultipart(form) }));
     }),
@@ -114,7 +124,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
         ))}
       </ol>
       <div className="dialog-body">
-        {limitReached && <div className="notice warning" role="alert">{t("report.limitReached", { count: quota.data!.limit })}</div>}
+        {limitReached && <div className="notice warning" role="alert">{t("report.limitReached", { count: quota.data!.limit, time: formatDateTime(quota.data!.resetsAt) })}</div>}
         {step === "details" && (
           <div className="form-stack">
             <div>
@@ -137,6 +147,7 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
         {step === "location" && <LocationStep pin={pin} center={center} coverage={coverage} onChange={movePin}/>}
         {step === "confirm" && confirmed && (
           <ReviewStep photos={picker.photos} description={description.trim()} pin={confirmed} coverage={coverage} similar={similar}
+            category={category} onCategory={setPicked} team={team}
             duplicateChecked={duplicateChecked} onDuplicateChecked={setDuplicateChecked} onSupport={onSupport}/>
         )}
         {error && <p className="form-error" role="alert">{error}</p>}
