@@ -14,6 +14,7 @@ export type MyReport = Item<Get<"/v1/reports/mine">>;
 
 export type StaffIssue = Item<Get<"/v1/staff/issues">>;
 export type StaffIssueDetail = Get<"/v1/staff/issues/{issueId}">;
+export type DashboardSummary = Get<"/v1/staff/dashboard/summary">;
 export type FieldRole = Item<Get<"/v1/staff/field-roles">>;
 export type StaffRole = Get<"/v1/auth/me">["role"];
 

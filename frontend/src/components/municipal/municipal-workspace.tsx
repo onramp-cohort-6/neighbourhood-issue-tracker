@@ -14,6 +14,7 @@ import { staffApi } from "@/lib/api/client";
 import { errorText, unwrap } from "@/lib/api/errors";
 import type { Severity, StaffIssue, StaffRole, Status } from "@/lib/api/types";
 import { severities, stageClass, stages, stageStatuses, type Stage } from "@/lib/issues";
+import { BoardFigures, RecentActivity } from "./board-figures";
 import { WorkCard } from "./work-card";
 
 type Props = { cityName: string; role: StaffRole; onSelect: (issueId: string) => void; onToast: (message: string) => void };
@@ -37,12 +38,14 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
   const areaId = areas.some(item => item.id === chosenArea) ? chosenArea : "";
   const [severity, setSeverity] = useState<Severity | "">("");
   const [text, setText] = useState("");
+  const [needsReview, setNeedsReview] = useState(false);
+  const [assignedToMe, setAssignedToMe] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
   const [dragged, setDragged] = useState<StaffIssue | null>(null);
   const [over, setOver] = useState<Stage | null>(null);
 
   const search = useDebounced(text.trim());
-  const filters: BoardFilters = { fieldRoleId: fieldRoleId || undefined, areaId: areaId || undefined, severity: severity || undefined, search };
+  const filters: BoardFilters = { fieldRoleId: fieldRoleId || undefined, areaId: areaId || undefined, severity: severity || undefined, search, needsReview, assignedToMe };
   const columns = {
     reported: useBoardColumn("reported", filters),
     inProgress: useBoardColumn("inProgress", filters),
@@ -143,6 +146,8 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
           <option value="">{t("work.allPriorities")}</option>
           {severities.map(item => <option key={item} value={item}>{t(`severity.${item}`)}</option>)}
         </select>
+        <label className="checkbox-row"><input type="checkbox" checked={needsReview} onChange={event => setNeedsReview(event.target.checked)}/>{t("work.onlyNeedsReview", { count: summary ? formatNumber(summary.needsReview) : "…" })}</label>
+        {mode === "officer" && <label className="checkbox-row"><input type="checkbox" checked={assignedToMe} onChange={event => setAssignedToMe(event.target.checked)}/>{t("work.onlyMine")}</label>}
       </div>
 
       <div className="board-heading"><div><h2>{t(`work.${mode}.boardTitle`)}</h2><p>{t(`work.${mode}.boardText`)}</p></div></div>
@@ -197,6 +202,9 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
               {stages.map(stage => <LoadMore key={stage} query={columns[stage]}/>)}
             </>
           )}
+
+          {summary && <BoardFigures summary={summary}/>}
+          {summary && <RecentActivity items={summary.recentActivity} onSelect={onSelect}/>}
 
           <div className="viewer-departments closed-issues">
             <section>
