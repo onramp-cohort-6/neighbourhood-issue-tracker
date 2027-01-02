@@ -550,7 +550,8 @@
       "not_resolved": "not fixed",
       "different_place": "a different place",
       "cannot_tell": "cannot tell"
-    }
+    },
+    "reclassified": "Category or priority corrected. Category: {category}."
   },
   "actor": {
     "system": "Automatic",

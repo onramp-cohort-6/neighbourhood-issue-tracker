@@ -550,7 +550,8 @@
       "not_resolved": "لم يتم الإصلاح",
       "different_place": "مكان مختلف",
       "cannot_tell": "لا يمكن الجزم"
-    }
+    },
+    "reclassified": "تم تصحيح الفئة أو الأولوية. الفئة: {category}."
   },
   "actor": {
     "system": "تلقائي",
