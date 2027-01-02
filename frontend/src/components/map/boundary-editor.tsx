@@ -52,7 +52,7 @@ export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
     const { L, map } = instance;
     const outlines: LatLngs[] = JSON.parse(backdropKey);
     const points: LatLng[] = JSON.parse(fitKey);
-    const layer = L.layerGroup(outlines.map(outline => L.polygon(outline, { color: "#6b7280", weight: 1.5, dashArray: "5 5", fillOpacity: 0.08, interactive: false }))).addTo(map);
+    const layer = L.layerGroup(outlines.map(outline => L.polygon(outline, { className: "map-outline backdrop", weight: 1.5, dashArray: "5 5", fillOpacity: 0.08, interactive: false }))).addTo(map);
     const corners = points.length > 0 ? points.map(point => [point.lat, point.lng] as [number, number]) : outlines.flatMap(outline => outline.flatMap(polygon => polygon.flat()));
     // Fitted once: fresh issues or a colleague's new area must not move the map under somebody drawing.
     if (corners.length > 0 && fitted.current !== map) {
@@ -65,7 +65,7 @@ export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
   useEffect(() => {
     if (!instance) return;
     shape.current?.remove();
-    shape.current = points.length ? instance.L.polygon(points.map(point => [point.lat, point.lng]), { color: "#2f6b4a" }).addTo(instance.map) : null;
+    shape.current = points.length ? instance.L.polygon(points.map(point => [point.lat, point.lng]), { className: "map-outline" }).addTo(instance.map) : null;
   }, [instance, points]);
 
   return (

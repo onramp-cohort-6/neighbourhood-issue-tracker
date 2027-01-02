@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Photo } from "@/components/ui/photo";
 import { QueryState } from "@/components/ui/query-state";
+import { usePublicAreas } from "@/hooks/use-areas";
 import { useMunicipalities } from "@/hooks/use-municipalities";
 import { useIssue } from "@/hooks/use-public-issues";
 import { useI18n } from "@/i18n/provider";
@@ -23,6 +24,7 @@ export function IssueDetail({ issueId, supported, onSupport, onClose }: Props) {
   const { nameOf } = useMunicipalities();
   const query = useIssue(issueId);
   const issue = query.data;
+  const areaName = pick(usePublicAreas(issue?.areaId ? issue.municipalityId : "").data?.items.find(area => area.id === issue?.areaId)?.name);
   // Answering makes the issue no longer due; the thank-you stays until the dialog closes.
   const [asked, setAsked] = useState(false);
   if (issue?.stillThere.due && !asked) setAsked(true);
@@ -35,7 +37,7 @@ export function IssueDetail({ issueId, supported, onSupport, onClose }: Props) {
             <div className="detail-image"><IssueArtwork category={issue.category}/><StatusBadge status={issue.status}/></div>
             <div className="detail-category"><Icon name={categoryIcons[issue.category]} size={17}/>{t(`category.${issue.category}`)}<span>{t("detail.priority", { priority: t(`severity.${issue.severity}`) })}</span></div>
             <h2>{pick(issue.title)}</h2>
-            <p className="issue-location"><Icon name="pin" size={16}/>{nameOf(issue.municipalityId)}</p>
+            <p className="issue-location"><Icon name="pin" size={16}/>{[areaName, nameOf(issue.municipalityId)].filter(Boolean).join(" · ")}</p>
             <div className="detail-actions">
               <button className={`button ${supported ? "supported" : "secondary"}`} disabled={!onSupport || (issue.status === "resolved" && !supported)} onClick={onSupport}>
                 <Icon name={supported ? "check" : "vote"} size={19}/>{formatNumber(supportersOf(issue))} · {t(supported ? "issue.supported" : "detail.supportThis")}
