@@ -11,11 +11,14 @@ import { useIssueList, useIssueStats } from "@/hooks/use-public-issues";
 import { useI18n } from "@/i18n/provider";
 import { staffApi } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { UnassignedReports } from "./unassigned-reports";
 
 type Props = { onSelect: (issueId: string) => void; onInspect: (municipalityId: string) => void };
 type SortKey = "workload" | "rate" | "name";
 
-const columns = ["municipality", "total", "reported", "inProgress", "resolved", "urgent", "rate", "details"] as const;
+const columns = ["municipality", "total", "reported", "inProgress", "resolved", "urgent", "needsReview", "oldestOpen", "rate", "details"] as const;
+/** The public lists follow the municipalities' data within seconds. Past a minute, the worker is down or stuck. */
+const INDEX_LAG_WORTH_SAYING_SECONDS = 60;
 
 export function MasterDashboard({ onSelect, onInspect }: Props) {
   const { t, pick, locale, formatNumber, formatDate } = useI18n();
@@ -50,6 +53,7 @@ export function MasterDashboard({ onSelect, onInspect }: Props) {
   ] as const;
   const attention = urgent.data?.pages.flatMap(page => page.items) ?? [];
   const error = overview.error ?? names.error;
+  const indexLag = overview.data?.indexLagSeconds ?? 0;
 
   return (
     <section className="dashboard">
@@ -66,6 +70,9 @@ export function MasterDashboard({ onSelect, onInspect }: Props) {
             ))}
           </div>
           {overview.data.unassignedReports > 0 && <div className="notice warning"><Icon name="alert"/><p>{t("master.unassigned", { count: formatNumber(overview.data.unassignedReports) })}</p></div>}
+          {overview.data.givenUpReports > 0 && <div className="notice warning"><Icon name="alert"/><p>{t("master.givenUp", { count: formatNumber(overview.data.givenUpReports) })}</p></div>}
+          {indexLag > INDEX_LAG_WORTH_SAYING_SECONDS && <div className="notice warning"><Icon name="clock"/><p>{t("master.indexLag", { minutes: formatNumber(Math.ceil(indexLag / 60)) })}</p></div>}
+          {overview.data.unassignedReports > 0 && <UnassignedReports/>}
 
           <div className="dashboard-grid">
             <section className="panel">
@@ -97,6 +104,7 @@ export function MasterDashboard({ onSelect, onInspect }: Props) {
                 {rows.map(row => (
                   <tr key={row.municipalityId}>
                     <th scope="row">{row.label}</th><td>{formatNumber(row.total)}</td><td>{formatNumber(row.byStatus.reported)}</td><td>{formatNumber(row.inProgress)}</td><td>{formatNumber(row.byStatus.resolved)}</td><td>{formatNumber(row.urgent)}</td>
+                    <td>{formatNumber(row.needsReview)}</td><td>{row.oldestOpenAt ? formatDate(row.oldestOpenAt) : <span className="muted">—</span>}</td>
                     <td>{row.rate === null ? <span className="muted">{t("master.noReports")}</span> : (
                       <div className="performance-rate"><progress max={100} value={row.rate} aria-label={t("master.rateLabel", { city: row.label })}/><span>{formatNumber(Math.round(row.rate))}%</span></div>
                     )}</td>
