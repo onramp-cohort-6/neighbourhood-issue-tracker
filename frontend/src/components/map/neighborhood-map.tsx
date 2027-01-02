@@ -45,6 +45,8 @@ export function NeighborhoodMap({ issues, fitTo, areas, cityName, onSelect, onMo
 
   // A support changes the list but not where the issues are, and must not move the map.
   const area = (fitTo ?? []).filter(issue => isInLebanon(issue.location)).map(issue => `${issue.location.lat},${issue.location.lng}`).join(" ");
+  /** The issues are read and none has a place: not the same as still being on their way. */
+  const noIssues = fitTo !== undefined && !area;
   useEffect(() => {
     if (!instance || !area) return;
     const points = area.split(" ").map(point => point.split(",").map(Number) as [number, number]);
@@ -54,10 +56,12 @@ export function NeighborhoodMap({ issues, fitTo, areas, cityName, onSelect, onMo
   useEffect(() => {
     if (!instance || !areas?.length) return;
     const { L, map } = instance;
-    const outlines = L.layerGroup(areas.map(area => L.polygon(toLatLngs(area.boundary), { className: "map-outline", weight: 1.5, fillOpacity: 0.06, interactive: false })
+    const outlines = L.featureGroup(areas.map(area => L.polygon(toLatLngs(area.boundary), { className: "map-outline", weight: 1.5, fillOpacity: 0.06, interactive: false })
       .bindTooltip(textLabel(pick(area.name)), { permanent: true, direction: "center", className: "area-label" }))).addTo(map);
+    // With no issue to open on, the map would stay on the whole country, the outlines somewhere off the screen.
+    if (noIssues) map.fitBounds(outlines.getBounds(), { padding: [40, 40], maxZoom: 15 });
     return () => { outlines.remove(); };
-  }, [instance, areas, pick]);
+  }, [instance, areas, pick, noIssues]);
 
   useEffect(() => {
     if (!instance) return;
