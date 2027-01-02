@@ -24,6 +24,8 @@ export type Severity = PublicIssue["severity"];
 type Body<Path extends keyof paths, Method extends "post" | "patch"> =
   paths[Path] extends Record<Method, { requestBody?: { content: { "application/json": infer Sent } } }> ? Sent : never;
 
+export type Hazard = NonNullable<Body<"/v1/staff/issues/{issueId}/classification", "patch">["hazards"]>[number];
+
 export type Member = Item<Get<"/v1/staff/members">>;
 export type MemberInvite = Body<"/v1/staff/members", "post">;
 export type MemberChange = Body<"/v1/staff/members/{accountId}", "patch">;

@@ -11,7 +11,7 @@ import { useI18n } from "@/i18n/provider";
 import { asMultipart, staffApi } from "@/lib/api/client";
 import { errorText, unwrap } from "@/lib/api/errors";
 import type { Category, Severity, StaffIssueDetail, Status } from "@/lib/api/types";
-import { categories, severities } from "@/lib/issues";
+import { categories, hazards, severities } from "@/lib/issues";
 
 type ActionProps = { issue: StaffIssueDetail; onDone: (message: string) => void };
 type Props = { issue: StaffIssueDetail; manager: boolean; municipalityId: string; onClose: () => void; onToast: (message: string) => void };
@@ -105,10 +105,14 @@ function ClassificationForm({ issue, onDone }: ActionProps) {
   const { t } = useI18n();
   const [category, setCategory] = useState<Category>(issue.category);
   const [severity, setSeverity] = useState<Severity>(issue.severity);
+  const [dangers, setDangers] = useState<string[]>(issue.hazards);
+  const sameDangers = dangers.length === issue.hazards.length && dangers.every(item => issue.hazards.includes(item));
   const save = useIssueChange(issue.id, () => unwrap(staffApi.PATCH("/v1/staff/issues/{issueId}/classification", {
-    params: { path: { issueId: issue.id } }, body: { category, severity, version: issue.version },
+    params: { path: { issueId: issue.id } },
+    // The list of dangers replaces the one the AI gave, so it is only sent when someone changed it.
+    body: { category, severity, ...(!sameDangers && { hazards: hazards.filter(item => dangers.includes(item)) }), version: issue.version },
   })), () => onDone(t("review.saved")));
-  const unchanged = category === issue.category && severity === issue.severity;
+  const unchanged = category === issue.category && severity === issue.severity && sameDangers;
   // Saving an unchanged one confirms what the AI chose, and shows a held-back issue to residents.
   const toConfirm = issue.needsReview || issue.heldBack;
 
@@ -117,11 +121,21 @@ function ClassificationForm({ issue, onDone }: ActionProps) {
       <div className="form-row">
         <label>{t("table.category")}
           <select value={category} onChange={event => setCategory(event.target.value as Category)}>{categories.map(item => <option key={item} value={item}>{t(`category.${item}`)}</option>)}</select>
+          {issue.residentCategory && issue.residentCategory !== category && <small className="field-hint">{t("review.residentCategory", { category: t(`category.${issue.residentCategory}`) })}</small>}
         </label>
         <label>{t("review.priority")}
           <select value={severity} onChange={event => setSeverity(event.target.value as Severity)}>{severities.map(item => <option key={item} value={item}>{t(`severity.${item}`)}</option>)}</select>
         </label>
       </div>
+      <fieldset className="choice-grid">
+        <legend>{t("review.hazards")}</legend>
+        {hazards.map(item => (
+          <label key={item} className="checkbox-row">
+            <input type="checkbox" checked={dangers.includes(item)} onChange={event => setDangers(event.target.checked ? [...dangers, item] : dangers.filter(other => other !== item))}/>{t(`hazard.${item}`)}
+          </label>
+        ))}
+      </fieldset>
+      <small className="field-hint">{t("review.hazardsHint")}</small>
       <Failure error={save.error}/>
       <button className="button secondary" type="submit" disabled={save.isPending || (unchanged && !toConfirm)}>{t(unchanged && toConfirm ? "review.confirmClassification" : "review.saveClassification")}</button>
     </form>

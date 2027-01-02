@@ -1,5 +1,5 @@
 import type { IconName } from "@/components/ui/icon";
-import type { Category, Severity, Status } from "./api/types";
+import type { Category, Hazard, Severity, Status } from "./api/types";
 
 // Keys come from the API. Display names live in the dictionaries (`category.*`, `status.*`, ...).
 export const categories = [
@@ -7,6 +7,10 @@ export const categories = [
   "water_leak", "sewage", "fallen_tree", "graffiti", "stray_animals", "other",
 ] as const satisfies readonly Category[];
 export const severities = ["critical", "high", "medium", "low"] as const satisfies readonly Severity[];
+/** What can make an issue dangerous. The first four can kill: each lifts the issue near the top by itself. */
+export const hazards = [
+  "traffic_hazard", "electrical", "fire_risk", "structural", "pedestrian_hazard", "flooding", "health_sanitation", "blocked_access",
+] as const satisfies readonly Hazard[];
 
 /** What residents can see. Rejected, duplicate and unfixable issues are not public. */
 export const publicStatuses = ["reported", "acknowledged", "in_progress", "resolved"] as const satisfies readonly Status[];
