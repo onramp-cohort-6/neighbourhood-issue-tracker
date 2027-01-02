@@ -593,6 +593,21 @@ i.slice-5 { background: var(--neutral); }
   }
 }
 
+/* ---------- Board: the last 30 days ---------- */
+.board-figures {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.board-figures h2 {
+  font-size: 15px;
+}
+.attention-item time {
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 /* ---------- Areas ---------- */
 .areas-layout {
   display: grid;

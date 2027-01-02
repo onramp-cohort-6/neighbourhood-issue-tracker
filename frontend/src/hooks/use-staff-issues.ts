@@ -6,7 +6,16 @@ import { hasCode, unwrap } from "@/lib/api/errors";
 import type { Severity, StaffIssueDetail } from "@/lib/api/types";
 import { stageStatuses, type Stage } from "@/lib/issues";
 
-export type BoardFilters = { fieldRoleId?: string; areaId?: string; severity?: Severity; search?: string };
+export type BoardFilters = {
+  fieldRoleId?: string;
+  areaId?: string;
+  severity?: Severity;
+  search?: string;
+  /** Only the issues the AI could not classify, or was told to leave to a person. */
+  needsReview?: boolean;
+  /** Only the issues assigned to the person who is signed in. */
+  assignedToMe?: boolean;
+};
 
 const firstPage: string | undefined = undefined;
 const detailKey = (issueId: string) => ["staff", "issue", issueId];
@@ -21,6 +30,8 @@ export function useBoardColumn(stage: Stage | "closed", filters: BoardFilters, e
           status: stageStatuses[stage],
           fieldRoleId: filters.fieldRoleId,
           areaId: filters.areaId,
+          needsReview: filters.needsReview ? "true" : undefined,
+          assignedToMe: filters.assignedToMe ? "true" : undefined,
           severity: filters.severity && [filters.severity],
           search: filters.search || undefined,
           sort: stage === "reported" || stage === "inProgress" ? "priority" : "newest",

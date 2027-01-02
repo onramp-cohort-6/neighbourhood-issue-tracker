@@ -364,7 +364,25 @@
     "statsTitle": "Tendance et catégories",
     "heldBack": "Pas encore public",
     "area": "Secteur",
-    "allAreas": "Tous les secteurs"
+    "allAreas": "Tous les secteurs",
+    "figures": {
+      "title": "30 derniers jours",
+      "resolved": "Résolus",
+      "rate": "Taux de résolution",
+      "median": "Délai habituel de résolution",
+      "average": "Délai moyen de résolution",
+      "days": "{count} j"
+    },
+    "onlyNeedsReview": "À vérifier ({count})",
+    "onlyMine": "Qui me sont attribués",
+    "activity": {
+      "title": "Activité récente",
+      "text": "Nouveaux signalements, changements de statut et soutiens, du plus récent au plus ancien.",
+      "created": "Nouveau signalement",
+      "status_changed": "Désormais : {status}",
+      "upvoted": "Soutenu par un habitant",
+      "empty": "Rien ne s’est encore passé."
+    }
   },
   "master": {
     "eyebrow": "ADMINISTRATEUR GÉNÉRAL / TOUTES LES MUNICIPALITÉS",

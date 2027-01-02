@@ -364,7 +364,25 @@
     "statsTitle": "Trend and categories",
     "heldBack": "Not public yet",
     "area": "Area",
-    "allAreas": "All areas"
+    "allAreas": "All areas",
+    "figures": {
+      "title": "Last 30 days",
+      "resolved": "Resolved",
+      "rate": "Resolution rate",
+      "median": "Typical time to resolve",
+      "average": "Average time to resolve",
+      "days": "{count} days"
+    },
+    "onlyNeedsReview": "Needs a check ({count})",
+    "onlyMine": "Assigned to me",
+    "activity": {
+      "title": "Recent activity",
+      "text": "New reports, status changes and support, newest first.",
+      "created": "New report",
+      "status_changed": "Now {status}",
+      "upvoted": "Supported by a resident",
+      "empty": "Nothing has happened yet."
+    }
   },
   "master": {
     "eyebrow": "MASTER ADMINISTRATOR / ALL MUNICIPALITIES",
