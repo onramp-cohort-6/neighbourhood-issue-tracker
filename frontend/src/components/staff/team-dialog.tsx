@@ -7,7 +7,7 @@ import { useI18n } from "@/i18n/provider";
 import type { Category, FieldRole } from "@/lib/api/types";
 import { categories } from "@/lib/issues";
 import { Failure } from "./failure";
-import { hasText, LocalizedFields, namesOf, toLocalized } from "./localized-fields";
+import { hasText, LocalizedFields, namesOf, rewritten, toLocalized } from "./localized-fields";
 
 type Props = { team?: FieldRole; onClose: () => void; onToast: (message: string) => void };
 
@@ -26,8 +26,10 @@ export function TeamDialog({ team, onClose, onToast }: Props) {
     const complete = hasText(name) && hasText(description);
     setIncomplete(!complete);
     if (!complete) return;
+    // Of an existing team only what was rewritten is sent: the translations the API made stay its own, and follow the text.
+    const texts = team ? { name: rewritten(name, team.name), description: rewritten(description, team.description) } : { name: toLocalized(name), description: toLocalized(description) };
     save.mutate(
-      { fieldRoleId: team?.id, name: toLocalized(name), description: toLocalized(description), categories: chosen, ...(team && { active }) },
+      { fieldRoleId: team?.id, ...texts, categories: chosen, ...(team && { active }) },
       { onSuccess: () => { onToast(t("team.saved")); onClose(); } },
     );
   }
