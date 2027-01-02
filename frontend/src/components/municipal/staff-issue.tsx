@@ -21,7 +21,7 @@ type Props = { issueId: string; role: StaffRole; municipalityId: string; onClose
 
 /** Everything the municipality may see of an issue, and the actions of the person's role. */
 export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: Props) {
-  const { t, pick, formatNumber } = useI18n();
+  const { t, pick, locale, formatNumber } = useI18n();
   const query = useStaffIssue(issueId);
   const issue = query.data;
 
@@ -33,6 +33,7 @@ export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: 
             <Photos issue={issue}/>
             <div className="detail-category"><Icon name={categoryIcons[issue.category]} size={17}/>{t(`category.${issue.category}`)}<span>{t("detail.priority", { priority: t(`severity.${issue.severity}`) })}</span></div>
             <h2>{pick(issue.title)}</h2>
+            {issue.machineTranslated.title.includes(locale) && <p className="ai-note"><Icon name="spark" size={14}/>{t("review.aiWritten")}</p>}
             <p className="issue-location"><Icon name="pin" size={16}/>
               <a href={`https://www.openstreetmap.org/?mlat=${issue.location.lat}&mlon=${issue.location.lng}#map=18/${issue.location.lat}/${issue.location.lng}`} target="_blank" rel="noreferrer" dir="ltr">{formatCoords(issue.location)}</a>
               {" · "}{t("report.review.supporters", { count: formatNumber(supportersOf(issue)) })}

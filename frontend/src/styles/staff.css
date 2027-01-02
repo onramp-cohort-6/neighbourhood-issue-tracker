@@ -379,6 +379,21 @@ i.slice-5 { background: var(--neutral); }
   gap: 10px;
   background: var(--card-2);
 }
+.text-editor > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.text-editor[open] > summary {
+  margin-bottom: 4px;
+}
+.ai-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
 .priority-reasons {
   display: grid;
   gap: 5px;
