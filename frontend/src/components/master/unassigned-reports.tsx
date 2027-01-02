@@ -10,6 +10,7 @@ import { staffApi } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { UnassignedReport } from "@/lib/api/types";
 import { formatCoords } from "@/lib/geo";
+import { fullDate } from "./full-date";
 
 const firstPage: string | undefined = undefined;
 const columns = ["report", "place", "sent", "nearest"] as const;
@@ -20,7 +21,7 @@ const columns = ["report", "place", "sent", "nearest"] as const;
  * Closed at first: there can be many, and the dashboard below matters as much.
  */
 export function UnassignedReports() {
-  const { t, pick, formatDate, formatNumber } = useI18n();
+  const { t, pick, locale, formatNumber } = useI18n();
   const [open, setOpen] = useState(false);
   const query = useInfiniteQuery({
     enabled: open,
@@ -56,7 +57,7 @@ export function UnassignedReports() {
                 <tr key={report.reportId}>
                   <th scope="row" dir="ltr">{report.refCode}</th>
                   <td><a dir="ltr" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${report.location.lat}&mlon=${report.location.lng}#map=16/${report.location.lat}/${report.location.lng}`}>{formatCoords(report.location)}</a></td>
-                  <td>{formatDate(report.submittedAt)}</td>
+                  <td>{fullDate(locale, report.submittedAt)}</td>
                   <td>{nearest(report)}</td>
                 </tr>
               ))}

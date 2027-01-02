@@ -11,6 +11,7 @@ import { useIssueList, useIssueStats } from "@/hooks/use-public-issues";
 import { useI18n } from "@/i18n/provider";
 import { staffApi } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
+import { fullDate } from "./full-date";
 import { UnassignedReports } from "./unassigned-reports";
 
 type Props = { onSelect: (issueId: string) => void; onInspect: (municipalityId: string) => void };
@@ -104,7 +105,7 @@ export function MasterDashboard({ onSelect, onInspect }: Props) {
                 {rows.map(row => (
                   <tr key={row.municipalityId}>
                     <th scope="row">{row.label}</th><td>{formatNumber(row.total)}</td><td>{formatNumber(row.byStatus.reported)}</td><td>{formatNumber(row.inProgress)}</td><td>{formatNumber(row.byStatus.resolved)}</td><td>{formatNumber(row.urgent)}</td>
-                    <td>{formatNumber(row.needsReview)}</td><td>{row.oldestOpenAt ? formatDate(row.oldestOpenAt) : <span className="muted">—</span>}</td>
+                    <td>{formatNumber(row.needsReview)}</td><td>{row.oldestOpenAt ? fullDate(locale, row.oldestOpenAt) : <span className="muted">—</span>}</td>
                     <td>{row.rate === null ? <span className="muted">{t("master.noReports")}</span> : (
                       <div className="performance-rate"><progress max={100} value={row.rate} aria-label={t("master.rateLabel", { city: row.label })}/><span>{formatNumber(Math.round(row.rate))}%</span></div>
                     )}</td>
