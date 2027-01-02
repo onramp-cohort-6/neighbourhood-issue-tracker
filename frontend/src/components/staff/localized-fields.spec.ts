@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasText, namesOf, rewritten, toLocalized } from "./localized-fields";
+import { emptied, hasText, namesOf, rewritten, toLocalized } from "./localized-fields";
 
 describe("names in three languages", () => {
   it("reads the three languages of a stored name", () => {
@@ -20,5 +20,10 @@ describe("names in three languages", () => {
 
   it("leaves a language that was emptied as it is stored", () => {
     expect(rewritten({ en: "Roads", ar: "", fr: "" }, { en: "Roads", ar: "الطرق" })).toBeUndefined();
+  });
+
+  it("names the saved languages the form left empty", () => {
+    expect(emptied({ en: "Roads", ar: " ", fr: "" }, { en: "Roads", ar: "الطرق" })).toEqual(["ar"]);
+    expect(emptied({ en: "Roads", ar: "", fr: "" })).toEqual([]);
   });
 });

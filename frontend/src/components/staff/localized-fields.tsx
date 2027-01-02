@@ -23,6 +23,12 @@ export function rewritten(names: Names, before: LocalizedText): LocalizedText | 
   return Object.keys(changed).length > 0 ? changed : undefined;
 }
 
+/**
+ * The languages a saved text has and the form left empty. Where the API rewrites only the languages
+ * it is sent (teams, areas), such a language would stay as it was, so the form must not pass for saved.
+ */
+export const emptied = (names: Names, before?: LocalizedText): Locale[] => locales.filter(language => before?.[language]?.trim() && !names[language].trim());
+
 export const hasText = (names: Names) => locales.some(language => names[language].trim());
 
 type Props = { label: string; value: Names; onChange: (value: Names) => void; maxLength: number; multiline?: boolean };
