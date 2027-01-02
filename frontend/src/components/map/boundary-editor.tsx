@@ -4,14 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import type * as LeafletTypes from "leaflet";
 import { useT } from "@/i18n/provider";
 import type { Boundary } from "@/lib/api/types";
-import { parseBoundary, toBoundary } from "@/lib/boundary";
+import { parseBoundary, toBoundary, type LatLngs } from "@/lib/boundary";
 import { defaultCenter, type LatLng } from "@/lib/geo";
 import { useLeafletMap } from "./use-leaflet-map";
 
-type Props = { onChange: (boundary?: Boundary) => void };
+type Props = {
+  onChange: (boundary?: Boundary) => void;
+  /** Outlines that are already there, drawn in grey under the new one. The map opens on them. */
+  backdrop?: LatLngs[];
+  /** Where the map opens when there is no backdrop. */
+  fitTo?: LatLng[];
+};
 
-/** Draws the area of a municipality: each click adds a corner. A GeoJSON file can be pasted instead. */
-export function BoundaryEditor({ onChange }: Props) {
+/** Draws an outline, of a municipality or of an area: each click adds a corner. A GeoJSON file can be pasted instead. */
+export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
   const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const shape = useRef<LeafletTypes.Polygon | null>(null);
@@ -35,6 +41,20 @@ export function BoundaryEditor({ onChange }: Props) {
     instance.map.on("click", click);
     return () => { instance.map.off("click", click); };
   }, [instance]);
+
+  // The lists are new on every render of the parent; their text is not.
+  const backdropKey = JSON.stringify(backdrop ?? []);
+  const fitKey = JSON.stringify(fitTo ?? []);
+  useEffect(() => {
+    if (!instance) return;
+    const { L, map } = instance;
+    const outlines: LatLngs[] = JSON.parse(backdropKey);
+    const points: LatLng[] = JSON.parse(fitKey);
+    const layer = L.layerGroup(outlines.map(outline => L.polygon(outline, { color: "#6b7280", weight: 1.5, dashArray: "5 5", fillOpacity: 0.08, interactive: false }))).addTo(map);
+    const corners = outlines.length > 0 ? outlines.flatMap(outline => outline.flatMap(polygon => polygon.flat())) : points.map(point => [point.lat, point.lng] as [number, number]);
+    if (corners.length > 0) map.fitBounds(L.latLngBounds(corners), { padding: [30, 30], maxZoom: 16 });
+    return () => { layer.remove(); };
+  }, [instance, backdropKey, fitKey]);
 
   useEffect(() => {
     if (!instance) return;

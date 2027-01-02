@@ -3,7 +3,7 @@ import type { Role } from "@/lib/session";
 
 export type View =
   | "overview" | "explore" | "map" | "mine" | "supported"
-  | "municipal" | "team" | "activity" | "digest" | "settings"
+  | "municipal" | "team" | "activity" | "digest" | "areas" | "settings"
   | "master" | "municipalities" | "account";
 
 type NavItem = { view: View; icon: IconName };
@@ -13,7 +13,10 @@ export function navigationFor(role: Role): NavItem[] {
   const settings: NavItem = { view: "settings", icon: "settings" };
   if (role === "master_admin") return [{ view: "master", icon: "grid" }, { view: "municipalities", icon: "building" }, settings, account];
   if (role === "municipality_manager") {
-    return [{ view: "municipal", icon: "list" }, { view: "team", icon: "people" }, { view: "activity", icon: "clock" }, { view: "digest", icon: "chart" }, settings, account];
+    return [
+      { view: "municipal", icon: "list" }, { view: "team", icon: "people" }, { view: "activity", icon: "clock" }, { view: "digest", icon: "chart" },
+      { view: "areas", icon: "map" }, settings, account,
+    ];
   }
   if (role === "viewer") return [{ view: "municipal", icon: "list" }, { view: "digest", icon: "chart" }, account];
   if (role !== "resident") return [{ view: "municipal", icon: "list" }, account];

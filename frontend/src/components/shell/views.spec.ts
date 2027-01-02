@@ -22,6 +22,11 @@ describe("what each role can open", () => {
     expect(canOpen("field_officer", "digest")).toBe(false);
   });
 
+  it("keeps the areas for managers", () => {
+    expect(canOpen("municipality_manager", "areas")).toBe(true);
+    for (const role of ["field_officer", "viewer", "master_admin", "resident"] as const) expect(canOpen(role, "areas")).toBe(false);
+  });
+
   it("lets the platform administrator manage municipalities and inspect one", () => {
     expect(navigationFor("master_admin").map(item => item.view)).toEqual(["master", "municipalities", "settings", "account"]);
     expect(canOpen("master_admin", "municipal")).toBe(true);

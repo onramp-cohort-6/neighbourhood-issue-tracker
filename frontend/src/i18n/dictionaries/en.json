@@ -88,7 +88,8 @@
     "municipalities": "Municipalities",
     "account": "My account",
     "digest": "Reports & statistics",
-    "settings": "Settings"
+    "settings": "Settings",
+    "areas": "Areas"
   },
   "sidebar": {
     "allMunicipalities": "All municipalities",
@@ -793,7 +794,9 @@
     "PEER_ACCOUNT": "A new link for another manager must come from the platform administrator.",
     "REOPEN_WINDOW_PASSED": "This issue was resolved more than 7 days ago and can no longer be reopened.",
     "RESOLVE_NEEDS_PHOTO": "Add at least one photo of the repair.",
-    "ISSUE_CLOSED": "This issue is closed and can no longer be changed."
+    "ISSUE_CLOSED": "This issue is closed and can no longer be changed.",
+    "TOO_MANY_AREAS": "This municipality already has as many areas as it can have. Remove one first.",
+    "boundary_TOO_BIG": "This outline has too many corners. Draw a simpler one."
   },
   "follow": {
     "title": "Hear when this moves",
@@ -851,7 +854,8 @@
     "master": "Dashboard",
     "municipalities": "Towns",
     "account": "Account",
-    "supported": "Supported"
+    "supported": "Supported",
+    "areas": "Areas"
   },
   "theme": {
     "useLight": "Switch to light mode",
@@ -899,5 +903,23 @@
     "action": "Confirm",
     "done": "Done. You will get an email each time this issue moves. A link that is too old does nothing: if you waited long before opening it, follow the issue again from its page.",
     "badLink": "This link is not complete. Open it again from the email."
+  },
+  "areas": {
+    "eyebrow": "{city} / AREAS",
+    "title": "Name the parts of your municipality.",
+    "text": "Draw each neighbourhood, market or street once. An issue inside an outline belongs to that area at once: the board can filter by it, residents can browse it, and the weekly summary names the busiest ones.",
+    "add": "Add an area",
+    "edit": "Change an area",
+    "empty": "No areas yet. Add the first one to filter the board by neighbourhood.",
+    "name": "Name",
+    "outline": "Outline",
+    "outlineDraw": "An issue whose pin is inside this outline is in the area. The other areas are shown in grey.",
+    "outlineReplace": "An outline is already saved, shown in grey. Draw a new one only to replace it.",
+    "needsOutline": "Draw the outline first: at least three corners.",
+    "saved": "Area saved.",
+    "remove": "Remove this area",
+    "removeConfirm": "I want to remove this area. No issue changes.",
+    "removed": "Area removed.",
+    "mapLabel": "Map of the areas. Select one to change it."
   }
 }
