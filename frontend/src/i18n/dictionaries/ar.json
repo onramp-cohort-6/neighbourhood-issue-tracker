@@ -872,7 +872,8 @@
     "highlights": "يستحق الانتباه",
     "hotspots": "أكثر المناطق بلاغات:",
     "overdueList": "مفتوحة منذ أكثر من 14 يومًا: {count}",
-    "daysOpen": "{days} يومًا"
+    "daysOpen": "{days} يومًا",
+    "issueGone": "غير موجود: ربما لم يعد تابعًا لهذه البلدية"
   },
   "bottomNav": {
     "overview": "الرئيسية",

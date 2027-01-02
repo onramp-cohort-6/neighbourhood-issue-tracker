@@ -95,7 +95,7 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
           {view === "municipal" && municipalStaff && <MunicipalWorkspace cityName={cityName} role={municipalStaff.role} onSelect={setSelected} onToast={setToast}/>}
           {view === "team" && municipalStaff && <TeamPage cityName={cityName} selfId={municipalStaff.id} onToast={setToast}/>}
           {view === "activity" && municipalStaff && <AuditLog cityName={cityName} onSelect={setSelected}/>}
-          {view === "digest" && municipalStaff && <DigestPage cityName={cityName} municipalityId={municipalityId}/>}
+          {view === "digest" && municipalStaff && <DigestPage cityName={cityName} municipalityId={municipalityId} onSelect={setSelected}/>}
           {view === "areas" && municipalStaff && <AreasPage cityName={cityName} municipalityId={municipalityId} onToast={setToast}/>}
           {view === "account" && session.kind === "staff" && <AccountPage staff={session.staff} cityName={cityName} onToast={setToast}/>}
           {view === "settings" && session.kind === "staff" && <BrandingSettings key={municipalityId} platform={role === "master_admin"} municipalityId={municipalityId} cityName={cityName} onToast={setToast}/>}

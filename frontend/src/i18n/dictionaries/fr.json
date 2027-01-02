@@ -872,7 +872,8 @@
     "highlights": "À regarder",
     "hotspots": "Secteurs les plus actifs :",
     "overdueList": "Ouverts depuis plus de 14 jours : {count}",
-    "daysOpen": "{days} jours"
+    "daysOpen": "{days} jours",
+    "issueGone": "introuvable : il a peut-être quitté cette municipalité"
   },
   "bottomNav": {
     "overview": "Accueil",
