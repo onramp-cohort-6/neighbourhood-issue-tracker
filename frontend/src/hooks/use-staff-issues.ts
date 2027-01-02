@@ -6,7 +6,7 @@ import { hasCode, unwrap } from "@/lib/api/errors";
 import type { Severity, StaffIssueDetail } from "@/lib/api/types";
 import { stageStatuses, type Stage } from "@/lib/issues";
 
-export type BoardFilters = { fieldRoleId?: string; severity?: Severity; search?: string };
+export type BoardFilters = { fieldRoleId?: string; areaId?: string; severity?: Severity; search?: string };
 
 const firstPage: string | undefined = undefined;
 const detailKey = (issueId: string) => ["staff", "issue", issueId];
@@ -20,6 +20,7 @@ export function useBoardColumn(stage: Stage | "closed", filters: BoardFilters, e
         query: {
           status: stageStatuses[stage],
           fieldRoleId: filters.fieldRoleId,
+          areaId: filters.areaId,
           severity: filters.severity && [filters.severity],
           search: filters.search || undefined,
           sort: stage === "reported" || stage === "inProgress" ? "priority" : "newest",

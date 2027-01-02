@@ -7,6 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Photo } from "@/components/ui/photo";
 import { QueryState } from "@/components/ui/query-state";
+import { useAreas } from "@/hooks/use-areas";
 import { useStaffIssue } from "@/hooks/use-staff-issues";
 import type { DictionaryKey } from "@/i18n/dictionaries";
 import { useI18n } from "@/i18n/provider";
@@ -27,6 +28,7 @@ export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: 
   const issue = query.data;
   // The title is not always shown in the reader's language: this is the order `pick` falls back in.
   const titleLanguage = !issue ? undefined : issue.title[locale] ? locale : issue.title.en ? "en" : Object.keys(issue.title).find(language => issue.title[language]);
+  const areaName = pick(useAreas().data?.items.find(area => area.id === issue?.areaId)?.name);
 
   return (
     <Dialog title={issue ? t("detail.title", { id: issue.refCode }) : t("detail.loading")} onClose={onClose} side>
@@ -39,6 +41,7 @@ export function StaffIssue({ issueId, role, municipalityId, onClose, onToast }: 
             {titleLanguage && issue.machineTranslated.title.includes(titleLanguage) && <p className="ai-note"><Icon name="spark" size={14}/>{t("review.aiWritten")}</p>}
             <p className="issue-location"><Icon name="pin" size={16}/>
               <a href={`https://www.openstreetmap.org/?mlat=${issue.location.lat}&mlon=${issue.location.lng}#map=18/${issue.location.lat}/${issue.location.lng}`} target="_blank" rel="noreferrer" dir="ltr">{formatCoords(issue.location)}</a>
+              {areaName && ` · ${areaName}`}
               {" · "}{t("report.review.supporters", { count: formatNumber(supportersOf(issue)) })}
             </p>
             <p className="detail-description">{pick(issue.description) || t("detail.noDescription")}</p>
