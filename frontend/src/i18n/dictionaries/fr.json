@@ -18,7 +18,8 @@
     "retry": "Réessayer",
     "save": "Enregistrer",
     "edit": "Modifier",
-    "done": "Terminé"
+    "done": "Terminé",
+    "toApp": "Aller sur Baladi"
   },
   "brand": {
     "name": "Baladi",
@@ -763,7 +764,8 @@
     "email": "Adresse e-mail",
     "placeholder": "vous@exemple.com",
     "action": "Suivre",
-    "done": "C’est fait. Si cette adresse ne suivait pas encore ce signalement, elle le suit maintenant."
+    "done": "C’est fait. Si cette adresse ne suivait pas encore ce signalement, elle le suit maintenant.",
+    "confirm": "Si cette adresse n’est pas encore confirmée, nous lui avons envoyé un e-mail : ouvrez-le et appuyez sur Confirmer pour recevoir les mises à jour. Si aucun e-mail n’arrive, l’adresse est déjà confirmée ou a reçu ses e-mails de confirmation pour aujourd’hui."
   },
   "stillThere": {
     "title": "Est-ce toujours là ?",
@@ -778,8 +780,7 @@
     "text": "Vous ne recevrez plus d’e-mails sur ce signalement. Vous pourrez le suivre de nouveau depuis sa page.",
     "action": "Arrêter les e-mails",
     "done": "C’est fait. Vous ne recevrez plus d’e-mails sur ce signalement.",
-    "badLink": "Ce lien est incomplet. Rouvrez-le depuis l’e-mail.",
-    "toApp": "Aller sur Baladi"
+    "badLink": "Ce lien est incomplet. Rouvrez-le depuis l’e-mail."
   },
   "digest": {
     "eyebrow": "{city} / RÉSUMÉ HEBDOMADAIRE",
@@ -854,5 +855,12 @@
     "others": "Autres",
     "total": "Total",
     "empty": "Rien à afficher pour le moment."
+  },
+  "confirmFollow": {
+    "heading": "Confirmer votre adresse e-mail",
+    "text": "Confirmez, et nous vous écrivons à chaque avancée de ce signalement. Chaque e-mail contient un lien pour arrêter.",
+    "action": "Confirmer",
+    "done": "C’est fait. Vous recevrez un e-mail à chaque avancée de ce signalement. Un lien trop ancien ne fait rien : si vous avez attendu longtemps avant de l’ouvrir, suivez de nouveau le signalement depuis sa page.",
+    "badLink": "Ce lien est incomplet. Rouvrez-le depuis l’e-mail."
   }
 }

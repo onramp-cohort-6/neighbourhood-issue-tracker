@@ -13,7 +13,7 @@ export function FollowBox({ issueId }: { issueId: string }) {
   const follow = useFollow(issueId);
   const [email, setEmail] = useState("");
 
-  if (follow.isSuccess) return <div className="notice" role="status"><Icon name="check"/><p>{t("follow.done")}</p></div>;
+  if (follow.isSuccess) return <div className="notice" role="status"><Icon name="check"/><p>{t(follow.data.confirmationNeeded ? "follow.confirm" : "follow.done")}</p></div>;
   return (
     <form className="follow-box" onSubmit={event => { event.preventDefault(); follow.mutate({ email: email.trim(), locale }); }}>
       <h3>{t("follow.title")}</h3>

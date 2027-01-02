@@ -18,7 +18,8 @@
     "retry": "Try again",
     "save": "Save",
     "edit": "Edit",
-    "done": "Done"
+    "done": "Done",
+    "toApp": "Go to Baladi"
   },
   "brand": {
     "name": "Baladi",
@@ -763,7 +764,8 @@
     "email": "Email address",
     "placeholder": "you@example.com",
     "action": "Follow",
-    "done": "Done. If this address was not following yet, it is now."
+    "done": "Done. If this address was not following yet, it is now.",
+    "confirm": "If this address is not confirmed yet, we have emailed it: open the email and press Confirm, and updates start. If no email comes, the address is confirmed already or has had today’s confirmation emails."
   },
   "stillThere": {
     "title": "Is this still there?",
@@ -778,8 +780,7 @@
     "text": "You will no longer get emails about this issue. You can follow it again from its page.",
     "action": "Stop the emails",
     "done": "Done. You will get no more emails about this issue.",
-    "badLink": "This link is not complete. Open it again from the email.",
-    "toApp": "Go to Baladi"
+    "badLink": "This link is not complete. Open it again from the email."
   },
   "digest": {
     "eyebrow": "{city} / WEEKLY SUMMARY",
@@ -854,5 +855,12 @@
     "others": "Others",
     "total": "Total",
     "empty": "Nothing to show yet."
+  },
+  "confirmFollow": {
+    "heading": "Confirm your email address",
+    "text": "Confirm, and we email you each time this issue moves. Every email has a link to stop.",
+    "action": "Confirm",
+    "done": "Done. You will get an email each time this issue moves. A link that is too old does nothing: if you waited long before opening it, follow the issue again from its page.",
+    "badLink": "This link is not complete. Open it again from the email."
   }
 }
