@@ -360,7 +360,9 @@
     "closedShow": "Afficher",
     "closedHide": "Masquer",
     "statsTitle": "Tendance et catégories",
-    "heldBack": "Pas encore public"
+    "heldBack": "Pas encore public",
+    "area": "Secteur",
+    "allAreas": "Tous les secteurs"
   },
   "master": {
     "eyebrow": "ADMINISTRATEUR GÉNÉRAL / TOUTES LES MUNICIPALITÉS",
@@ -713,7 +715,8 @@
     "targets": {
       "issue": "Problèmes",
       "staff": "Personnel",
-      "field_role": "Équipes"
+      "field_role": "Équipes",
+      "area": "Secteurs"
     },
     "actions": {
       "issue_status_changed": "A modifié le statut d’un problème",
@@ -729,8 +732,13 @@
       "staff_password_set": "A choisi un mot de passe à partir d’un lien",
       "staff_password_changed": "A changé son mot de passe",
       "field_role_created": "A créé une équipe",
-      "field_role_updated": "A modifié une équipe"
-    }
+      "field_role_updated": "A modifié une équipe",
+      "issue_edited": "A corrigé le titre ou la description d’un problème",
+      "area_created": "A ajouté un secteur",
+      "area_updated": "A modifié un secteur",
+      "area_deleted": "A supprimé un secteur"
+    },
+    "removedArea": "Un secteur supprimé"
   },
   "account": {
     "eyebrow": "VOTRE COMPTE",

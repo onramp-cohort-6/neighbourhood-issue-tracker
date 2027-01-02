@@ -360,7 +360,9 @@
     "closedShow": "عرض",
     "closedHide": "إخفاء",
     "statsTitle": "الاتجاه والفئات",
-    "heldBack": "غير منشور بعد"
+    "heldBack": "غير منشور بعد",
+    "area": "المنطقة",
+    "allAreas": "كل المناطق"
   },
   "master": {
     "eyebrow": "المدير العام / كل البلديات",
@@ -713,7 +715,8 @@
     "targets": {
       "issue": "البلاغات",
       "staff": "الموظفون",
-      "field_role": "الفرق"
+      "field_role": "الفرق",
+      "area": "المناطق"
     },
     "actions": {
       "issue_status_changed": "غيّر حالة بلاغ",
@@ -729,8 +732,13 @@
       "staff_password_set": "اختار كلمة مرور من رابط",
       "staff_password_changed": "غيّر كلمة مروره",
       "field_role_created": "أنشأ فريقًا",
-      "field_role_updated": "عدّل فريقًا"
-    }
+      "field_role_updated": "عدّل فريقًا",
+      "issue_edited": "صحّح عنوان مشكلة أو وصفها",
+      "area_created": "أضاف منطقة",
+      "area_updated": "عدّل منطقة",
+      "area_deleted": "أزال منطقة"
+    },
+    "removedArea": "منطقة أُزيلت"
   },
   "account": {
     "eyebrow": "حسابك",

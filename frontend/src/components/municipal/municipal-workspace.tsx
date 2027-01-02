@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/resident/status-badge";
 import { Icon } from "@/components/ui/icon";
 import { LoadMore } from "@/components/ui/load-more";
 import { QueryState } from "@/components/ui/query-state";
+import { useAreas } from "@/hooks/use-areas";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useBoardColumn, useDashboardSummary, useFieldRoles, type BoardFilters } from "@/hooks/use-staff-issues";
 import { useI18n } from "@/i18n/provider";
@@ -30,6 +31,7 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
   const queryClient = useQueryClient();
   const mode = role === "municipality_manager" ? "manager" : role === "field_officer" ? "officer" : "viewer";
   const [fieldRoleId, setFieldRoleId] = useState("");
+  const [areaId, setAreaId] = useState("");
   const [severity, setSeverity] = useState<Severity | "">("");
   const [text, setText] = useState("");
   const [showClosed, setShowClosed] = useState(false);
@@ -37,7 +39,7 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
   const [over, setOver] = useState<Stage | null>(null);
 
   const search = useDebounced(text.trim());
-  const filters: BoardFilters = { fieldRoleId: fieldRoleId || undefined, severity: severity || undefined, search };
+  const filters: BoardFilters = { fieldRoleId: fieldRoleId || undefined, areaId: areaId || undefined, severity: severity || undefined, search };
   const columns = {
     reported: useBoardColumn("reported", filters),
     inProgress: useBoardColumn("inProgress", filters),
@@ -47,6 +49,8 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
   const { data: summary } = useDashboardSummary();
   const fieldRoles = useFieldRoles().data?.items ?? [];
   const teamName = (id: string | null) => pick(fieldRoles.find(item => item.id === id)?.name) || t("work.awaitingTeam");
+  const areas = useAreas().data?.items ?? [];
+  const areaName = (id: string | null) => pick(areas.find(item => item.id === id)?.name);
 
   const issuesOf = (query: (typeof columns)[Stage]) => query.data?.pages.flatMap(page => page.items) ?? [];
   const failed = stages.map(stage => columns[stage]).find(query => query.error && !query.data);
@@ -78,7 +82,7 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
   }
 
   const card = (issue: StaffIssue) => (
-    <WorkCard key={issue.id} issue={issue} teamName={teamName(issue.fieldRoleId)} mode={mode} moves={moves[issue.status] ?? []}
+    <WorkCard key={issue.id} issue={issue} teamName={teamName(issue.fieldRoleId)} areaName={areaName(issue.areaId)} mode={mode} moves={moves[issue.status] ?? []}
       dragging={dragged?.id === issue.id} busy={move.isPending} onSelect={() => onSelect(issue.id)} onMove={status => request(issue, status)}
       onDragStart={event => { event.dataTransfer.setData("text/plain", issue.id); event.dataTransfer.effectAllowed = "move"; setDragged(issue); }}
       onDragEnd={() => { setDragged(null); setOver(null); }}/>
@@ -127,6 +131,12 @@ export function MunicipalWorkspace({ cityName, role, onSelect, onToast }: Props)
           <option value="">{t("work.allDepartments")}</option>
           {fieldRoles.map(item => <option key={item.id} value={item.id}>{pick(item.name)}</option>)}
         </select>
+        {areas.length > 0 && (
+          <select aria-label={t("work.area")} value={areaId} onChange={event => setAreaId(event.target.value)}>
+            <option value="">{t("work.allAreas")}</option>
+            {areas.map(item => <option key={item.id} value={item.id}>{pick(item.name)}</option>)}
+          </select>
+        )}
         <select aria-label={t("work.priority")} value={severity} onChange={event => setSeverity(event.target.value as Severity | "")}>
           <option value="">{t("work.allPriorities")}</option>
           {severities.map(item => <option key={item} value={item}>{t(`severity.${item}`)}</option>)}

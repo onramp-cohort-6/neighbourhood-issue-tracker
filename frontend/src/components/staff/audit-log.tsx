@@ -3,18 +3,19 @@
 import { useState } from "react";
 import { LoadMore } from "@/components/ui/load-more";
 import { QueryState } from "@/components/ui/query-state";
+import { useAreas } from "@/hooks/use-areas";
 import { useAuditLog, type AuditFilters } from "@/hooks/use-staff-admin";
 import { useFieldRoles, useMembers } from "@/hooks/use-staff-issues";
 import { useI18n } from "@/i18n/provider";
 import type { DictionaryKey } from "@/i18n/dictionaries";
-import type { AuditAction, AuditEntry, Status } from "@/lib/api/types";
+import type { AuditAction, AuditEntry, LocalizedText, Status } from "@/lib/api/types";
 
 const actions = [
-  "issue.status_changed", "issue.assigned", "issue.classified", "issue.merged", "issue.transferred_out", "issue.transferred_in",
+  "issue.status_changed", "issue.assigned", "issue.classified", "issue.edited", "issue.merged", "issue.transferred_out", "issue.transferred_in",
   "staff.invited", "staff.updated", "staff.setup_link_sent", "staff.signed_in", "staff.password_set", "staff.password_changed",
-  "field_role.created", "field_role.updated",
+  "field_role.created", "field_role.updated", "area.created", "area.updated", "area.deleted",
 ] as const satisfies readonly AuditAction[];
-const targetTypes = ["issue", "staff", "field_role"] as const;
+const targetTypes = ["issue", "staff", "field_role", "area"] as const;
 
 /** Dictionary keys cannot hold a dot. */
 const actionKey = (action: AuditAction) => `audit.actions.${action.replace(".", "_")}` as DictionaryKey;
@@ -28,6 +29,7 @@ export function AuditLog({ cityName, onSelect }: Props) {
   const log = useAuditLog(filters);
   const members = useMembers().data?.items ?? [];
   const teams = useFieldRoles().data?.items ?? [];
+  const areas = useAreas().data?.items ?? [];
   const entries = log.data?.pages.flatMap(page => page.items) ?? [];
 
   function target(entry: AuditEntry) {
@@ -37,6 +39,8 @@ export function AuditLog({ cityName, onSelect }: Props) {
       return <button className="text-button" dir="ltr" onClick={() => onSelect(id)}>{refCode}</button>;
     }
     if (type === "staff") return members.find(member => member.id === id)?.displayName ?? t("audit.targets.staff");
+    // A removed area is no longer in the list: its entry kept the name it had.
+    if (type === "area") return pick(areas.find(area => area.id === id)?.name) || pick(entry.data.name as LocalizedText | undefined) || t("audit.removedArea");
     return pick(teams.find(team => team.id === id)?.name) || t("audit.targets.field_role");
   }
 

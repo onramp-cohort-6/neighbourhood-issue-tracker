@@ -360,7 +360,9 @@
     "closedShow": "Show",
     "closedHide": "Hide",
     "statsTitle": "Trend and categories",
-    "heldBack": "Not public yet"
+    "heldBack": "Not public yet",
+    "area": "Area",
+    "allAreas": "All areas"
   },
   "master": {
     "eyebrow": "MASTER ADMINISTRATOR / ALL MUNICIPALITIES",
@@ -713,7 +715,8 @@
     "targets": {
       "issue": "Issues",
       "staff": "Staff",
-      "field_role": "Teams"
+      "field_role": "Teams",
+      "area": "Areas"
     },
     "actions": {
       "issue_status_changed": "Changed an issue's status",
@@ -729,8 +732,13 @@
       "staff_password_set": "Chose a password from a link",
       "staff_password_changed": "Changed their password",
       "field_role_created": "Created a team",
-      "field_role_updated": "Changed a team"
-    }
+      "field_role_updated": "Changed a team",
+      "issue_edited": "Corrected an issue's title or description",
+      "area_created": "Added an area",
+      "area_updated": "Changed an area",
+      "area_deleted": "Removed an area"
+    },
+    "removedArea": "A removed area"
   },
   "account": {
     "eyebrow": "YOUR ACCOUNT",
