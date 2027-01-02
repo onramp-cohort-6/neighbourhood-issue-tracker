@@ -26,7 +26,8 @@ export function MasterDashboard({ onSelect, onInspect }: Props) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("workload");
   const [city, setCity] = useState("");
-  const overview = useQuery({ queryKey: ["admin", "overview"], queryFn: () => unwrap(staffApi.GET("/v1/admin/overview")) });
+  // The notices below tell of reports that are stuck: a dashboard left open has to notice them by itself.
+  const overview = useQuery({ queryKey: ["admin", "overview"], queryFn: () => unwrap(staffApi.GET("/v1/admin/overview")), refetchInterval: 60_000 });
   const names = useQuery({ queryKey: ["admin", "municipalities"], queryFn: () => unwrap(staffApi.GET("/v1/admin/municipalities")) });
   const stats = useIssueStats().data;
   const urgent = useIssueList({ municipalityId: city || undefined, severity: ["critical", "high"], status: ["reported", "acknowledged", "in_progress"], sort: "severity" });
