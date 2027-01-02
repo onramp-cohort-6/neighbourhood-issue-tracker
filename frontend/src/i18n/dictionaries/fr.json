@@ -572,15 +572,18 @@
     "resolve": "Marquer comme résolu",
     "resolved": "Problème résolu.",
     "priority": "Priorité",
-    "saveClassification": "Enregistrer la catégorie et la priorité",
-    "confirmClassification": "Confirmer la catégorie et la priorité",
+    "saveClassification": "Enregistrer la classification",
+    "confirmClassification": "Confirmer la classification",
     "team": "Équipe attribuée",
     "unassigned": "Non attribué",
     "assignee": "Personne attribuée",
     "anyone": "N’importe quel membre de l’équipe",
     "saveAssignment": "Enregistrer l’attribution",
     "saved": "Modifications enregistrées.",
-    "heldBack": "Les habitants ne voient pas encore ce problème : personne ne l’a vérifié. Confirmer la classification suffit à le leur montrer. Le rejeter ou le fusionner le laisse hors de leur vue."
+    "heldBack": "Les habitants ne voient pas encore ce problème : personne ne l’a vérifié. Confirmer la classification suffit à le leur montrer. Le rejeter ou le fusionner le laisse hors de leur vue.",
+    "hazards": "Ce qui le rend dangereux",
+    "hazardsHint": "Les dangers augmentent la priorité. Un danger de mort place le problème presque en tête du tableau.",
+    "residentCategory": "L’habitant a choisi : {category}."
   },
   "transfer": {
     "title": "Mauvaise municipalité ?",

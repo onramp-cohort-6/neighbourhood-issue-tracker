@@ -572,15 +572,18 @@
     "resolve": "Mark as resolved",
     "resolved": "Issue resolved.",
     "priority": "Priority",
-    "saveClassification": "Save category and priority",
-    "confirmClassification": "Confirm category and priority",
+    "saveClassification": "Save classification",
+    "confirmClassification": "Confirm classification",
     "team": "Assigned team",
     "unassigned": "Unassigned",
     "assignee": "Assigned person",
     "anyone": "Anyone in the team",
     "saveAssignment": "Save assignment",
     "saved": "Changes saved.",
-    "heldBack": "Residents cannot see this issue yet: nobody has checked it. Confirming the classification is enough to show it to them. Rejecting or merging it keeps it out of their sight."
+    "heldBack": "Residents cannot see this issue yet: nobody has checked it. Confirming the classification is enough to show it to them. Rejecting or merging it keeps it out of their sight.",
+    "hazards": "What makes it dangerous",
+    "hazardsHint": "Dangers raise the priority. A danger to life puts the issue near the top of the board.",
+    "residentCategory": "The resident chose: {category}."
   },
   "transfer": {
     "title": "Wrong municipality?",
