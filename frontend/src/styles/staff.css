@@ -592,3 +592,43 @@ i.slice-5 { background: var(--neutral); }
     justify-content: stretch;
   }
 }
+
+/* ---------- Areas ---------- */
+.areas-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.areas-layout > .panel {
+  padding: 10px;
+}
+.areas-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 6px;
+}
+.areas-list li + li {
+  border-top: 1px solid var(--line);
+}
+.leaflet-tooltip.area-label {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+.leaflet-tooltip.area-label::before {
+  display: none;
+}
+@media (max-width: 900px) {
+  .areas-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

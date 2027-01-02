@@ -4,14 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import type * as LeafletTypes from "leaflet";
 import { useT } from "@/i18n/provider";
 import type { Boundary } from "@/lib/api/types";
-import { parseBoundary, toBoundary } from "@/lib/boundary";
+import { parseBoundary, toBoundary, type LatLngs } from "@/lib/boundary";
 import { defaultCenter, type LatLng } from "@/lib/geo";
 import { useLeafletMap } from "./use-leaflet-map";
 
-type Props = { onChange: (boundary?: Boundary) => void };
+type Props = {
+  /** `started` tells an outline that was begun and is not valid yet from a map nobody touched: both have no boundary. */
+  onChange: (boundary?: Boundary, started?: boolean) => void;
+  /** Outlines that are already there, drawn in grey under the new one. */
+  backdrop?: LatLngs[];
+  /** Where the map opens. Without it, the map opens on the backdrop. */
+  fitTo?: LatLng[];
+};
 
-/** Draws the area of a municipality: each click adds a corner. A GeoJSON file can be pasted instead. */
-export function BoundaryEditor({ onChange }: Props) {
+/** Draws an outline, of a municipality or of an area: each click adds a corner. A GeoJSON file can be pasted instead. */
+export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
   const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const shape = useRef<LeafletTypes.Polygon | null>(null);
@@ -23,7 +30,7 @@ export function BoundaryEditor({ onChange }: Props) {
   function update(next: LatLng[]) {
     setPoints(next);
     setPasted("");
-    onChange(toBoundary(next));
+    onChange(toBoundary(next), next.length > 0);
   }
   const add = useRef(update);
   const current = useRef(points);
@@ -35,6 +42,25 @@ export function BoundaryEditor({ onChange }: Props) {
     instance.map.on("click", click);
     return () => { instance.map.off("click", click); };
   }, [instance]);
+
+  // The lists are new on every render of the parent; their text is not.
+  const fitted = useRef<LeafletTypes.Map | null>(null);
+  const backdropKey = JSON.stringify(backdrop ?? []);
+  const fitKey = JSON.stringify(fitTo ?? []);
+  useEffect(() => {
+    if (!instance) return;
+    const { L, map } = instance;
+    const outlines: LatLngs[] = JSON.parse(backdropKey);
+    const points: LatLng[] = JSON.parse(fitKey);
+    const layer = L.layerGroup(outlines.map(outline => L.polygon(outline, { color: "#6b7280", weight: 1.5, dashArray: "5 5", fillOpacity: 0.08, interactive: false }))).addTo(map);
+    const corners = points.length > 0 ? points.map(point => [point.lat, point.lng] as [number, number]) : outlines.flatMap(outline => outline.flatMap(polygon => polygon.flat()));
+    // Fitted once: fresh issues or a colleague's new area must not move the map under somebody drawing.
+    if (corners.length > 0 && fitted.current !== map) {
+      map.fitBounds(L.latLngBounds(corners), { padding: [30, 30], maxZoom: 16 });
+      fitted.current = map;
+    }
+    return () => { layer.remove(); };
+  }, [instance, backdropKey, fitKey]);
 
   useEffect(() => {
     if (!instance) return;
@@ -52,7 +78,7 @@ export function BoundaryEditor({ onChange }: Props) {
       <details>
         <summary>{t("municipalities.paste")}</summary>
         <textarea rows={4} dir="ltr" value={pasted} placeholder='{"type":"Polygon","coordinates":[[[35.5,33.9], ...]]}'
-          onChange={event => { const text = event.target.value; setPasted(text); setPoints([]); onChange(text.trim() ? parseBoundary(text) : undefined); }}/>
+          onChange={event => { const text = event.target.value; setPasted(text); setPoints([]); onChange(text.trim() ? parseBoundary(text) : undefined, text.trim() !== ""); }}/>
         {pasted.trim() && <p className={pastedBoundary ? "small muted" : "form-error"} role="status">{t(pastedBoundary ? "municipalities.pasteOk" : "municipalities.pasteBad")}</p>}
       </details>
     </div>

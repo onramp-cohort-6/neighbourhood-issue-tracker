@@ -37,4 +37,6 @@ export type AdminMunicipality = Item<Get<"/v1/admin/municipalities">>;
 export type MunicipalityInput = Body<"/v1/admin/municipalities", "post">;
 export type MunicipalityChange = Body<"/v1/admin/municipalities/{municipalityId}", "patch">;
 export type Boundary = NonNullable<MunicipalityInput["boundary"]>;
+export type Area = Item<Get<"/v1/staff/areas">>;
+export type AreaInput = Body<"/v1/staff/areas", "post">;
 export type SetupLink = { setupToken: string; purpose: "invite" | "reset"; expiresAt: string };

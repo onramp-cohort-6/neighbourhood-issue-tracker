@@ -15,6 +15,7 @@ import { Overview } from "@/components/resident/overview";
 import { PageHeading } from "@/components/resident/page-heading";
 import { BrandingSettings } from "@/components/settings/branding-settings";
 import { AccountPage } from "@/components/staff/account-page";
+import { AreasPage } from "@/components/staff/areas-page";
 import { AuditLog } from "@/components/staff/audit-log";
 import { DigestPage } from "@/components/staff/digest-page";
 import { TeamPage } from "@/components/staff/team-page";
@@ -95,6 +96,7 @@ function WorkspaceShell({ session, onSignOut }: { session: Session; onSignOut: (
           {view === "team" && municipalStaff && <TeamPage cityName={cityName} selfId={municipalStaff.id} onToast={setToast}/>}
           {view === "activity" && municipalStaff && <AuditLog cityName={cityName} onSelect={setSelected}/>}
           {view === "digest" && municipalStaff && <DigestPage cityName={cityName} municipalityId={municipalityId}/>}
+          {view === "areas" && municipalStaff && <AreasPage cityName={cityName} municipalityId={municipalityId} onToast={setToast}/>}
           {view === "account" && session.kind === "staff" && <AccountPage staff={session.staff} cityName={cityName} onToast={setToast}/>}
           {view === "settings" && session.kind === "staff" && <BrandingSettings key={municipalityId} platform={role === "master_admin"} municipalityId={municipalityId} cityName={cityName} onToast={setToast}/>}
           {view === "municipalities" && <MunicipalitiesAdmin onToast={setToast}/>}
