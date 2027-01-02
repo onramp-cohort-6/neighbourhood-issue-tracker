@@ -40,8 +40,10 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
   const [description, setDescription] = useState("");
   const [followEmail, setFollowEmail] = useState("");
   const [duplicateChecked, setDuplicateChecked] = useState(false);
-  /** What the resident picked. Undefined until they touch the list, which then shows the guess. */
+  /** What the resident picked. Undefined until they touch the list, which until then shows what was offered. */
   const [picked, setPicked] = useState<Category | "">();
+  /** The guess as it stood when the last step opened. A guess that comes in later must not change what the resident is looking at. */
+  const [offered, setOffered] = useState<Category | "">("");
   const [problem, setProblem] = useState("");
 
   const confirmed = pin && !pin.unconfirmed ? { lat: pin.lat, lng: pin.lng } : undefined;
@@ -69,13 +71,14 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
     retry: false,
   });
   const guessed = typed.length >= MIN_GUESS_LENGTH && guess.data?.category && guess.data.confidence >= 0.5 ? guess.data.category : null;
-  const category = picked ?? guessed ?? "";
+  const category = picked ?? offered;
   // Asked again on the last step, with the place: that answer names the team. The category stays the first guess,
   // so it neither changes nor goes away under the resident's eyes when this second answer differs or fails.
   const located = useQuery({
     queryKey: ["category-suggestion", typed, locale, confirmed],
     queryFn: () => suggest(confirmed),
-    enabled: step === "confirm" && confirmed !== undefined && guessed !== null,
+    // Asked even when the first answer was too unsure to preselect: the resident may pick that very category.
+    enabled: step === "confirm" && confirmed !== undefined && typed.length >= MIN_GUESS_LENGTH,
     staleTime: Infinity,
     retry: false,
   });
@@ -106,7 +109,12 @@ export function ReportForm({ center, onClose, onSent, onSupport }: Props) {
     : area.data ? t("report.location.notCovered") : area.error ? errorText(area.error, t) : t("common.loading");
 
   const index = stepKeys.indexOf(step);
-  function goTo(next: StepKey) { setProblem(""); send.reset(); setStep(next); }
+  function goTo(next: StepKey) {
+    setProblem("");
+    send.reset();
+    if (next === "confirm") setOffered(guessed ?? "");
+    setStep(next);
+  }
   function next() {
     if (step === "details" && picker.photos.length === 0) return setProblem(t("report.errorPhoto"));
     if (step === "details" && followEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(followEmail.trim())) return setProblem(t("report.errorEmail"));
