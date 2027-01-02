@@ -580,7 +580,7 @@
     "anyone": "N’importe quel membre de l’équipe",
     "saveAssignment": "Enregistrer l’attribution",
     "saved": "Modifications enregistrées.",
-    "heldBack": "Les habitants ne voient pas encore ce problème : personne ne l’a vérifié. Toute modification enregistrée le rend public, et confirmer la catégorie et la priorité suffit."
+    "heldBack": "Les habitants ne voient pas encore ce problème : personne ne l’a vérifié. Confirmer la classification suffit à le leur montrer. Le rejeter ou le fusionner le laisse hors de leur vue."
   },
   "transfer": {
     "title": "Mauvaise municipalité ?",

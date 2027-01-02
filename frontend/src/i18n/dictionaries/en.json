@@ -580,7 +580,7 @@
     "anyone": "Anyone in the team",
     "saveAssignment": "Save assignment",
     "saved": "Changes saved.",
-    "heldBack": "Residents cannot see this issue yet: nobody has checked it. Any change you save makes it public, and confirming the category and priority is enough."
+    "heldBack": "Residents cannot see this issue yet: nobody has checked it. Confirming the classification is enough to show it to them. Rejecting or merging it keeps it out of their sight."
   },
   "transfer": {
     "title": "Wrong municipality?",
