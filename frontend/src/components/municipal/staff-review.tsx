@@ -105,8 +105,10 @@ function ClassificationForm({ issue, onDone }: ActionProps) {
   const { t } = useI18n();
   const [category, setCategory] = useState<Category>(issue.category);
   const [severity, setSeverity] = useState<Severity>(issue.severity);
-  const [dangers, setDangers] = useState<string[]>(issue.hazards);
-  const sameDangers = dangers.length === issue.hazards.length && dangers.every(item => issue.hazards.includes(item));
+  // The AI may name a danger twice: the boxes, and the comparison, go by the distinct ones.
+  const stored = new Set<string>(issue.hazards);
+  const [dangers, setDangers] = useState<string[]>([...stored]);
+  const sameDangers = dangers.length === stored.size && dangers.every(item => stored.has(item));
   const save = useIssueChange(issue.id, () => unwrap(staffApi.PATCH("/v1/staff/issues/{issueId}/classification", {
     params: { path: { issueId: issue.id } },
     // The list of dangers replaces the one the AI gave, so it is only sent when someone changed it.
