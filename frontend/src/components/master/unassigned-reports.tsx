@@ -34,8 +34,9 @@ export function UnassignedReports() {
   function nearest({ nearest: place }: UnassignedReport) {
     if (!place) return <span className="muted">{t("master.noNearest")}</span>;
     const city = pick(place.name);
-    // A distance of 0 means the area covers the place, and only the municipality's state keeps the report waiting.
-    if (place.distanceMeters === 0) return t("master.coveredInactive", { city, status: t(`municipalities.status.${place.status}`) });
+    // A distance of 0 means the area covers the place. Either the municipality's state keeps the report waiting,
+    // or it was just activated or widened and the worker has not come round to the report yet.
+    if (place.distanceMeters === 0) return place.status === "active" ? t("master.coveredActive", { city }) : t("master.coveredInactive", { city, status: t(`municipalities.status.${place.status}`) });
     const distance = place.distanceMeters < 1000 ? t("master.m", { count: formatNumber(place.distanceMeters) }) : t("master.km", { count: formatNumber(Math.round(place.distanceMeters / 100) / 10) });
     return t("master.nearest", { city, distance });
   }

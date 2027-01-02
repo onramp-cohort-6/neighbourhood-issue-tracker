@@ -461,7 +461,8 @@
     "givenUp": "Reports that never became an issue because processing kept failing: {count}. Someone must look at them in the backend.",
     "indexLag": "The public lists are about {minutes} minutes behind the municipalities’ data.",
     "showList": "Show the list",
-    "hideList": "Hide the list"
+    "hideList": "Hide the list",
+    "coveredActive": "Inside {city}: about to be routed"
   },
   "help": {
     "title": "A better neighborhood, together",

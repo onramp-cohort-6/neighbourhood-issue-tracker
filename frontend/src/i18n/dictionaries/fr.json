@@ -461,7 +461,8 @@
     "givenUp": "Signalements jamais devenus un problème car leur traitement a échoué à répétition : {count}. Quelqu’un doit les examiner côté serveur.",
     "indexLag": "Les listes publiques ont environ {minutes} minutes de retard sur les données des municipalités.",
     "showList": "Afficher la liste",
-    "hideList": "Masquer la liste"
+    "hideList": "Masquer la liste",
+    "coveredActive": "Dans {city} : sera transmis sous peu"
   },
   "help": {
     "title": "Un meilleur quartier, ensemble",
