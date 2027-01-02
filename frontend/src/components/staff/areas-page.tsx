@@ -40,7 +40,7 @@ export function AreasPage({ cityName, municipalityId, onToast }: Props) {
         <div className="areas-layout">
           <div className="panel"><AreasMap areas={items} onSelect={setOpen}/></div>
           <ul className="panel areas-list">
-            {items.map(area => <li key={area.id}><span>{pick(area.name)}</span><button className="text-button" onClick={() => setOpen(area)}>{t("common.edit")}</button></li>)}
+            {items.map(area => <li key={area.id}><span>{pick(area.name)}</span><button className="text-button" aria-label={`${t("common.edit")}: ${pick(area.name)}`} onClick={() => setOpen(area)}>{t("common.edit")}</button></li>)}
           </ul>
         </div>
       )}
@@ -60,8 +60,11 @@ function AreaDialog({ area, areas, fitTo, onClose, onToast }: DialogProps) {
   const [unfinished, setUnfinished] = useState(false);
   const [problem, setProblem] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  // The area being changed comes first, so the map opens on it.
-  const backdrop = [...(area ? [area] : []), ...areas.filter(item => item.id !== area?.id)].map(item => toLatLngs(item.boundary));
+  const backdrop = areas.map(item => toLatLngs(item.boundary));
+  // The map opens on the area being changed; for a new one, on where the issues are.
+  const focus = area ? toLatLngs(area.boundary).flatMap(polygon => polygon.flat()).map(([lat, lng]) => ({ lat, lng })) : fitTo;
+  // One action at a time: a save that ends after a removal would close the dialog saying "saved".
+  const busy = save.isPending || remove.isPending;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -79,17 +82,17 @@ function AreaDialog({ area, areas, fitTo, onClose, onToast }: DialogProps) {
           <div>
             <strong>{t("areas.outline")}</strong>
             <p className="muted small">{t(area ? "areas.outlineReplace" : "areas.outlineDraw")}</p>
-            <BoundaryEditor onChange={(outline, started) => { setBoundary(outline); setUnfinished(Boolean(started) && !outline); setProblem(""); }} backdrop={backdrop} fitTo={fitTo}/>
+            <BoundaryEditor onChange={(outline, started) => { setBoundary(outline); setUnfinished(Boolean(started) && !outline); setProblem(""); }} backdrop={backdrop} fitTo={focus}/>
           </div>
           {problem && <p className="form-error" role="alert">{problem}</p>}
           <Failure error={save.error}/>
-          <button className="button primary" type="submit" disabled={save.isPending}>{t("common.save")}</button>
+          <button className="button primary" type="submit" disabled={busy}>{t("common.save")}</button>
         </form>
         {area && (
           <div className="form-stack">
             <label className="checkbox-row"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/>{t("areas.removeConfirm")}</label>
             <Failure error={remove.error}/>
-            <button type="button" className="button secondary" disabled={!confirmed || remove.isPending}
+            <button type="button" className="button secondary" disabled={!confirmed || busy}
               onClick={() => remove.mutate(area.id, { onSuccess: () => { onToast(t("areas.removed")); onClose(); } })}>{t("areas.remove")}</button>
           </div>
         )}

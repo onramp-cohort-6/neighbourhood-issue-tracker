@@ -11,9 +11,9 @@ import { useLeafletMap } from "./use-leaflet-map";
 type Props = {
   /** `started` tells an outline that was begun and is not valid yet from a map nobody touched: both have no boundary. */
   onChange: (boundary?: Boundary, started?: boolean) => void;
-  /** Outlines that are already there, drawn in grey under the new one. The map opens on them. */
+  /** Outlines that are already there, drawn in grey under the new one. */
   backdrop?: LatLngs[];
-  /** Where the map opens when there is no backdrop. */
+  /** Where the map opens. Without it, the map opens on the backdrop. */
   fitTo?: LatLng[];
 };
 
@@ -52,7 +52,7 @@ export function BoundaryEditor({ onChange, backdrop, fitTo }: Props) {
     const outlines: LatLngs[] = JSON.parse(backdropKey);
     const points: LatLng[] = JSON.parse(fitKey);
     const layer = L.layerGroup(outlines.map(outline => L.polygon(outline, { color: "#6b7280", weight: 1.5, dashArray: "5 5", fillOpacity: 0.08, interactive: false }))).addTo(map);
-    const corners = outlines.length > 0 ? outlines.flatMap(outline => outline.flatMap(polygon => polygon.flat())) : points.map(point => [point.lat, point.lng] as [number, number]);
+    const corners = points.length > 0 ? points.map(point => [point.lat, point.lng] as [number, number]) : outlines.flatMap(outline => outline.flatMap(polygon => polygon.flat()));
     if (corners.length > 0) map.fitBounds(L.latLngBounds(corners), { padding: [30, 30], maxZoom: 16 });
     return () => { layer.remove(); };
   }, [instance, backdropKey, fitKey]);
