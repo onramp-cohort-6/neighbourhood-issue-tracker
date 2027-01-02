@@ -7,7 +7,9 @@ import { useDigests } from "@/hooks/use-follow";
 import { useIssueStats } from "@/hooks/use-public-issues";
 import { useI18n, useT } from "@/i18n/provider";
 import { staffApi } from "@/lib/api/client";
-import { unwrap } from "@/lib/api/errors";
+import { errorText, unwrap } from "@/lib/api/errors";
+
+const LOOKUP_PAGE = 50;
 
 /**
  * The code of an issue a summary talks about, as a way to open it. A summary keeps codes, not ids,
@@ -16,11 +18,22 @@ import { unwrap } from "@/lib/api/errors";
 function RefCode({ code, onSelect }: { code: string; onSelect: (issueId: string) => void }) {
   const t = useT();
   const find = useMutation({
-    mutationFn: () => unwrap(staffApi.GET("/v1/staff/issues", { params: { query: { search: code, limit: 5 } } })),
-    onSuccess: page => { const issue = page.items.find(item => item.refCode === code); if (issue) onSelect(issue.id); },
+    // The search also reads titles, newest first: a page is followed by the next until the code itself turns up.
+    mutationFn: async () => {
+      let cursor: string | undefined;
+      do {
+        const page = await unwrap(staffApi.GET("/v1/staff/issues", { params: { query: { search: code, limit: LOOKUP_PAGE, cursor } } }));
+        const issue = page.items.find(item => item.refCode === code);
+        if (issue) return issue.id;
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return null;
+    },
+    onSuccess: issueId => { if (issueId) onSelect(issueId); },
   });
-  const gone = find.isError || (find.data !== undefined && !find.data.items.some(item => item.refCode === code));
-  return <><button type="button" className="text-button" dir="ltr" disabled={find.isPending} onClick={() => find.mutate()}>{code}</button>{gone && <small className="muted"> ({t("digest.issueGone")})</small>}</>;
+  // Not found is one thing, a request that failed another: the second can be tried again.
+  const note = find.isError ? errorText(find.error, t) : find.data === null ? t("digest.issueGone") : "";
+  return <><button type="button" className="text-button" dir="ltr" disabled={find.isPending} onClick={() => find.mutate()}>{code}</button>{note && <small className="muted"> ({note})</small>}</>;
 }
 
 /** For managers and viewers: the last 30 days as charts, then each week in figures with a few sentences about it. */
