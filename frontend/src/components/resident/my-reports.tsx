@@ -7,6 +7,7 @@ import { useMunicipalities } from "@/hooks/use-municipalities";
 import { useMyReports } from "@/hooks/use-public-issues";
 import { useI18n } from "@/i18n/provider";
 import type { MyReport } from "@/lib/api/types";
+import { awaitsCheck } from "@/lib/held-back";
 import { StatusBadge } from "./status-badge";
 
 /** These issues left the public site, so there is no page to open for them. */
@@ -44,7 +45,7 @@ export function MyReports({ onSelect, onReport }: { onSelect: (issueId: string) 
                     <tr key={report.reportId}>
                       <td>{issueId && hasPage(report) ? <button onClick={() => onSelect(issueId)}>{text}</button> : <span className="table-text">{text}</span>}</td>
                       <td>{nameOf(report.municipalityId) || "—"}</td>
-                      <td>{report.heldBack ? <span className="chip warn">{t("mine.heldBack")}</span> : <StatusBadge status={report.issueStatus ?? "reported"}/>}</td>
+                      <td>{awaitsCheck({ heldBack: report.heldBack, status: report.issueStatus ?? "reported" }) ? <span className="chip warn">{t("mine.heldBack")}</span> : <StatusBadge status={report.issueStatus ?? "reported"}/>}</td>
                       <td>{formatDate(report.submittedAt)}</td>
                     </tr>
                   );
