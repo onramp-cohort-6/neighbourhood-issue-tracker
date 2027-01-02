@@ -381,7 +381,8 @@
       "created": "Nouveau signalement",
       "status_changed": "Désormais : {status}",
       "upvoted": "Soutenu par un habitant",
-      "empty": "Rien ne s’est encore passé."
+      "empty": "Rien ne s’est encore passé.",
+      "merged": "Soutien ajouté depuis un doublon fusionné"
     }
   },
   "master": {

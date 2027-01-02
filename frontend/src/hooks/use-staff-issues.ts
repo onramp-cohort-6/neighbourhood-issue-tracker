@@ -50,7 +50,8 @@ export function useBoardColumn(stage: Stage | "closed", filters: BoardFilters, e
 }
 
 export function useDashboardSummary() {
-  return useQuery({ queryKey: ["staff", "summary"], queryFn: () => unwrap(staffApi.GET("/v1/staff/dashboard/summary")) });
+  // Read again as often as the columns of the board, so the counts and the recent activity above them do not fall behind.
+  return useQuery({ queryKey: ["staff", "summary"], queryFn: () => unwrap(staffApi.GET("/v1/staff/dashboard/summary")), refetchInterval: 60_000 });
 }
 
 export function useFieldRoles() {

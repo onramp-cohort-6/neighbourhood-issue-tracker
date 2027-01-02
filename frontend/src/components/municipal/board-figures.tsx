@@ -45,7 +45,7 @@ export function RecentActivity({ items, onSelect }: { items: DashboardSummary["r
             <span>
               <strong>{pick(item.title)}</strong>
               <small>
-                {item.type === "status_changed" && item.toStatus ? t("work.activity.status_changed", { status: t(`status.${item.toStatus}`) }) : t(`work.activity.${item.type === "upvoted" ? "upvoted" : "created"}`)}
+                {item.type === "status_changed" && item.toStatus ? t("work.activity.status_changed", { status: t(`status.${item.toStatus}`) }) : t(`work.activity.${item.type !== "upvoted" ? "created" : item.actorType === "resident" ? "upvoted" : "merged"}`)}
                 {" · "}<span dir="ltr">{item.refCode}</span>
               </small>
             </span>

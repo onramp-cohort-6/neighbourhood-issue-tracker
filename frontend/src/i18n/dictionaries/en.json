@@ -381,7 +381,8 @@
       "created": "New report",
       "status_changed": "Now {status}",
       "upvoted": "Supported by a resident",
-      "empty": "Nothing has happened yet."
+      "empty": "Nothing has happened yet.",
+      "merged": "Support added from a merged duplicate"
     }
   },
   "master": {
