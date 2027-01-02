@@ -13,8 +13,8 @@ import type { LocalizedText, StaffIssueDetail } from "@/lib/api/types";
 type Props = { issue: StaffIssueDetail; onDone: (message: string) => void };
 type Typed = Partial<Record<Locale, string>>;
 
-const TITLE_LENGTH = 200;
-const DESCRIPTION_LENGTH = 2000;
+/** What the API takes for one language of a title or of a description. */
+const TEXT_LENGTH = 2000;
 /**
  * The worker translates the AI's languages again from the new text, which also raises the issue's version.
  * The issue is read again a few times: most translations are back for the first, the later ones catch a slow
@@ -78,11 +78,11 @@ export function TextsForm({ issue, onDone }: Props) {
           </select>
         </label>
         <label>{t("review.textTitle")}
-          <input {...shared} maxLength={TITLE_LENGTH} value={title[language] ?? issue.title[language] ?? ""} onChange={event => setTitle({ ...title, [language]: event.target.value })}/>
+          <input {...shared} maxLength={TEXT_LENGTH} value={title[language] ?? issue.title[language] ?? ""} onChange={event => setTitle({ ...title, [language]: event.target.value })}/>
           {note("title")}
         </label>
         <label>{t("review.textDescription")}
-          <textarea rows={3} {...shared} maxLength={DESCRIPTION_LENGTH} value={description[language] ?? issue.description?.[language] ?? ""} onChange={event => setDescription({ ...description, [language]: event.target.value })}/>
+          <textarea rows={3} {...shared} maxLength={TEXT_LENGTH} value={description[language] ?? issue.description?.[language] ?? ""} onChange={event => setDescription({ ...description, [language]: event.target.value })}/>
           {note("description")}
         </label>
         <Failure error={save.error}/>
