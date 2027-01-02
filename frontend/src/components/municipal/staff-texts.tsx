@@ -17,9 +17,20 @@ const TITLE_LENGTH = 200;
 const DESCRIPTION_LENGTH = 2000;
 /**
  * The worker translates the AI's languages again from the new text, which also raises the issue's version.
- * The issue is read again twice: most translations are back for the first, and the second catches a slow one.
+ * The issue is read again a few times: most translations are back for the first, the later ones catch a slow
+ * model or a retry. Should all of them miss, the next action is refused as out of date and reads the issue itself.
  */
-const RETRANSLATED_AFTER_MS = [5000, 15000];
+const RETRANSLATED_AFTER_MS = [5000, 15000, 30000, 60000];
+
+/**
+ * Changes when a text a person wrote changes: after a save here, or a colleague's correction. The form starts
+ * again then, so nobody saves over a text they never saw. The AI's translations coming back do not change it,
+ * so what someone goes on to type in another language is kept.
+ */
+export function writtenTextsKey(issue: StaffIssueDetail) {
+  const written = (field: "title" | "description") => Object.entries(issue[field] ?? {}).filter(([language]) => !issue.machineTranslated[field].includes(language));
+  return `${issue.id}:${JSON.stringify([written("title"), written("description")])}`;
+}
 
 /** Only the languages whose text was really rewritten. A language cannot be emptied, so an empty field is left out. */
 function rewritten(typed: Typed, saved: LocalizedText | null): LocalizedText | undefined {
@@ -45,13 +56,11 @@ export function TextsForm({ issue, onDone }: Props) {
     body: { ...(newTitle && { title: newTitle }), ...(newDescription && { description: newDescription }), version: issue.version },
   })), () => {
     onDone(t("review.textsSaved"));
-    // What was typed is saved now. The form stays as it is, so a language someone goes on to write is not lost when the translations arrive.
-    setTitle({});
-    setDescription({});
     for (const delay of RETRANSLATED_AFTER_MS) window.setTimeout(() => void queryClient.invalidateQueries({ queryKey: ["staff", "issue", issue.id] }), delay);
   });
 
-  const shared = { dir: directions[language], lang: language } as const;
+  // Nothing can be typed while a save is on its way: it would not be part of that save, and the form starts again after it.
+  const shared = { dir: directions[language], lang: language, disabled: save.isPending } as const;
   const note = (field: "title" | "description") => {
     const saved = field === "title" ? issue.title : issue.description;
     if (!saved?.[language]) return <small className="field-hint">{t("review.noText")}</small>;
@@ -64,7 +73,7 @@ export function TextsForm({ issue, onDone }: Props) {
       <form className="form-stack" onSubmit={event => { event.preventDefault(); save.mutate(undefined); }}>
         <p className="muted small">{t("review.textsHint")}</p>
         <label>{t("common.language")}
-          <select value={language} onChange={event => setLanguage(event.target.value as Locale)}>
+          <select value={language} disabled={save.isPending} onChange={event => setLanguage(event.target.value as Locale)}>
             {locales.map(item => <option key={item} value={item}>{t(`language.${item}`)}</option>)}
           </select>
         </label>
